@@ -5,9 +5,9 @@ $pageTitle = 'Master Produk Jadi DKJ';
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h3 class="fw-bold mb-1 text-dark">Persediaan Produk Jadi</h3>
+        <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
         <p class="text-muted small mb-0">
-            Daftar produk kimia hasil produksi beserta stok, standar batch, dan status formula BOM.
+            Stok aktual ditarik otomatis dari saldo database persediaan. Cari, urutkan, dan telusuri formula produk tanpa mengubah stok secara manual.
         </p>
     </div>
     <div class="d-flex gap-2">
@@ -31,9 +31,20 @@ foreach ($products as $product) {
 }
 ?>
 <div class="finish-product-toolbar">
-    <div class="finish-product-search">
-        <i class="fas fa-search" aria-hidden="true"></i>
-        <input type="search" id="productSearch" placeholder="Cari produk, kode, atau kategori" aria-label="Cari produk">
+    <div class="finish-product-search-row">
+        <div class="finish-product-search">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" id="productSearch" placeholder="Cari produk, kode, atau kategori" aria-label="Cari produk">
+        </div>
+        <div class="finish-product-sort">
+            <select id="productSort" aria-label="Urutkan produk">
+                <option value="all">Semua Data</option>
+                <option value="name-asc">Nama (A-Z)</option>
+                <option value="name-desc">Nama (Z-A)</option>
+                <option value="stock-desc">Stok terbanyak</option>
+                <option value="batch-asc">Minimum Produksi per Batch Terkecil</option>
+            </select>
+        </div>
     </div>
     <div class="finish-product-filters" role="group" aria-label="Filter produk">
         <button type="button" class="finish-product-filter is-active" data-product-filter="all" aria-pressed="true">Semua <span><?= $productCount ?></span></button>
@@ -48,7 +59,7 @@ foreach ($products as $product) {
             <thead>
                 <tr>
                     <th>Produk</th>
-                    <th class="text-end">Batch standar</th>
+                    <th class="text-end">Minimum Produksi per Batch	</th>
                     <th class="text-end">Stok finish good</th>
                     <th>Level stok</th>
                     <th>Formula BOM</th>
@@ -67,7 +78,7 @@ foreach ($products as $product) {
                         $hasFormula = (int) $p['has_active_bom'] > 0;
                         $searchText = strtolower($p['name'] . ' ' . $p['code'] . ' ' . ($p['category'] ?? ''));
                     ?>
-                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $stockPercent < 25 ? '1' : '0' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>">
+                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $stockPercent < 25 ? '1' : '0' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
                             <td>
                                 <div class="finish-product-name">
                                     <strong><?= htmlspecialchars($p['name']) ?></strong>
@@ -83,14 +94,9 @@ foreach ($products as $product) {
                             <td class="text-end font-monospace">
                                 <?= number_format($standardBatch, 0, ',', '.') ?> <?= htmlspecialchars($p['unit']) ?>
                             </td>
-                            <td class="text-end">
-                                <form action="/master/products/update-stock" method="POST" class="finish-product-stock-form">
-                                    <input type="hidden" name="product_id" value="<?= (int) $p['id'] ?>">
-                                    <label class="visually-hidden" for="product-stock-<?= (int) $p['id'] ?>">Stok <?= htmlspecialchars($p['name']) ?></label>
-                                    <input id="product-stock-<?= (int) $p['id'] ?>" type="number" name="quantity" min="0" step="0.01" value="<?= htmlspecialchars((string) $stock) ?>" required>
-                                    <span><?= htmlspecialchars($p['unit']) ?></span>
-                                    <button type="submit">Simpan</button>
-                                </form>
+                            <td class="text-end font-monospace">
+                                <strong><?= number_format($stock, 2, ',', '.') ?></strong>
+                                <span><?= htmlspecialchars($p['unit']) ?></span>
                             </td>
                             <td>
                                 <div class="finish-product-level">
@@ -115,11 +121,7 @@ foreach ($products as $product) {
                             </td>
                             <td class="text-end">
                                 <div class="finish-product-actions">
-                                    <?php if ($hasFormula): ?>
-                                        <a href="/master/products/formula?id=<?= (int) $p['id'] ?>" class="finish-product-link">Kelola &amp; hitung <i class="fas fa-arrow-right"></i></a>
-                                    <?php else: ?>
-                                        <a href="/master/products/formula?id=<?= (int) $p['id'] ?>" class="finish-product-link">Atur formula <i class="fas fa-arrow-right"></i></a>
-                                    <?php endif; ?>
+                                    <a href="/master/products/detail?id=<?= (int) $p['id'] ?>" class="finish-product-link">Detail <i class="fas fa-arrow-right"></i></a>
                                     <a href="/master/products/delete?id=<?= (int) $p['id'] ?>" class="finish-product-delete" onclick="return confirm('Yakin ingin menghapus produk <?= htmlspecialchars($p['name']) ?> beserta formulanya?')" title="Hapus produk <?= htmlspecialchars($p['name']) ?>" aria-label="Hapus produk <?= htmlspecialchars($p['name']) ?>">
                                         <i class="fas fa-trash-alt"></i>
                                     </a>
@@ -135,38 +137,115 @@ foreach ($products as $product) {
         </table>
     </div>
 </div>
+<div class="finish-product-pagination" id="finishProductPagination">
+    <div class="finish-product-page-size">
+        <label for="productPageSize">Tampilkan</label>
+        <select id="productPageSize" aria-label="Jumlah produk per halaman">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+        </select>
+        <span>produk</span>
+    </div>
+    <span class="finish-product-page-status" id="productPageStatus" aria-live="polite"></span>
+    <div class="finish-product-page-controls">
+        <button type="button" id="productPreviousPage" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
+        <span id="productPageNumber"></span>
+        <button type="button" id="productNextPage" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
+    </div>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const table = document.getElementById('finishProductTable');
     const searchInput = document.getElementById('productSearch');
-    if (!table || !searchInput) return;
+    const sortSelect = document.getElementById('productSort');
+    const pageSizeSelect = document.getElementById('productPageSize');
+    const pagination = document.getElementById('finishProductPagination');
+    if (!table || !searchInput || !sortSelect || !pageSizeSelect || !pagination) return;
 
     const filterButtons = document.querySelectorAll('[data-product-filter]');
     const noResults = document.getElementById('finishProductNoResults');
+    const pageStatus = document.getElementById('productPageStatus');
+    const pageNumber = document.getElementById('productPageNumber');
+    const previousPage = document.getElementById('productPreviousPage');
+    const nextPage = document.getElementById('productNextPage');
+    const productRows = Array.from(table.querySelectorAll('[data-product-row]'));
+    const originalOrder = new Map(productRows.map((row, index) => [row, index]));
     let activeFilter = 'all';
+    let currentPage = 1;
 
     function updateProductList() {
         const query = searchInput.value.trim().toLowerCase();
-        const rows = Array.from(table.querySelectorAll('[data-product-row]'));
-        let visibleCount = 0;
-
-        rows.forEach(row => {
+        const filteredRows = productRows.filter(row => {
             const matchesFilter = activeFilter === 'all'
                 || (activeFilter === 'no-formula' && row.dataset.hasFormula === '0')
                 || (activeFilter === 'low-stock' && row.dataset.lowStock === '1');
             const matchesSearch = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
-            row.hidden = !matchesFilter || !matchesSearch;
-            if (!row.hidden) visibleCount++;
+            return matchesFilter && matchesSearch;
         });
 
-        if (noResults) noResults.hidden = visibleCount > 0;
+        const sortKey = sortSelect.value;
+        if (sortKey === 'all') {
+            filteredRows.sort((left, right) => originalOrder.get(left) - originalOrder.get(right));
+        } else {
+            filteredRows.sort((left, right) => {
+                if (sortKey === 'stock-desc') return Number(right.dataset.stock) - Number(left.dataset.stock);
+                if (sortKey === 'batch-asc') return Number(left.dataset.batch) - Number(right.dataset.batch);
+                const nameOrder = (left.dataset.name || '').localeCompare(right.dataset.name || '', 'id', { sensitivity: 'base' });
+                return sortKey === 'name-desc' ? -nameOrder : nameOrder;
+            });
+        }
+
+        const pageSize = Number(pageSizeSelect.value);
+        const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+        currentPage = Math.min(currentPage, pageCount);
+        const start = (currentPage - 1) * pageSize;
+        const visibleRows = new Set(filteredRows.slice(start, start + pageSize));
+        productRows.forEach(row => {
+            row.hidden = !visibleRows.has(row);
+        });
+        filteredRows.forEach(row => {
+            table.tBodies[0].appendChild(row);
+        });
+
+        if (noResults) {
+            noResults.hidden = filteredRows.length > 0;
+            table.tBodies[0].appendChild(noResults);
+        }
+        pagination.hidden = productRows.length === 0;
+        pageStatus.textContent = filteredRows.length
+            ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, filteredRows.length)} dari ${filteredRows.length} produk`
+            : 'Tidak ada produk yang ditampilkan';
+        pageNumber.textContent = `${currentPage} / ${pageCount}`;
+        previousPage.disabled = currentPage <= 1 || filteredRows.length === 0;
+        nextPage.disabled = currentPage >= pageCount || filteredRows.length === 0;
     }
 
-    searchInput.addEventListener('input', updateProductList);
+    searchInput.addEventListener('input', () => {
+        currentPage = 1;
+        updateProductList();
+    });
+    sortSelect.addEventListener('change', () => {
+        currentPage = 1;
+        updateProductList();
+    });
+    pageSizeSelect.addEventListener('change', () => {
+        currentPage = 1;
+        updateProductList();
+    });
+    previousPage.addEventListener('click', () => {
+        currentPage--;
+        updateProductList();
+    });
+    nextPage.addEventListener('click', () => {
+        currentPage++;
+        updateProductList();
+    });
     filterButtons.forEach(button => {
         button.addEventListener('click', () => {
             activeFilter = button.dataset.productFilter;
+            currentPage = 1;
             filterButtons.forEach(filter => {
                 const isSelected = filter === button;
                 filter.classList.toggle('is-active', isSelected);
@@ -175,6 +254,8 @@ document.addEventListener('DOMContentLoaded', () => {
             updateProductList();
         });
     });
+
+    updateProductList();
 });
 </script>
 
@@ -212,11 +293,6 @@ document.addEventListener('DOMContentLoaded', () => {
                             <label class="form-label small fw-semibold">Std Batch</label>
                             <input type="number" min="0.01" step="0.01" name="standard_batch_size" class="form-control form-control-sm" value="5000" required>
                         </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Stok Awal Finish Good</label>
-                        <input type="number" step="0.01" min="0" name="initial_stock" class="form-control form-control-sm" value="0" required>
                     </div>
 
                     <div class="mb-3">

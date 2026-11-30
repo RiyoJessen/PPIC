@@ -213,15 +213,15 @@ class Migration
         );
 
         CREATE TABLE IF NOT EXISTS email_notification_logs (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            recipients VARCHAR(255) NOT NULL,
-            subject VARCHAR(255) NOT NULL,
-            critical_items_count INT NOT NULL DEFAULT 0,
-            summary_html LONGTEXT,
-            status VARCHAR(50) NOT NULL DEFAULT 'sent',
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recipients TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            critical_items_count INTEGER NOT NULL DEFAULT 0,
+            summary_html TEXT,
+            status TEXT NOT NULL DEFAULT 'sent',
             error_message TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        );
 
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,6 +305,8 @@ class Migration
 SQL;
 
         Database::getConnection()->exec($schema);
+        self::ensureProductDataSourceColumn();
+        self::ensureFinishGoodActivityTables();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
@@ -610,6 +612,8 @@ SQL;
                 Database::getConnection()->exec($stmt);
             }
         }
+        self::ensureProductDataSourceColumn();
+        self::ensureFinishGoodActivityTables();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
@@ -648,6 +652,117 @@ SQL;
         if (!isset($existing['minimum_stock_note'])) {
             Database::statement('ALTER TABLE materials ADD COLUMN minimum_stock_note TEXT');
         }
+    }
+
+    private static function ensureProductDataSourceColumn(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            $column = Database::selectOne("
+                SELECT COUNT(*) AS column_count
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'products'
+                  AND COLUMN_NAME = 'data_source'
+            ");
+            if ((int) ($column['column_count'] ?? 0) === 0) {
+                Database::statement("ALTER TABLE products ADD COLUMN data_source VARCHAR(20) NOT NULL DEFAULT 'ACTUAL'");
+            }
+            return;
+        }
+
+        $columns = Database::select('PRAGMA table_info(products)');
+        $existing = array_fill_keys(array_column($columns, 'name'), true);
+        if (!isset($existing['data_source'])) {
+            Database::statement("ALTER TABLE products ADD COLUMN data_source TEXT NOT NULL DEFAULT 'ACTUAL'");
+        }
+    }
+
+    private static function ensureFinishGoodActivityTables(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            Database::statement("
+                CREATE TABLE IF NOT EXISTS product_production_histories (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    product_id INT NOT NULL,
+                    bom_id INT NULL,
+                    production_number VARCHAR(80),
+                    produced_at DATETIME NOT NULL,
+                    quantity DECIMAL(14,2) NOT NULL,
+                    unit VARCHAR(30) NOT NULL,
+                    notes TEXT,
+                    data_source VARCHAR(20) NOT NULL DEFAULT 'ACTUAL',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_product_production_product_date (product_id, produced_at),
+                    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                    FOREIGN KEY (bom_id) REFERENCES boms(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            Database::statement("
+                CREATE TABLE IF NOT EXISTS product_stock_movements (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    product_id INT NOT NULL,
+                    production_history_id INT NULL,
+                    movement_type VARCHAR(40) NOT NULL,
+                    reference_number VARCHAR(80),
+                    quantity DECIMAL(14,2) NOT NULL,
+                    unit VARCHAR(30) NOT NULL,
+                    before_stock DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    after_stock DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    notes TEXT,
+                    data_source VARCHAR(20) NOT NULL DEFAULT 'ACTUAL',
+                    movement_at DATETIME NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_product_stock_movement_product_date (product_id, movement_at),
+                    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                    FOREIGN KEY (production_history_id) REFERENCES product_production_histories(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            return;
+        }
+
+        Database::statement("
+            CREATE TABLE IF NOT EXISTS product_production_histories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                bom_id INTEGER,
+                production_number TEXT,
+                produced_at DATETIME NOT NULL,
+                quantity REAL NOT NULL,
+                unit TEXT NOT NULL,
+                notes TEXT,
+                data_source TEXT NOT NULL DEFAULT 'ACTUAL',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                FOREIGN KEY (bom_id) REFERENCES boms(id) ON DELETE SET NULL
+            )
+        ");
+        Database::statement("
+            CREATE INDEX IF NOT EXISTS idx_product_production_product_date
+            ON product_production_histories (product_id, produced_at)
+        ");
+        Database::statement("
+            CREATE TABLE IF NOT EXISTS product_stock_movements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                production_history_id INTEGER,
+                movement_type TEXT NOT NULL,
+                reference_number TEXT,
+                quantity REAL NOT NULL,
+                unit TEXT NOT NULL,
+                before_stock REAL NOT NULL DEFAULT 0,
+                after_stock REAL NOT NULL DEFAULT 0,
+                notes TEXT,
+                data_source TEXT NOT NULL DEFAULT 'ACTUAL',
+                movement_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                FOREIGN KEY (production_history_id) REFERENCES product_production_histories(id) ON DELETE SET NULL
+            )
+        ");
+        Database::statement("
+            CREATE INDEX IF NOT EXISTS idx_product_stock_movement_product_date
+            ON product_stock_movements (product_id, movement_at)
+        ");
     }
 
     private static function ensureSalesForecastMethodColumn(): void

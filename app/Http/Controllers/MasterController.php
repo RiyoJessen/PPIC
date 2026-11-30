@@ -308,16 +308,12 @@ class MasterController extends Controller
 
     public static function storeProduct(array $data, int $userId): int
     {
-        $initialStock = $data['initial_stock'] ?? 0;
         $standardBatchSize = $data['standard_batch_size'] ?? 1000;
         $code = trim((string) ($data['code'] ?? ''));
         $name = trim((string) ($data['name'] ?? ''));
         $unit = trim((string) ($data['unit'] ?? 'Kg'));
         if ($code === '' || $name === '' || $unit === '') {
             throw new \InvalidArgumentException('Kode, nama, dan satuan produk wajib diisi.');
-        }
-        if (!is_numeric($initialStock) || !is_finite((float) $initialStock) || (float) $initialStock < 0) {
-            throw new \InvalidArgumentException('Stok awal Finish Good harus berupa angka nol atau lebih.');
         }
         if (!is_numeric($standardBatchSize) || !is_finite((float) $standardBatchSize) || (float) $standardBatchSize <= 0) {
             throw new \InvalidArgumentException('Batch standar produk harus berupa angka lebih dari nol.');
@@ -337,7 +333,7 @@ class MasterController extends Controller
 
             Database::insert('product_stock_balances', [
                 'product_id' => $id,
-                'current_qty' => (float) $initialStock,
+                'current_qty' => 0,
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
 
@@ -522,57 +518,6 @@ class MasterController extends Controller
         return ['products' => $products];
     }
 
-    public static function updateProductStock(array $data, int $userId): void
-    {
-        $productId = (int) ($data['product_id'] ?? 0);
-        $quantityValue = $data['quantity'] ?? null;
-        if ($productId <= 0 || !is_numeric($quantityValue) || !is_finite((float) $quantityValue) || (float) $quantityValue < 0) {
-            throw new \InvalidArgumentException('Produk dan stok Finish Good harus valid (stok tidak boleh negatif).');
-        }
-
-        Database::beginTransaction();
-        try {
-            $product = Database::selectOne('SELECT id, name, code, unit FROM products WHERE id = :id', ['id' => $productId]);
-            if (!$product) {
-                throw new \RuntimeException('Produk jadi tidak ditemukan.');
-            }
-
-            $existing = Database::selectOne(
-                'SELECT current_qty FROM product_stock_balances WHERE product_id = :product_id',
-                ['product_id' => $productId]
-            );
-            $oldQuantity = (float) ($existing['current_qty'] ?? 0);
-            $newQuantity = (float) $quantityValue;
-
-            if ($existing) {
-                Database::update('product_stock_balances', [
-                    'current_qty' => $newQuantity,
-                    'updated_at' => date('Y-m-d H:i:s'),
-                ], 'product_id = :product_id', ['product_id' => $productId]);
-            } else {
-                Database::insert('product_stock_balances', [
-                    'product_id' => $productId,
-                    'current_qty' => $newQuantity,
-                    'updated_at' => date('Y-m-d H:i:s'),
-                ]);
-            }
-
-            Database::insert('audit_logs', [
-                'user_id' => $userId,
-                'action' => 'UPDATE_FINISHED_GOOD_STOCK',
-                'module' => 'Master Produk Jadi',
-                'description' => "Memperbarui stok Finish Good {$product['name']} ({$product['code']}) dari {$oldQuantity} menjadi {$newQuantity} {$product['unit']}.",
-                'ip_address' => '127.0.0.1',
-                'created_at' => date('Y-m-d H:i:s'),
-            ]);
-
-            Database::commit();
-        } catch (\Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
-    }
-
     public static function productFormulaDetail(int $productId): array
     {
         if ($productId <= 0) {
@@ -657,6 +602,111 @@ class MasterController extends Controller
             'bom' => $bom,
             'materials' => Database::select('SELECT id, code, name, unit FROM materials WHERE is_active = 1 ORDER BY name ASC'),
             'formula_catalog' => FormulaCatalogService::getCatalog(),
+        ];
+    }
+
+    public static function productDetail(int $productId): array
+    {
+        if ($productId <= 0) {
+            throw new \InvalidArgumentException('Produk jadi tidak valid.');
+        }
+
+        $product = Database::selectOne("
+            SELECT p.*, COALESCE(psb.current_qty, 0) as finished_good_stock,
+                   psb.updated_at as stock_updated_at
+            FROM products p
+            LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
+            WHERE p.id = :id
+        ", ['id' => $productId]);
+        if (!$product) {
+            throw new \RuntimeException('Produk jadi tidak ditemukan.');
+        }
+
+        $formulaRows = Database::select("
+            SELECT b.id as bom_id, b.version, b.batch_size, b.unit as batch_unit,
+                   b.is_active, b.notes as bom_notes,
+                   fc.formula_code as source_formula_code,
+                   fc.product_name as source_formula_product_name,
+                   bi.id as item_id, bi.quantity_per_batch, bi.unit as item_unit,
+                   bi.notes as item_notes, m.id as material_id, m.code as material_code,
+                   m.name as material_name, m.unit as material_unit
+            FROM boms b
+            LEFT JOIN formula_catalog fc ON fc.id = b.source_formula_id
+            LEFT JOIN bom_items bi ON bi.bom_id = b.id
+            LEFT JOIN materials m ON m.id = bi.material_id
+            WHERE b.product_id = :product_id
+            ORDER BY b.id DESC, bi.id ASC
+        ", ['product_id' => $productId]);
+
+        $formulasById = [];
+        $rawMaterialsById = [];
+        foreach ($formulaRows as $row) {
+            $bomId = (int) $row['bom_id'];
+            if (!isset($formulasById[$bomId])) {
+                $formulasById[$bomId] = [
+                    'id' => $bomId,
+                    'version' => $row['version'],
+                    'batch_size' => $row['batch_size'],
+                    'batch_unit' => $row['batch_unit'],
+                    'is_active' => $row['is_active'],
+                    'notes' => $row['bom_notes'],
+                    'source_formula_code' => $row['source_formula_code'],
+                    'source_formula_product_name' => $row['source_formula_product_name'],
+                    'items' => [],
+                ];
+            }
+            if ($row['item_id'] !== null) {
+                $item = [
+                    'material_id' => (int) $row['material_id'],
+                    'quantity_per_batch' => $row['quantity_per_batch'],
+                    'unit' => $row['item_unit'],
+                    'notes' => $row['item_notes'],
+                    'material_code' => $row['material_code'],
+                    'material_name' => $row['material_name'],
+                    'material_unit' => $row['material_unit'],
+                ];
+                $formulasById[$bomId]['items'][] = $item;
+
+                $materialId = $item['material_id'];
+                if (!isset($rawMaterialsById[$materialId])) {
+                    $rawMaterialsById[$materialId] = [
+                        'id' => $materialId,
+                        'code' => $item['material_code'],
+                        'name' => $item['material_name'],
+                        'unit' => $item['material_unit'],
+                        'formula_versions' => [],
+                    ];
+                }
+                $rawMaterialsById[$materialId]['formula_versions'][] = [
+                    'version' => $row['version'],
+                    'quantity_per_batch' => $item['quantity_per_batch'],
+                    'unit' => $item['unit'],
+                ];
+            }
+        }
+
+        $productionHistory = Database::select("
+            SELECT ph.*, b.version as formula_version
+            FROM product_production_histories ph
+            LEFT JOIN boms b ON b.id = ph.bom_id
+            WHERE ph.product_id = :product_id
+            ORDER BY ph.produced_at DESC, ph.id DESC
+        ", ['product_id' => $productId]);
+
+        $stockMovements = Database::select("
+            SELECT *
+            FROM product_stock_movements
+            WHERE product_id = :product_id
+            ORDER BY movement_at DESC, id DESC
+        ", ['product_id' => $productId]);
+
+        return [
+            'product' => $product,
+            'formulas' => array_values($formulasById),
+            'raw_materials' => array_values($rawMaterialsById),
+            'production_history' => $productionHistory,
+            'stock_movements' => $stockMovements,
+            'last_produced_at' => $productionHistory[0]['produced_at'] ?? null,
         ];
     }
 

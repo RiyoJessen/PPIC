@@ -471,6 +471,12 @@ try {
         exit;
     }
 
+    if ($uri === '/master/products/detail') {
+        $data = \App\Http\Controllers\MasterController::productDetail((int) ($_GET['id'] ?? 0));
+        echo view('master.product_detail', $data);
+        exit;
+    }
+
     if ($uri === '/master/products/formula') {
         $data = \App\Http\Controllers\MasterController::productFormulaDetail((int) ($_GET['id'] ?? 0));
         echo view('master.product_formula', $data);
@@ -532,13 +538,6 @@ try {
             $_SESSION['flash_error'] = 'Produk jadi gagal ditambahkan. Periksa kembali kode dan data produk.';
             header('Location: /master/products');
         }
-        exit;
-    }
-
-    if ($uri === '/master/products/update-stock' && $method === 'POST') {
-        \App\Http\Controllers\MasterController::updateProductStock($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Stok Finish Good berhasil diperbarui.";
-        header('Location: /master/products');
         exit;
     }
 
