@@ -131,18 +131,27 @@ try {
         exit;
     }
 
+    if ($uri === '/sales-history' && $method === 'GET') {
+        $historyQuery = ['section' => 'history'];
+        $legacyFilters = [
+            'search' => 'bq_search',
+            'start_date' => 'bq_start_date',
+            'end_date' => 'bq_end_date',
+            'page' => 'bq_page',
+        ];
+        foreach ($legacyFilters as $legacyKey => $historyKey) {
+            if (isset($_GET[$legacyKey]) && is_scalar($_GET[$legacyKey])) {
+                $historyQuery[$historyKey] = (string) $_GET[$legacyKey];
+            }
+        }
+        header('Location: /forecast-sales?' . http_build_query($historyQuery));
+        exit;
+    }
+
     // DATA SALES, QUOTATION/SO & FORECAST SALES 12 BULAN
     if ($uri === '/forecast-sales') {
         $year = isset($_GET['year']) ? (int) $_GET['year'] : (int) date('Y');
         $pid = isset($_GET['product_id']) ? (int) $_GET['product_id'] : null;
-        $needsStartDate = isset($_GET['start_date']) && is_string($_GET['start_date']) ? $_GET['start_date'] : null;
-        $needsProductId = isset($_GET['needs_product_id']) && is_scalar($_GET['needs_product_id'])
-            ? (int) $_GET['needs_product_id']
-            : null;
-        $historyStartDate = isset($_GET['history_start_date']) && is_string($_GET['history_start_date']) ? $_GET['history_start_date'] : null;
-        $historyProductId = isset($_GET['history_product_id']) && is_scalar($_GET['history_product_id'])
-            ? (int) $_GET['history_product_id']
-            : null;
         $sourceFilter = isset($_GET['source']) && is_string($_GET['source']) ? $_GET['source'] : null;
         $periodStart = isset($_GET['period_start']) && is_string($_GET['period_start']) ? $_GET['period_start'] : null;
         $periodEnd = isset($_GET['period_end']) && is_string($_GET['period_end']) ? $_GET['period_end'] : null;
@@ -151,16 +160,20 @@ try {
         $data = \App\Http\Controllers\SalesForecastController::index(
             $year,
             $pid,
-            $needsStartDate,
-            $needsProductId,
-            $historyStartDate,
-            $historyProductId,
             $sourceFilter,
             $periodStart,
             $periodEnd,
             $search,
             $page
         );
+        if (($_GET['section'] ?? 'needs') === 'history') {
+            $data = array_merge($data, \App\Http\Controllers\SalesHistoryController::index(
+                isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
+                isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
+                isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
+                isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null
+            ));
+        }
         echo view('sales.forecast', $data);
         exit;
     }

@@ -11,9 +11,6 @@ $selectedForecastMonth = isset($period_start, $period_end)
     && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period_start)
     ? $period_start
     : '';
-$sectionSalesHistories = $activeSection === 'needs'
-    ? $needs_histories
-    : $sales_histories;
 @endphp
 @include('layouts.header')
 
@@ -305,162 +302,161 @@ $sectionSalesHistories = $activeSection === 'needs'
 </div>
 <?php endif; ?>
 
-<!-- Tabel Riwayat Data Sales, Quotation & SO -->
 <?php if ($activeSection === 'history'): ?>
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <span class="fw-bold"><i class="fas <?= $activeSection === 'needs' ? 'fa-clipboard-list text-primary' : 'fa-history text-info' ?> me-2"></i>
-            <?= $activeSection === 'needs' ? 'Daftar Kebutuhan Sales Aktif (Quotation &amp; SO)' : 'Detail Riwayat Penjualan' ?>
-        </span>
+<div class="card border-0 shadow-sm mb-4" id="bigquerySalesHistory">
+    <?php
+    $bqResetQuery = ['section' => 'history', 'year' => (int)$year];
+    $bqResetUrl = '/forecast-sales?' . http_build_query($bqResetQuery) . '#bigquerySalesHistory';
+    ?>
+    <div class="card-header bg-white py-3">
+        <div class="fw-bold"><i class="fas fa-database text-primary me-2"></i>Riwayat Penjualan Aktual dari BigQuery</div>
+        <div class="small text-muted mt-1">DATA_DATE ditampilkan sebagai periode penjualan (bulan/tahun), bukan tanggal transaksi harian.</div>
     </div>
-    <?php if ($activeSection === 'needs'): ?>
-        <div class="px-3 py-3 bg-light border-bottom">
-            <form method="GET" action="/forecast-sales" class="row g-2 align-items-end">
-                <input type="hidden" name="section" value="needs">
-                <input type="hidden" name="year" value="<?= (int)$year ?>">
-                <div class="col-12 col-md-4">
-                    <label for="needsStartDate" class="form-label small fw-semibold mb-1">Tanggal Mulai</label>
-                    <input type="date" id="needsStartDate" name="start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($needs_start_date ?? '') ?>">
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="needsProductId" class="form-label small fw-semibold mb-1">Produk</label>
-                    <select id="needsProductId" name="needs_product_id" class="form-select form-select-sm">
-                        <option value="">Semua Produk</option>
-                        <?php foreach ($products as $product): ?>
-                            <option value="<?= (int)$product['id'] ?>" <?= (int)$needs_product_id === (int)$product['id'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($product['code'] . ' — ' . $product['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-12 col-md-4 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="fas fa-filter me-1"></i> Terapkan
-                    </button>
-                    <a href="/forecast-sales?section=needs&year=<?= (int)$year ?>" class="btn btn-outline-secondary btn-sm">
-                        <i class="fas fa-rotate-left me-1"></i> Reset
-                    </a>
-                </div>
-            </form>
-        </div>
-    <?php else: ?>
-        <div class="px-3 py-3 bg-light border-bottom">
-            <form method="GET" action="/forecast-sales" class="row g-2 align-items-end">
-                <input type="hidden" name="section" value="history">
-                <input type="hidden" name="year" value="<?= (int)$year ?>">
-                <div class="col-12 col-md-4">
-                    <label for="historyStartDate" class="form-label small fw-semibold mb-1">Tanggal Mulai</label>
-                    <input type="date" id="historyStartDate" name="history_start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($history_start_date ?? '') ?>">
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="historyProductId" class="form-label small fw-semibold mb-1">Produk</label>
-                    <select id="historyProductId" name="history_product_id" class="form-select form-select-sm">
-                        <option value="">Semua Produk</option>
-                        <?php foreach ($products as $product): ?>
-                            <option value="<?= (int)$product['id'] ?>" <?= (int)$history_product_id === (int)$product['id'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($product['code'] . ' — ' . $product['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-12 col-md-4 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="fas fa-filter me-1"></i> Terapkan
-                    </button>
-                    <a href="/forecast-sales?section=history&year=<?= (int)$year ?>" class="btn btn-outline-secondary btn-sm">
-                        <i class="fas fa-rotate-left me-1"></i> Reset
-                    </a>
-                </div>
-            </form>
-        </div>
-    <?php endif; ?>
+    <div class="px-3 py-3 bg-light border-bottom">
+        <form method="GET" action="/forecast-sales" class="row g-2 align-items-end">
+            <input type="hidden" name="section" value="history">
+            <input type="hidden" name="year" value="<?= (int)$year ?>">
+            <div class="col-12 col-md-4">
+                <label for="bigquerySalesSearch" class="form-label small fw-semibold mb-1">Nomor material atau nama produk</label>
+                <input
+                    type="search"
+                    id="bigquerySalesSearch"
+                    name="bq_search"
+                    class="form-control form-control-sm"
+                    value="<?= htmlspecialchars($bq_history_search, ENT_QUOTES, 'UTF-8') ?>"
+                    maxlength="100"
+                    placeholder="Cari nomor material atau nama produk"
+                >
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="bigquerySalesStartDate" class="form-label small fw-semibold mb-1">Periode mulai</label>
+                <input
+                    type="date"
+                    id="bigquerySalesStartDate"
+                    name="bq_start_date"
+                    class="form-control form-control-sm"
+                    min="2025-09-01"
+                    max="2026-09-30"
+                    value="<?= htmlspecialchars($bq_history_start_date, ENT_QUOTES, 'UTF-8') ?>"
+                    required
+                >
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="bigquerySalesEndDate" class="form-label small fw-semibold mb-1">Periode sampai</label>
+                <input
+                    type="date"
+                    id="bigquerySalesEndDate"
+                    name="bq_end_date"
+                    class="form-control form-control-sm"
+                    min="2025-09-01"
+                    max="2026-09-30"
+                    value="<?= htmlspecialchars($bq_history_end_date, ENT_QUOTES, 'UTF-8') ?>"
+                    required
+                >
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                    <i class="fas fa-magnifying-glass me-1"></i> Cari
+                </button>
+                <a href="<?= htmlspecialchars($bqResetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Reset filter" aria-label="Reset filter">
+                    <i class="fas fa-rotate-left"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+    <div class="px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <?php
+        $bqFirstRow = $bq_history_total > 0
+            ? (($bq_history_page - 1) * $bq_history_per_page) + 1
+            : 0;
+        $bqLastRow = min($bq_history_page * $bq_history_per_page, $bq_history_total);
+        ?>
+        <span class="small text-muted">
+            Menampilkan <?= number_format($bqFirstRow, 0, ',', '.') ?>–<?= number_format($bqLastRow, 0, ',', '.') ?>
+            dari <?= number_format($bq_history_total, 0, ',', '.') ?> baris
+        </span>
+        <span class="small text-muted">Data langsung dari BigQuery · 1 Sep 2025–30 Sep 2026</span>
+    </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 small" id="salesHistoryTable">
+        <table class="table table-hover align-middle mb-0 small" id="bigquerySalesHistoryTable">
             <thead class="table-light">
-                <?php if ($activeSection === 'needs'): ?>
-                    <tr>
-                        <th>No. Dokumen</th>
-                        <th>Periode</th>
-                        <th>Pelanggan</th>
-                        <th>Produk Jadi</th>
-                        <th class="text-end">Kuantitas</th>
-                        <th class="text-end">Total Nilai</th>
-                        <th class="text-center">Status</th>
-                        <th class="text-center">Aksi</th>
-                    </tr>
-                <?php else: ?>
-                    <tr>
-                        <th>No. Transaksi</th>
-                        <th>Tanggal Penjualan</th>
-                        <th>Customer</th>
-                        <th>Produk</th>
-                        <th class="text-end">Jumlah Terjual</th>
-                        <th class="text-end">Harga Satuan</th>
-                    </tr>
-                <?php endif; ?>
+                <tr>
+                    <th class="text-center text-nowrap">Nomor</th>
+                    <th class="text-nowrap">Nomor Material</th>
+                    <th>Nama Produk</th>
+                    <th class="text-nowrap">Periode Penjualan</th>
+                    <th class="text-nowrap">Kode Pelanggan</th>
+                    <th>Nama Pelanggan</th>
+                    <th class="text-end text-nowrap">Kuantitas</th>
+                    <th class="text-nowrap">Satuan Transaksi</th>
+                    <th class="text-end text-nowrap">Kuantitas KG</th>
+                    <th class="text-end text-nowrap">Pendapatan Bersih</th>
+                </tr>
             </thead>
             <tbody>
-                <?php if (empty($sectionSalesHistories)): ?>
+                <?php if (empty($bq_history_rows)): ?>
                     <tr>
-                        <td colspan="<?= $activeSection === 'needs' ? '8' : '6' ?>" class="text-center text-muted py-4">
-                            <?= $activeSection === 'needs'
-                                ? ($needs_start_date !== null || $needs_product_id !== null
-                                    ? 'Tidak ada kebutuhan sales yang sesuai dengan filter.'
-                                    : 'Belum ada kebutuhan sales aktif. Input kebutuhan baru melalui tombol di atas.')
-                                : ($history_start_date !== null || $history_product_id !== null
-                                    ? 'Tidak ada riwayat penjualan yang sesuai dengan filter.'
-                                    : 'Belum ada penjualan aktual. Input atau impor transaksi penjualan untuk melihat riwayat.') ?>
-                        </td>
+                        <td colspan="10" class="text-center text-muted py-4">Tidak ada data penjualan BigQuery yang sesuai dengan filter.</td>
                     </tr>
                 <?php else: ?>
-                    <?php foreach ($sectionSalesHistories as $sh): ?>
+                    <?php foreach ($bq_history_rows as $bqRowIndex => $bqRow): ?>
+                        <?php
+                        $bqPeriodTimestamp = strtotime((string) ($bqRow['DATA_DATE'] ?? ''));
+                        $bqPeriodLabel = $bqPeriodTimestamp === false
+                            ? (string) ($bqRow['DATA_DATE'] ?? '')
+                            : date('m/Y', $bqPeriodTimestamp);
+                        ?>
                         <tr>
-                            <?php if ($activeSection === 'needs'): ?>
-                                <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($sh['doc_number']) ?></td>
-                                <td class="font-monospace text-muted"><?= htmlspecialchars($sh['sale_month']) ?></td>
-                                <td class="fw-semibold text-dark"><?= htmlspecialchars($sh['customer_name']) ?></td>
-                                <td>
-                                    <div><?= htmlspecialchars($sh['product_name']) ?></div>
-                                    <small class="text-muted font-monospace"><?= htmlspecialchars($sh['product_code']) ?></small>
-                                </td>
-                                <td class="text-end font-monospace fw-bold"><?= number_format((float)$sh['quantity'], 0, ',', '.') ?> <?= htmlspecialchars($sh['product_unit']) ?></td>
-                                <td class="text-end font-monospace">Rp <?= number_format((float)$sh['total_amount'], 0, ',', '.') ?></td>
-                                <td class="text-center">
-                                    <?php if ($sh['status'] === 'confirmed_so'): ?>
-                                        <span class="badge bg-primary-subtle text-primary border">Sales Order (SO)</span>
-                                    <?php else: ?>
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border">Quotation</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-center text-nowrap">
-                                    <div class="btn-group btn-group-sm">
-                                        <?php if ($sh['status'] === 'quotation'): ?>
-                                            <a href="/forecast-sales/status?id=<?= (int)$sh['id'] ?>&status=confirmed_so&year=<?= (int)$year ?>&section=needs" class="btn btn-outline-primary" title="Konfirmasi menjadi SO">SO</a>
-                                        <?php else: ?>
-                                            <a href="/forecast-sales/status?id=<?= (int)$sh['id'] ?>&status=fulfilled&year=<?= (int)$year ?>&section=needs" class="btn btn-outline-success" title="Tandai Selesai">Selesai</a>
-                                        <?php endif; ?>
-                                        <a href="/forecast-sales/delete-sales?id=<?= (int)$sh['id'] ?>&year=<?= (int)$year ?>&section=needs" class="btn btn-outline-danger" onclick="return confirm('Hapus data penjualan <?= htmlspecialchars($sh['doc_number']) ?>?')">
-                                            <i class="fas fa-trash-alt"></i>
-                                        </a>
-                                    </div>
-                                </td>
-                            <?php else: ?>
-                                <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($sh['doc_number']) ?></td>
-                                <td class="font-monospace text-muted"><?= htmlspecialchars(date('d-m-Y', strtotime($sh['sale_date']))) ?></td>
-                                <td class="fw-semibold text-dark"><?= htmlspecialchars($sh['customer_name']) ?></td>
-                                <td>
-                                    <div><?= htmlspecialchars($sh['product_name']) ?></div>
-                                    <small class="text-muted font-monospace"><?= htmlspecialchars($sh['product_code']) ?></small>
-                                </td>
-                                <td class="text-end font-monospace fw-bold"><?= number_format((float)$sh['quantity'], 0, ',', '.') ?> <?= htmlspecialchars($sh['product_unit']) ?></td>
-                                <td class="text-end font-monospace">Rp <?= number_format((float)$sh['unit_price'], 0, ',', '.') ?></td>
-                            <?php endif; ?>
+                            <td class="text-center text-muted"><?= $bqFirstRow + $bqRowIndex ?></td>
+                            <td class="font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['PRODUCT_NUMBER'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars((string) ($bqRow['PRODUCT_NAME'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-nowrap"><?= htmlspecialchars($bqPeriodLabel, ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['CUSTOMER'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars((string) ($bqRow['CUSTOMER_NAME'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['QTY_DELIVERED'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-nowrap"><?= htmlspecialchars((string) ($bqRow['UN_INVOICE_QTY'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['QTY_DELIVERED_KG'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['NET_REVENUE'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
         </table>
     </div>
+    <?php if ($bq_history_last_page > 1): ?>
+        <?php
+        $bqPageStart = max(1, $bq_history_page - 2);
+        $bqPageEnd = min($bq_history_last_page, $bq_history_page + 2);
+        $bqPageUrl = static function (int $pageNumber) use ($year, $bq_history_search, $bq_history_start_date, $bq_history_end_date): string {
+            return '/forecast-sales?' . http_build_query([
+                'section' => 'history',
+                'year' => (int)$year,
+                'bq_search' => $bq_history_search,
+                'bq_start_date' => $bq_history_start_date,
+                'bq_end_date' => $bq_history_end_date,
+                'bq_page' => $pageNumber,
+            ]) . '#bigquerySalesHistory';
+        };
+        ?>
+        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <small class="text-muted">Halaman <?= (int)$bq_history_page ?> dari <?= (int)$bq_history_last_page ?></small>
+            <nav aria-label="Pagination riwayat penjualan BigQuery">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item <?= $bq_history_page <= 1 ? 'disabled' : '' ?>">
+                        <a class="page-link" href="<?= htmlspecialchars($bqPageUrl(max(1, $bq_history_page - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Halaman sebelumnya">Sebelumnya</a>
+                    </li>
+                    <?php for ($bqPageNumber = $bqPageStart; $bqPageNumber <= $bqPageEnd; $bqPageNumber++): ?>
+                        <li class="page-item <?= $bqPageNumber === $bq_history_page ? 'active' : '' ?>">
+                            <a class="page-link" href="<?= htmlspecialchars($bqPageUrl($bqPageNumber), ENT_QUOTES, 'UTF-8') ?>" aria-current="<?= $bqPageNumber === $bq_history_page ? 'page' : 'false' ?>"><?= $bqPageNumber ?></a>
+                        </li>
+                    <?php endfor; ?>
+                    <li class="page-item <?= $bq_history_page >= $bq_history_last_page ? 'disabled' : '' ?>">
+                        <a class="page-link" href="<?= htmlspecialchars($bqPageUrl(min($bq_history_last_page, $bq_history_page + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Halaman berikutnya">Berikutnya</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 

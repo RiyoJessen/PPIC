@@ -73,10 +73,6 @@ class SalesForecastController extends Controller
     public static function index(
         ?int $year = null,
         ?int $selectedProductId = null,
-        ?string $needsStartDate = null,
-        ?int $needsProductId = null,
-        ?string $historyStartDate = null,
-        ?int $historyProductId = null,
         ?string $sourceFilter = null,
         ?string $periodStart = null,
         ?string $periodEnd = null,
@@ -96,15 +92,11 @@ class SalesForecastController extends Controller
             }
             return $date;
         };
-        $needsStartDate = $validateDateFilter($needsStartDate);
-        $historyStartDate = $validateDateFilter($historyStartDate);
         $periodStart = self::validateDateFilter($periodStart);
         $periodEnd = self::validateDateFilter($periodEnd);
         if ($periodStart !== null && $periodEnd !== null && $periodStart > $periodEnd) {
             [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
         }
-        $needsProductId = $needsProductId !== null && $needsProductId > 0 ? $needsProductId : null;
-        $historyProductId = $historyProductId !== null && $historyProductId > 0 ? $historyProductId : null;
         $selectedProductId = $selectedProductId !== null && $selectedProductId > 0 ? $selectedProductId : null;
         $sourceFilter = in_array($sourceFilter, ['all', 'sales', 'forecast'], true) ? $sourceFilter : 'forecast';
         if ($periodStart === null && $periodEnd === null) {
@@ -116,26 +108,6 @@ class SalesForecastController extends Controller
         $page = max(1, $page ?? 1);
         $perPage = 40;
         $products = Database::select("SELECT * FROM products ORDER BY id ASC");
-
-        $historyConditions = ["sh.status = 'fulfilled'"];
-        $historyParams = [];
-        if ($historyStartDate !== null) {
-            $historyConditions[] = 'sh.sale_date >= :history_start_date';
-            $historyParams['history_start_date'] = $historyStartDate;
-        }
-        if ($historyProductId !== null) {
-            $historyConditions[] = 'sh.product_id = :history_product_id';
-            $historyParams['history_product_id'] = $historyProductId;
-        }
-        $historyWhere = implode(' AND ', $historyConditions);
-        $salesHistories = Database::select("
-            SELECT sh.*, p.code as product_code, p.name as product_name, p.unit as product_unit
-            FROM sales_histories sh
-            JOIN products p ON p.id = sh.product_id
-            WHERE {$historyWhere}
-            ORDER BY sh.sale_date DESC, sh.id DESC
-            LIMIT 50
-        ", $historyParams);
 
         $monthlyActualTotals = array_fill(1, 12, 0.0);
         $actualRows = Database::select("
@@ -167,26 +139,6 @@ class SalesForecastController extends Controller
             FROM sales_histories
             WHERE status = 'fulfilled' AND sale_month LIKE :year_month
         ", ['year_month' => $year . '-%']) ?? [];
-
-        $needsConditions = ["sh.status IN ('quotation', 'confirmed_so')"];
-        $needsParams = [];
-        if ($needsStartDate !== null) {
-            $needsConditions[] = 'sh.sale_date >= :needs_start_date';
-            $needsParams['needs_start_date'] = $needsStartDate;
-        }
-        if ($needsProductId !== null) {
-            $needsConditions[] = 'sh.product_id = :needs_product_id';
-            $needsParams['needs_product_id'] = $needsProductId;
-        }
-        $needsWhere = implode(' AND ', $needsConditions);
-        $needsHistories = Database::select("
-            SELECT sh.*, p.code as product_code, p.name as product_name, p.unit as product_unit
-            FROM sales_histories sh
-            JOIN products p ON p.id = sh.product_id
-            WHERE {$needsWhere}
-            ORDER BY sh.sale_date DESC, sh.id DESC
-            LIMIT 50
-        ", $needsParams);
 
         $combinedRows = [];
         $salesConditions = ["(sh.doc_type IN ('quotation', 'sales_order') OR sh.status IN ('quotation', 'confirmed_so'))"];
@@ -389,12 +341,6 @@ class SalesForecastController extends Controller
             'year' => $year,
             'selected_product_id' => $selectedProductId,
             'products' => $products,
-            'sales_histories' => $salesHistories,
-            'needs_histories' => $needsHistories,
-            'needs_start_date' => $needsStartDate,
-            'needs_product_id' => $needsProductId,
-            'history_start_date' => $historyStartDate,
-            'history_product_id' => $historyProductId,
             'monthly_actual_totals' => array_values(array_slice($monthlyActualTotals, 1)),
             'total_sales_records' => (int) ($salesSummary['total_sales_records'] ?? 0),
             'total_sales_qty' => (float) ($salesSummary['total_sales_qty'] ?? 0),

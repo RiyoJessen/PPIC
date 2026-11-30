@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Config\AppConfig;
 use Google\Cloud\BigQuery\BigQueryClient;
+use Google\Auth\HttpHandler\HttpHandlerFactory;
+use GuzzleHttp\Client;
 
 class BigQueryService
 {
@@ -12,6 +14,8 @@ class BigQueryService
     protected string $dataset;
 
     const BQ_TABLE = '`lautan-luas-big-data-project1.shared_view.VW_COPA_DIST_LTL`';
+    public const SALES_HISTORY_START_DATE = '2025-09-01';
+    public const SALES_HISTORY_END_DATE = '2026-09-30';
 
     public function __construct()
     {
@@ -41,10 +45,33 @@ class BigQueryService
             );
         }
 
+
+        $caBundle = dirname(__DIR__, 2) . '/storage/app/certs/cacert.pem';
+
+        if (!is_file($caBundle)) {
+            throw new \RuntimeException(
+                'File CA Bundle tidak ditemukan: ' . $caBundle
+            );
+        }
+
+        // Membuat Guzzle Client dengan verifikasi SSL aktif.
+        $httpClient = new Client([
+            'verify' => $caBundle,
+            'timeout' => 120,
+        ]);
+
+        // Membuat HTTP handler menggunakan Guzzle Client.
+        $httpHandler = HttpHandlerFactory::build($httpClient);
+
+        // Menggunakan handler yang sama untuk BigQuery REST dan autentikasi.
         $this->client = new BigQueryClient([
             'projectId' => $this->projectId,
             'keyFilePath' => $keyFile,
+            'httpHandler' => $httpHandler,
+            'authHttpHandler' => $httpHandler,
         ]);
+
+     
     }
 
     // =========================================================
@@ -96,6 +123,73 @@ class BigQueryService
         }
 
         return $rows;
+    }
+
+    public function getSalesHistoryPage(array $filters, int $limit, int $offset = 0): array
+    {
+        [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
+        $limit = max(1, min($limit, 100));
+        $offset = max(0, $offset);
+
+        $sql = "
+            SELECT
+                CAST(PRODUCT_NUMBER AS STRING) AS PRODUCT_NUMBER,
+                CAST(PRODUCT_NAME AS STRING) AS PRODUCT_NAME,
+                CAST(DATA_DATE AS STRING) AS DATA_DATE,
+                CAST(CUSTOMER AS STRING) AS CUSTOMER,
+                CAST(CUSTOMER_NAME AS STRING) AS CUSTOMER_NAME,
+                CAST(QTY_DELIVERED AS STRING) AS QTY_DELIVERED,
+                CAST(UN_INVOICE_QTY AS STRING) AS UN_INVOICE_QTY,
+                CAST(QTY_DELIVERED_KG AS STRING) AS QTY_DELIVERED_KG,
+                CAST(NET_REVENUE AS STRING) AS NET_REVENUE,
+                COUNT(*) OVER() AS total_count
+            FROM " . self::BQ_TABLE . "
+            {$whereClause}
+            ORDER BY
+                DATA_DATE DESC,
+                PRODUCT_NUMBER,
+                PRODUCT_NAME,
+                CUSTOMER,
+                CUSTOMER_NAME,
+                QTY_DELIVERED,
+                UN_INVOICE_QTY,
+                QTY_DELIVERED_KG,
+                NET_REVENUE
+            LIMIT {$limit}
+            OFFSET {$offset}
+        ";
+
+        return $this->query($sql, $params);
+    }
+
+    public function countSalesHistory(array $filters): int
+    {
+        [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
+        $rows = $this->query(
+            'SELECT COUNT(*) AS total FROM ' . self::BQ_TABLE . ' ' . $whereClause,
+            $params
+        );
+
+        return (int) ($rows[0]['total'] ?? 0);
+    }
+
+    private function buildSalesHistoryConditions(array $filters): array
+    {
+        $conditions = ['DATA_DATE BETWEEN CAST(@period_start AS DATE) AND CAST(@period_end AS DATE)'];
+        $params = [
+            'period_start' => $filters['start_date'],
+            'period_end' => $filters['end_date'],
+        ];
+
+        if (!empty($filters['search'])) {
+            $conditions[] = "(
+                STRPOS(LOWER(CAST(PRODUCT_NUMBER AS STRING)), LOWER(@search)) > 0
+                OR STRPOS(LOWER(CAST(PRODUCT_NAME AS STRING)), LOWER(@search)) > 0
+            )";
+            $params['search'] = $filters['search'];
+        }
+
+        return ['WHERE ' . implode(' AND ', $conditions), $params];
     }
 
     private function buildPeriodClause(array &$params): string

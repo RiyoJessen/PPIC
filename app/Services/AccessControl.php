@@ -33,7 +33,12 @@ class AccessControl
     public static function getDivisionForUri(string $uri): string
     {
         // PPIC Specific (Forecast Sales 12 Bln & AI Forecasting)
-        if (str_starts_with($uri, '/ai') || str_starts_with($uri, '/api/ai') || str_starts_with($uri, '/forecast-sales')) {
+        if (
+            str_starts_with($uri, '/ai')
+            || str_starts_with($uri, '/api/ai')
+            || str_starts_with($uri, '/forecast-sales')
+            || str_starts_with($uri, '/sales-history')
+        ) {
             return self::ROLE_PPIC;
         }
 
