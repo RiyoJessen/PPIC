@@ -76,6 +76,17 @@ class MasterController extends Controller
             ORDER BY b.received_date DESC, b.id DESC
         ", ['material_id' => $materialId]);
 
+        $outgoingMovements = Database::select("
+            SELECT sm.*, w.name AS warehouse_name, b.batch_number, u.name AS user_name
+            FROM stock_movements sm
+            LEFT JOIN warehouses w ON w.id = sm.warehouse_id
+            LEFT JOIN inventory_batches b ON b.id = sm.batch_id
+            LEFT JOIN users u ON u.id = sm.user_id
+            WHERE sm.material_id = :material_id
+              AND sm.movement_type IN ('out_production', 'out_transfer', 'out_adjustment')
+            ORDER BY sm.created_at DESC, sm.id DESC
+        ", ['material_id' => $materialId]);
+
         $products = Database::select("
             SELECT p.name as product_name, p.code as product_code,
                    b.version, b.batch_size, b.unit as batch_unit,
@@ -90,6 +101,7 @@ class MasterController extends Controller
         return [
             'material' => $material,
             'arrivals' => $arrivals,
+            'outgoing_movements' => $outgoingMovements,
             'products' => $products,
         ];
     }

@@ -217,6 +217,14 @@ try {
         exit;
     }
 
+    if ($uri === '/forecast-sales/delete-all' && $method === 'POST') {
+        $yr = (int) ($_POST['year'] ?? date('Y'));
+        $deleted = \App\Http\Controllers\SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = "Berhasil menghapus {$deleted['sales']} data kebutuhan/penjualan dan {$deleted['forecasts']} data forecast.";
+        header("Location: /forecast-sales?year={$yr}&section=needs");
+        exit;
+    }
+
     if ($uri === '/forecast-sales/import-csv' && $method === 'POST') {
         if (!empty($_FILES['sales_csv']['tmp_name'])) {
             $csv = file_get_contents($_FILES['sales_csv']['tmp_name']);
@@ -246,7 +254,8 @@ try {
             $result = \App\Services\SalesForecastWorkbookImportService::import(
                 (string) $upload['tmp_name'],
                 $yr,
-                (int) $_SESSION['user_id']
+                (int) $_SESSION['user_id'],
+                (string) ($_POST['uploader_name'] ?? '')
             );
             $newProducts = (int) ($result['created_products'] ?? 0);
             $_SESSION['flash_success'] = "Berhasil mengimpor forecast {$yr} untuk {$result['products']} produk pada bulan "

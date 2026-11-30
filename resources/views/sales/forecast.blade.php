@@ -38,8 +38,6 @@ $selectedForecastMonth = isset($period_start, $period_end)
 </div>
 
 <?php if ($activeSection === 'needs'): ?>
-
-
     <div class="card mb-4">
         <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
             <div>
@@ -63,12 +61,19 @@ $selectedForecastMonth = isset($period_start, $period_end)
                 <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportForecast">
                     <i class="fas fa-file-excel me-1"></i> Upload Forecast Excel
                 </button>
+                <form action="/forecast-sales/delete-all" method="POST" class="d-inline" onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
+                    <input type="hidden" name="year" value="<?= (int)$year ?>">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="fas fa-trash-alt me-1"></i> Hapus Semua Data
+                    </button>
+                </form>
             </div>
         </div>
     </div>
 <?php endif; ?>
 
 <?php if ($activeSection === 'needs'): ?>
+
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-white py-3">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
@@ -126,7 +131,31 @@ $selectedForecastMonth = isset($period_start, $period_end)
             </div>
         </div>
     </div>
-    <div class="px-3 py-3">
+
+    <!-- ============ 2. GRAFIK (di atas pencarian) ============ -->
+    <div class="px-3 px-md-4 pt-3 pb-4 border-bottom">
+        <div class="mb-3 ps-2">
+            <h6 class="fw-bold text-dark mb-1"><i class="fas fa-chart-column text-primary me-2"></i>Grafik Forecast &amp; Realisasi</h6>
+            <div class="small text-muted">Ringkasan tren sesuai periode dan produk yang dipilih.</div>
+        </div>
+        <div class="row g-3">
+            <div class="col-12 col-xl-6">
+                <div class="border rounded-3 h-100">
+                    <div class="px-3 py-2 border-bottom fw-semibold">Forecast vs Realisasi per Periode</div>
+                    <div class="p-3"><div style="height:260px"><canvas id="forecastActualBarChart"></canvas></div></div>
+                </div>
+            </div>
+            <div class="col-12 col-xl-6">
+                <div class="border rounded-3 h-100">
+                    <div class="px-3 py-2 border-bottom fw-semibold">Tren Forecast &amp; Realisasi</div>
+                    <div class="p-3"><div style="height:260px"><canvas id="forecastActualLineChart"></canvas></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 3. DAFTAR FORECAST (pencarian + tabel) ============ -->
+    <div class="px-3 py-3 border-bottom">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
             <span class="fw-semibold">Daftar Forecast<?= $selectedForecastMonth !== '' ? ' ' . htmlspecialchars($monthNames[(int)substr($selectedForecastMonth, 5, 2) - 1] . ' ' . substr($selectedForecastMonth, 0, 4)) : '' ?></span>
             <span class="small text-muted"><?= number_format((int)$combined_total, 0, ',', '.') ?> data</span>
@@ -158,6 +187,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
             </div>
         </form>
     </div>
+
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small" id="combinedNeedsTable">
             <thead class="table-light">
@@ -207,7 +237,9 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
+        </table>
     </div>
+
     <?php if ($combined_last_page > 1): ?>
         <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
             <small class="text-muted">Halaman <?= (int)$combined_page ?> dari <?= (int)$combined_last_page ?></small>
@@ -223,16 +255,8 @@ $selectedForecastMonth = isset($period_start, $period_end)
             </nav>
         </div>
     <?php endif; ?>
-</div>
 
-<div class="mb-2">
-    <h6 class="fw-bold text-dark mb-1"><i class="fas fa-chart-column text-primary me-2"></i>Grafik Forecast &amp; Realisasi</h6>
-    <div class="small text-muted">Ringkasan tren sesuai periode dan produk yang dipilih.</div>
-</div>
-<div class="row g-3 mb-4">
-    <div class="col-12 col-xl-6"><div class="card h-100"><div class="card-header bg-white fw-semibold">Forecast vs Realisasi per Periode</div><div class="card-body"><div style="height:260px"><canvas id="forecastActualBarChart"></canvas></div></div></div></div>
-    <div class="col-12 col-xl-6"><div class="card h-100"><div class="card-header bg-white fw-semibold">Tren Forecast &amp; Realisasi</div><div class="card-body"><div style="height:260px"><canvas id="forecastActualLineChart"></canvas></div></div></div></div>
-</div>
+</div><!-- penutup satu kartu utama -->
 
 <?php endif; ?>
 
@@ -472,6 +496,10 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     <div class="mb-3">
                         <label for="forecastImportYear" class="form-label small fw-semibold">Tahun Forecast</label>
                         <input type="number" id="forecastImportYear" name="forecast_year" class="form-control form-control-sm" min="2000" max="2100" value="<?= (int)$year ?>" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="forecastUploaderName" class="form-label small fw-semibold">Upload by</label>
+                        <input type="text" id="forecastUploaderName" name="uploader_name" class="form-control form-control-sm" maxlength="120" autocomplete="name" placeholder="Nama pengunggah" required>
                     </div>
                     <div class="mb-2">
                         <label for="forecastImportFile" class="form-label small fw-semibold">File Excel (.xlsx)</label>

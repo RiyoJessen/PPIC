@@ -17,7 +17,7 @@ class SalesForecastController extends Controller
         if ($source === 'forecast') {
             $monthColumn = 'm' . (int) substr($period, 5, 2);
             $record = Database::selectOne(
-                "SELECT sf.method, sf.notes, sf.{$monthColumn} AS forecast_quantity,
+                "SELECT sf.method, sf.notes, sf.uploader_name, sf.updated_at, sf.{$monthColumn} AS forecast_quantity,
                         p.id AS product_id, p.code AS product_code, p.unit AS product_unit
                  FROM sales_forecasts sf
                  JOIN products p ON p.id = sf.product_id
@@ -26,6 +26,12 @@ class SalesForecastController extends Controller
             );
             if (!$record) {
                 throw new \RuntimeException('Data forecast tidak ditemukan.');
+            }
+            $updatedAt = '';
+            if (!empty($record['updated_at'])) {
+                $updatedAt = (new \DateTimeImmutable((string) $record['updated_at'], new \DateTimeZone('UTC')))
+                    ->setTimezone(new \DateTimeZone('Asia/Jakarta'))
+                    ->format('d-m-Y H:i');
             }
             $forecastQuantity = (float) ($record['forecast_quantity'] ?? 0);
             $realization = Database::selectOne(
@@ -47,6 +53,8 @@ class SalesForecastController extends Controller
                     'product_code' => $record['product_code'],
                     'period' => $period,
                     'method' => $record['method'],
+                    'uploader_name' => $record['uploader_name'] ?? '',
+                    'updated_at' => $updatedAt,
                     'notes' => $record['notes'] ?? '',
                 ],
             ];
@@ -549,5 +557,29 @@ class SalesForecastController extends Controller
     public static function deleteForecast(int $id, int $userId): void
     {
         Database::statement("DELETE FROM sales_forecasts WHERE id = :id", ['id' => $id]);
+    }
+
+    public static function deleteAllSalesForecastData(int $userId): array
+    {
+        Database::beginTransaction();
+        try {
+            $deletedSales = Database::delete('sales_histories', '1 = 1');
+            $deletedForecasts = Database::delete('sales_forecasts', '1 = 1');
+
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'DELETE_ALL_SALES_FORECAST_DATA',
+                'module' => 'Forecast Sales',
+                'description' => "Menghapus {$deletedSales} data kebutuhan/penjualan dan {$deletedForecasts} data forecast.",
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            Database::commit();
+            return ['sales' => $deletedSales, 'forecasts' => $deletedForecasts];
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
     }
 }

@@ -11,12 +11,6 @@ $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
         </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <button class="btn btn-success btn-sm px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#updateStockModal" onclick="openUpdateStockModal('', 'in')">
-            <i class="fas fa-boxes-stacked me-1"></i> Update Stok RM
-        </button>
-        <button class="btn btn-primary btn-sm px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createMaterialModal">
-            <i class="fas fa-plus-circle me-1"></i> Tambah Bahan Baku
-        </button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importCsvModal">
             <i class="fas fa-file-csv me-1"></i> Import CSV
         </button>

@@ -40,8 +40,12 @@ class SalesForecastWorkbookImportService
         12 => 'Desember',
     ];
 
-    public static function import(string $filePath, int $year, int $userId): array
+    public static function import(string $filePath, int $year, int $userId, string $uploaderName = ''): array
     {
+        $uploaderName = trim($uploaderName);
+        if ($uploaderName === '' || mb_strlen($uploaderName, 'UTF-8') > 120) {
+            throw new InvalidArgumentException('Nama pengunggah wajib diisi (maksimal 120 karakter).');
+        }
         if ($year < 2000 || $year > 2100) {
             throw new InvalidArgumentException('Tahun forecast harus antara 2000 dan 2100.');
         }
@@ -126,6 +130,7 @@ class SalesForecastWorkbookImportService
                     'product_id' => (int) $productId,
                     'forecast_year' => $year,
                     'method' => 'excel_import',
+                    'uploader_name' => $uploaderName,
                     'notes' => ! empty($existing['notes'])
                         ? $existing['notes']
                         : 'Diimpor dari Excel: '.implode(', ', $monthLabels),

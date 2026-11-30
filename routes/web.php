@@ -16,6 +16,7 @@ Route::prefix('forecast-sales')->name('forecast-sales.')->group(function () {
     Route::post('/store-sales', [SalesForecastController::class, 'storeSalesHistory'])->name('store-sales');
     Route::get('/status', [SalesForecastController::class, 'updateSalesStatus'])->name('status');
     Route::get('/delete-sales', [SalesForecastController::class, 'deleteSalesHistory'])->name('delete-sales');
+    Route::post('/delete-all', [SalesForecastController::class, 'deleteAllSalesForecastData'])->name('delete-all');
     Route::post('/import-csv', [SalesForecastController::class, 'importSalesCsv'])->name('import-csv');
     Route::post('/generate', [SalesForecastController::class, 'generateForecast'])->name('generate');
     Route::post('/store-forecast', [SalesForecastController::class, 'storeForecastManual'])->name('store-forecast');

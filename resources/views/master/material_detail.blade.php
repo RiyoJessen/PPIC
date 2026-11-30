@@ -124,8 +124,62 @@ $statusClass = strtolower($material['stock_status']);
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Produk yang menggunakan bahan ini</h2>
-                <p>Produk dan versi formula BOM yang mencantumkan bahan ini beserta jumlah per batch.</p>
+                <h2>History pengeluaran barang</h2>
+                <p>Transaksi pemakaian produksi, transfer, dan penyesuaian stok keluar untuk bahan ini.</p>
+            </div>
+            <span><?= count($outgoing_movements ?? []) ?> transaksi</span>
+        </div>
+        <div class="material-storage-table-wrap">
+            <div class="table-responsive">
+                <table class="table material-storage-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>Jenis pengeluaran</th>
+                            <th>No. referensi</th>
+                            <th>Batch / Lot</th>
+                            <th class="text-end">Jumlah keluar</th>
+                            <th>Gudang</th>
+                            <th>Catatan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($outgoing_movements)): ?>
+                            <tr><td colspan="7" class="material-storage-empty">Belum ada riwayat pengeluaran barang yang tercatat.</td></tr>
+                        <?php else: ?>
+                            <?php foreach ($outgoing_movements as $movement): ?>
+                                <?php
+                                $movementLabels = [
+                                    'out_production' => 'Pemakaian produksi',
+                                    'out_transfer' => 'Transfer keluar',
+                                    'out_adjustment' => 'Penyesuaian stok',
+                                ];
+                                ?>
+                                <tr>
+                                    <td><?= !empty($movement['created_at']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($movement['created_at']))) : '-' ?></td>
+                                    <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
+                                    <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
+                                    <td><?= htmlspecialchars($movement['batch_number'] ?? '-') ?></td>
+                                    <td class="text-end font-monospace"><strong class="text-danger">−<?= number_format((float) $movement['quantity'], 2, ',', '.') ?></strong> <?= htmlspecialchars($movement['unit'] ?: $material['unit']) ?></td>
+                                    <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
+                                    <td>
+                                        <?= htmlspecialchars($movement['notes'] ?: '-') ?>
+                                        <?php if (!empty($movement['user_name'])): ?><div class="material-storage-meta">Oleh <?= htmlspecialchars($movement['user_name']) ?></div><?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="material-detail-section">
+        <div class="material-detail-section-heading">
+            <div>
+                <h2>Produk dan formula yang menggunakan bahan ini</h2>
+                <p>Daftar produk, versi BOM, dan kebutuhan bahan per batch untuk mengetahui formula yang memakai bahan ini.</p>
             </div>
             <span><?= count($products) ?> formula</span>
         </div>

@@ -296,6 +296,7 @@ class Migration
             m12 REAL DEFAULT 0,
             total_12m_qty REAL DEFAULT 0,
             notes TEXT,
+            uploader_name TEXT,
             created_by INTEGER,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -306,6 +307,7 @@ SQL;
         Database::getConnection()->exec($schema);
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
+        self::ensureSalesForecastUploaderNameColumn();
         self::ensureFormulaSourceColumns();
         self::ensureMaterialSuppliersTable();
         self::removeLegacyMaterialThresholdColumns();
@@ -593,6 +595,7 @@ SQL;
             m12 DECIMAL(12,2) DEFAULT 0,
             total_12m_qty DECIMAL(14,2) DEFAULT 0,
             notes TEXT,
+            uploader_name VARCHAR(120) NULL,
             created_by INT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -609,6 +612,7 @@ SQL;
         }
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
+        self::ensureSalesForecastUploaderNameColumn();
         self::ensureFormulaSourceColumns();
         self::ensureMaterialSuppliersTable();
         self::removeLegacyMaterialThresholdColumns();
@@ -666,6 +670,23 @@ SQL;
         $existing = array_fill_keys(array_column($columns, 'name'), true);
         if (!isset($existing['method'])) {
             Database::statement("ALTER TABLE sales_forecasts ADD COLUMN method TEXT NOT NULL DEFAULT 'manual'");
+        }
+    }
+
+    private static function ensureSalesForecastUploaderNameColumn(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            $column = Database::selectOne("\n                SELECT COUNT(*) AS column_count\n                FROM information_schema.COLUMNS\n                WHERE TABLE_SCHEMA = DATABASE()\n                  AND TABLE_NAME = 'sales_forecasts'\n                  AND COLUMN_NAME = 'uploader_name'\n            ");
+            if ((int) ($column['column_count'] ?? 0) === 0) {
+                Database::statement('ALTER TABLE sales_forecasts ADD COLUMN uploader_name VARCHAR(120) NULL');
+            }
+            return;
+        }
+
+        $columns = Database::select('PRAGMA table_info(sales_forecasts)');
+        $existing = array_fill_keys(array_column($columns, 'name'), true);
+        if (!isset($existing['uploader_name'])) {
+            Database::statement('ALTER TABLE sales_forecasts ADD COLUMN uploader_name TEXT');
         }
     }
 
