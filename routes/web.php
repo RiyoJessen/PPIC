@@ -21,6 +21,7 @@ Route::prefix('forecast-sales')->name('forecast-sales.')->group(function () {
     Route::post('/generate', [SalesForecastController::class, 'generateForecast'])->name('generate');
     Route::post('/store-forecast', [SalesForecastController::class, 'storeForecastManual'])->name('store-forecast');
     Route::get('/delete-forecast', [SalesForecastController::class, 'deleteForecast'])->name('delete-forecast');
+    Route::post('/update-detail', [SalesForecastController::class, 'updateForecastDetail'])->name('update-detail');
 });
 
 // AI Analisis Material, Harga Pasar & Update Data AI

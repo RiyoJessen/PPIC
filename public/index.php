@@ -185,7 +185,17 @@ try {
         $id = isset($_GET['id']) && is_scalar($_GET['id']) ? (int) $_GET['id'] : 0;
         $period = isset($_GET['period']) && is_string($_GET['period']) ? $_GET['period'] : '';
         $data = \App\Http\Controllers\SalesForecastController::detail($source, $id, $period);
+        $data['products'] = \App\Database\Database::select("SELECT id, code, name, unit FROM products ORDER BY code ASC");
         echo view('sales.detail', $data);
+        exit;
+    }
+
+    if ($uri === '/forecast-sales/update-detail' && $method === 'POST') {
+        \App\Http\Controllers\SalesForecastController::updateForecastDetail($_POST, (int) $_SESSION['user_id']);
+        $id = (int) ($_POST['id'] ?? 0);
+        $period = (string) ($_POST['period'] ?? '');
+        $_SESSION['flash_success'] = 'Data forecast berhasil diperbarui.';
+        header('Location: /forecast-sales/detail?source=forecast&id=' . $id . '&period=' . urlencode($period));
         exit;
     }
 

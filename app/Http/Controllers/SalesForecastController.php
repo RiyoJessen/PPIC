@@ -8,6 +8,52 @@ use App\Services\SalesForecastService;
 
 class SalesForecastController extends Controller
 {
+    public static function updateForecastDetail(array $post, int $userId): void
+    {
+        $id = (int) ($post['id'] ?? 0);
+        $oldPeriod = (string) ($post['old_period'] ?? '');
+        $productId = (int) ($post['product_id'] ?? 0);
+        $period = (string) ($post['period'] ?? '');
+        $quantity = filter_var($post['forecast_quantity'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($id < 1 || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $oldPeriod)
+            || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) || $productId < 1
+            || $quantity === false || $quantity < 0 || $quantity > 999999999) {
+            throw new \InvalidArgumentException('Data forecast tidak valid.');
+        }
+
+        $year = (int) substr($oldPeriod, 0, 4);
+        $oldMonth = 'm' . (int) substr($oldPeriod, 5, 2);
+        $newYear = (int) substr($period, 0, 4);
+        $newMonth = 'm' . (int) substr($period, 5, 2);
+        $record = Database::selectOne("SELECT * FROM sales_forecasts WHERE id = :id AND forecast_year = :year", ['id' => $id, 'year' => $year]);
+        if (!$record || !Database::selectOne('SELECT id FROM products WHERE id = :id', ['id' => $productId])) {
+            throw new \RuntimeException('Forecast atau produk tidak ditemukan.');
+        }
+        $duplicate = Database::selectOne('SELECT id FROM sales_forecasts WHERE product_id = :product AND forecast_year = :year AND id <> :id', ['product' => $productId, 'year' => $newYear, 'id' => $id]);
+        if ($duplicate) {
+            throw new \InvalidArgumentException('Produk sudah memiliki data forecast pada tahun tersebut.');
+        }
+
+        $months = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $column = 'm' . $month;
+            $months[$column] = (float) ($record[$column] ?? 0);
+        }
+        if ($oldPeriod !== $period || $productId !== (int) $record['product_id']) {
+            $months[$oldMonth] = 0;
+        }
+        $months[$newMonth] = (float) $quantity;
+        $payload = array_merge($months, [
+            'product_id' => $productId,
+            'forecast_year' => $newYear,
+            'total_12m_qty' => round(array_sum($months), 2),
+            'notes' => trim((string) ($post['notes'] ?? '')),
+            'updated_by_name' => (string) (Database::selectOne('SELECT name FROM users WHERE id = :id', ['id' => $userId])['name'] ?? 'User'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        Database::update('sales_forecasts', $payload, 'id = :id', ['id' => $id]);
+    }
+
     public static function detail(string $source, int $id, string $period): array
     {
         if ($id < 1 || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
@@ -17,7 +63,7 @@ class SalesForecastController extends Controller
         if ($source === 'forecast') {
             $monthColumn = 'm' . (int) substr($period, 5, 2);
             $record = Database::selectOne(
-                "SELECT sf.method, sf.notes, sf.uploader_name, sf.updated_at, sf.{$monthColumn} AS forecast_quantity,
+                "SELECT sf.method, sf.notes, sf.uploader_name, sf.updated_by_name, sf.updated_at, sf.{$monthColumn} AS forecast_quantity,
                         p.id AS product_id, p.code AS product_code, p.unit AS product_unit
                  FROM sales_forecasts sf
                  JOIN products p ON p.id = sf.product_id
@@ -54,6 +100,7 @@ class SalesForecastController extends Controller
                     'period' => $period,
                     'method' => $record['method'],
                     'uploader_name' => $record['uploader_name'] ?? '',
+                    'updated_by_name' => $record['updated_by_name'] ?? '',
                     'updated_at' => $updatedAt,
                     'notes' => $record['notes'] ?? '',
                 ],
