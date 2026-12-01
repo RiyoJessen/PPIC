@@ -3,6 +3,17 @@ $pageTitle = 'Data Formula & BOM';
 @endphp
 @include('layouts.header')
 
+@php
+$formulaStatusCounts = ['all' => 0, 'active' => 0, 'draft' => 0, 'unmapped' => 0];
+foreach ($formula_groups as $formulaGroup) {
+    foreach ($formulaGroup['variants'] as $formulaVariant) {
+        $formulaStatusCounts['all']++;
+        if (isset($formulaStatusCounts[$formulaVariant['status']])) $formulaStatusCounts[$formulaVariant['status']]++;
+        if ($formulaVariant['status'] === 'catalog') $formulaStatusCounts['unmapped']++;
+    }
+}
+@endphp
+
 <div class="formula-page">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
@@ -24,11 +35,19 @@ $pageTitle = 'Data Formula & BOM';
             <i class="fas fa-search" aria-hidden="true"></i>
             <input type="search" id="unifiedFormulaSearch" class="form-control" placeholder="Cari produk, Nomat, varian, bahan, atau pelanggan" aria-label="Cari formula dan BOM">
         </div>
+        <div class="finish-product-sort">
+            <select id="formulaSort" aria-label="Urutkan produk formula">
+                <option value="all">Semua Data</option>
+                <option value="name-asc">Nama produk (A-Z)</option>
+                <option value="name-desc">Nama produk (Z-A)</option>
+                <option value="variants-desc">Varian terbanyak</option>
+            </select>
+        </div>
         <div class="formula-filters" role="group" aria-label="Filter status formula">
-            <button type="button" class="formula-filter is-active" data-variant-filter="all" aria-pressed="true">Semua</button>
-            <button type="button" class="formula-filter" data-variant-filter="active" aria-pressed="false">BOM aktif</button>
-            <button type="button" class="formula-filter" data-variant-filter="draft" aria-pressed="false">Alternatif</button>
-            <button type="button" class="formula-filter" data-variant-filter="unmapped" aria-pressed="false">Perlu pemetaan</button>
+            <button type="button" class="formula-filter is-active" data-variant-filter="all" aria-pressed="true">Semua <span><?= $formulaStatusCounts['all'] ?></span></button>
+            <button type="button" class="formula-filter" data-variant-filter="active" aria-pressed="false">BOM aktif <span><?= $formulaStatusCounts['active'] ?></span></button>
+            <button type="button" class="formula-filter" data-variant-filter="draft" aria-pressed="false">Alternatif <span><?= $formulaStatusCounts['draft'] ?></span></button>
+            <button type="button" class="formula-filter" data-variant-filter="unmapped" aria-pressed="false">Perlu pemetaan <span><?= $formulaStatusCounts['unmapped'] ?></span></button>
         </div>
         <span class="formula-count" id="unifiedFormulaCount"><?= array_sum(array_column($formula_groups, 'variant_count')) ?> varian</span>
     </div>
@@ -128,6 +147,11 @@ $pageTitle = 'Data Formula & BOM';
         <?php endforeach; ?>
         <div id="unifiedFormulaNoResults" class="formula-empty-state" hidden>Tidak ada formula atau BOM yang cocok dengan pencarian/filter.</div>
     </div>
+    <div class="finish-product-pagination" id="formulaPagination">
+        <div class="finish-product-page-size"><label for="formulaPageSize">Tampilkan</label><select id="formulaPageSize" aria-label="Jumlah produk per halaman"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select><span>produk</span></div>
+        <span class="finish-product-page-status" id="formulaPageStatus" aria-live="polite"></span>
+        <div class="finish-product-page-controls"><button type="button" id="formulaPrevious" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button><span id="formulaPageNumber"></span><button type="button" id="formulaNext" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button></div>
+    </div>
 </div>
 
 <script>
@@ -140,11 +164,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const filterButtons = Array.from(document.querySelectorAll('[data-variant-filter]'));
     const countLabel = document.getElementById('unifiedFormulaCount');
     const noResults = document.getElementById('unifiedFormulaNoResults');
+    const sort = document.getElementById('formulaSort');
+    const pageSizeSelect = document.getElementById('formulaPageSize');
+    const pagination = document.getElementById('formulaPagination');
+    const pageStatus = document.getElementById('formulaPageStatus');
+    const pageNumber = document.getElementById('formulaPageNumber');
+    const previous = document.getElementById('formulaPrevious');
+    const next = document.getElementById('formulaNext');
     let activeFilter = 'all';
+    let currentPage = 1;
 
     function updateList() {
         const query = search.value.trim().toLowerCase();
         let visibleCount = 0;
+        const matchingGroups = [];
         groups.forEach(group => {
             const groupMatches = (group.dataset.productSearch || '').includes(query);
             const rows = Array.from(group.querySelectorAll('.unified-variant-row'));
@@ -161,14 +194,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             group.hidden = visibleInGroup === 0;
+            if (visibleInGroup > 0) matchingGroups.push(group);
         });
+        const sortKey = sort.value;
+        if (sortKey === 'name-asc' || sortKey === 'name-desc') matchingGroups.sort((a, b) => {
+            const order = (a.dataset.productSearch || '').localeCompare(b.dataset.productSearch || '', 'id', {sensitivity: 'base'});
+            return sortKey === 'name-desc' ? -order : order;
+        });
+        else if (sortKey === 'variants-desc') matchingGroups.sort((a, b) => Number(b.querySelectorAll('.unified-variant-row:not([hidden])').length) - Number(a.querySelectorAll('.unified-variant-row:not([hidden])').length));
+        const pageSize = Number(pageSizeSelect.value);
+        const pageCount = Math.max(1, Math.ceil(matchingGroups.length / pageSize));
+        currentPage = Math.min(currentPage, pageCount);
+        const start = (currentPage - 1) * pageSize;
+        const visibleGroups = new Set(matchingGroups.slice(start, start + pageSize));
+        groups.forEach(group => { group.hidden = !visibleGroups.has(group); });
+        matchingGroups.forEach(group => list.insertBefore(group, noResults));
         if (noResults) noResults.hidden = visibleCount > 0;
         if (countLabel) countLabel.textContent = `${visibleCount} varian`;
+        pagination.hidden = groups.length === 0;
+        pageStatus.textContent = matchingGroups.length ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, matchingGroups.length)} dari ${matchingGroups.length} produk` : 'Tidak ada produk yang ditampilkan';
+        pageNumber.textContent = `${currentPage} / ${pageCount}`;
+        previous.disabled = currentPage <= 1 || !matchingGroups.length;
+        next.disabled = currentPage >= pageCount || !matchingGroups.length;
     }
-    search.addEventListener('input', updateList);
+    search.addEventListener('input', () => { currentPage = 1; updateList(); });
+    sort.addEventListener('change', () => { currentPage = 1; updateList(); });
+    pageSizeSelect.addEventListener('change', () => { currentPage = 1; updateList(); });
+    previous.addEventListener('click', () => { currentPage--; updateList(); });
+    next.addEventListener('click', () => { currentPage++; updateList(); });
     filterButtons.forEach(button => {
         button.addEventListener('click', () => {
             activeFilter = button.dataset.variantFilter;
+            currentPage = 1;
             filterButtons.forEach(filter => {
                 const selected = filter === button;
                 filter.classList.toggle('is-active', selected);

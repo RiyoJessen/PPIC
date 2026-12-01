@@ -1,5 +1,7 @@
 @php
 $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
+$rawLowStockCount = count(array_filter($materials, static fn($material) => in_array($material['stock_status'] ?? '', ['Kritis', 'Waspada'], true)));
+$rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (float) ($material['minimum_stock'] ?? 0) <= 0));
 @endphp
 @include('layouts.header')
 
@@ -17,22 +19,26 @@ $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
     </div>
 </div>
 
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white py-3">
-        <div class="row g-2 align-items-center">
-            <div class="col-md-4">
-                <input type="text" class="form-control form-control-sm table-search" data-target="#materialsMasterTable" placeholder="Cari nama bahan, kode...">
-            </div>
-            <div class="col-md-8 text-md-end small text-muted">
+<div class="finish-product-toolbar">
+    <div class="finish-product-search-row">
+        <div class="finish-product-search"><i class="fas fa-search" aria-hidden="true"></i><input type="search" id="rawMasterSearch" placeholder="Cari bahan, kode, vendor, atau kategori" aria-label="Cari raw material"></div>
+        <div class="finish-product-sort"><select id="rawMasterSort" aria-label="Urutkan raw material"><option value="all">Semua Data</option><option value="name-asc">Nama (A-Z)</option><option value="name-desc">Nama (Z-A)</option><option value="stock-desc">Stok terbanyak</option></select></div>
+    </div>
+    <div class="finish-product-filters" role="group" aria-label="Filter raw material">
+        <button type="button" class="finish-product-filter is-active" data-master-filter="all" aria-pressed="true">Semua <span><?= count($materials) ?></span></button>
+        <button type="button" class="finish-product-filter" data-master-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $rawLowStockCount ?></span></button>
+        <button type="button" class="finish-product-filter" data-master-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $rawMinimumUnsetCount ?></span></button>
+        <span class="small text-muted ms-auto align-self-center">
                 <span class="me-3"><i class="fas fa-square text-danger me-1"></i> Kritis (kosong / &lt; 50% minimum)</span>
                 <span class="me-3"><i class="fas fa-square text-warning me-1"></i> Waspada (&le; minimum stok)</span>
                 <span class="me-3"><i class="fas fa-square text-success me-1"></i> Aman</span>
                 <span><strong><?= count($materials) ?></strong> Material &bull; <strong><?= (int) $vendor_rows_count ?></strong> Baris Vendor</span>
-            </div>
-        </div>
+        </span>
     </div>
+</div>
+<div class="card border-0 shadow-sm">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" id="materialsMasterTable">
+        <table class="table table-hover align-middle mb-0 finish-product-table" id="materialsMasterTable">
             <thead class="table-light small">
                 <tr>
                     <th>Kode</th>
@@ -65,8 +71,12 @@ $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
                             ]];
                         }
                         ?>
-                        <?php foreach ($vendorRows as $vendor): ?>
-                        <tr>
+                        <?php foreach ($vendorRows as $vendor):
+                            $rawSearch = strtolower(($m['code'] ?? '') . ' ' . ($m['name'] ?? '') . ' ' . ($vendor['material_specification'] ?? '') . ' ' . ($vendor['supplier_name'] ?? '') . ' ' . ($m['category_name'] ?? '') . ' ' . ($m['storage_condition'] ?? ''));
+                            $rawLow = in_array($m['stock_status'] ?? '', ['Kritis', 'Waspada'], true);
+                            $rawMinUnset = (float) ($m['minimum_stock'] ?? 0) <= 0;
+                        ?>
+                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= (float) $m['available_stock'] ?>">
                             <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($m['code']) ?></td>
                             <td>
                                 <div class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></div>
@@ -107,10 +117,64 @@ $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
                         <?php endforeach; ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
+                <tr id="rawMasterNoResults" hidden><td colspan="11" class="text-center text-muted py-4">Tidak ada Raw Material yang cocok dengan pencarian atau filter.</td></tr>
             </tbody>
         </table>
     </div>
 </div>
+
+<div class="finish-product-pagination" id="rawMasterPagination">
+    <div class="finish-product-page-size"><label for="rawMasterPageSize">Tampilkan</label><select id="rawMasterPageSize" aria-label="Jumlah bahan per halaman"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select><span>baris</span></div>
+    <span class="finish-product-page-status" id="rawMasterPageStatus" aria-live="polite"></span>
+    <div class="finish-product-page-controls"><button type="button" id="rawMasterPrevious" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button><span id="rawMasterPageNumber"></span><button type="button" id="rawMasterNext" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button></div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const table = document.getElementById('materialsMasterTable');
+    const search = document.getElementById('rawMasterSearch');
+    const sort = document.getElementById('rawMasterSort');
+    const size = document.getElementById('rawMasterPageSize');
+    const pagination = document.getElementById('rawMasterPagination');
+    const rows = Array.from(table.querySelectorAll('[data-master-row]'));
+    const originalOrder = new Map(rows.map((row, index) => [row, index]));
+    const noResults = document.getElementById('rawMasterNoResults');
+    let filter = 'all', page = 1;
+    function update() {
+        const query = search.value.trim().toLowerCase();
+        const matches = rows.filter(row => {
+            const filterMatch = filter === 'all' || (filter === 'low-stock' && row.dataset.lowStock === '1') || (filter === 'minimum-unset' && row.dataset.minimumUnset === '1');
+            return filterMatch && (`${row.dataset.search || ''} ${row.textContent}`).toLowerCase().includes(query);
+        });
+        if (sort.value === 'stock-desc') matches.sort((a, b) => Number(b.dataset.stock) - Number(a.dataset.stock));
+        else if (sort.value !== 'all') matches.sort((a, b) => { const order = (a.dataset.name || '').localeCompare(b.dataset.name || '', 'id', {sensitivity: 'base'}); return sort.value === 'name-desc' ? -order : order; });
+        else matches.sort((a, b) => originalOrder.get(a) - originalOrder.get(b));
+        const pageSize = Number(size.value), pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+        page = Math.min(page, pageCount);
+        const start = (page - 1) * pageSize, shown = new Set(matches.slice(start, start + pageSize));
+        rows.forEach(row => { row.hidden = !shown.has(row); });
+        matches.forEach(row => table.tBodies[0].appendChild(row));
+        table.tBodies[0].appendChild(noResults);
+        noResults.hidden = matches.length > 0;
+        pagination.hidden = rows.length === 0;
+        document.getElementById('rawMasterPageStatus').textContent = matches.length ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, matches.length)} dari ${matches.length} baris vendor` : 'Tidak ada bahan yang ditampilkan';
+        document.getElementById('rawMasterPageNumber').textContent = `${page} / ${pageCount}`;
+        document.getElementById('rawMasterPrevious').disabled = page <= 1 || !matches.length;
+        document.getElementById('rawMasterNext').disabled = page >= pageCount || !matches.length;
+    }
+    search.addEventListener('input', () => { page = 1; update(); });
+    sort.addEventListener('change', () => { page = 1; update(); });
+    size.addEventListener('change', () => { page = 1; update(); });
+    document.querySelectorAll('[data-master-filter]').forEach(button => button.addEventListener('click', () => {
+        filter = button.dataset.masterFilter; page = 1;
+        document.querySelectorAll('[data-master-filter]').forEach(item => { const active = item === button; item.classList.toggle('is-active', active); item.setAttribute('aria-pressed', String(active)); });
+        update();
+    }));
+    document.getElementById('rawMasterPrevious').addEventListener('click', () => { page--; update(); });
+    document.getElementById('rawMasterNext').addEventListener('click', () => { page++; update(); });
+    update();
+});
+</script>
 
 <!-- Modal Import Bahan Baku -->
 <div class="modal fade" id="importCsvModal" tabindex="-1" aria-labelledby="importCsvModalLabel" aria-hidden="true">
