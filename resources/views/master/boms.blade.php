@@ -1,331 +1,185 @@
 @php
-$pageTitle = 'Data Formula Vaslina & BOM';
+$pageTitle = 'Data Formula & BOM';
 @endphp
 @include('layouts.header')
 
 <div class="formula-page">
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h3 class="fw-bold mb-1">Data Formula</h3>
-        <p class="formula-subtitle small mb-0">
-            Katalog formula dan variasi komposisi Vaslina berdasarkan data workbook, beserta BOM produksi.
-        </p>
-    </div>
-    <div class="d-flex gap-2">
-        <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">
-            <i class="fas fa-wand-magic-sparkles me-1"></i> Saran formula dari AI
-        </a>
-        <button class="btn formula-create-button btn-sm px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#createBomModal">
-            <i class="fas fa-plus-circle me-1"></i> Buat formula baru
-        </button>
-    </div>
-</div>
-
-<section class="formula-catalog-section mb-5" aria-labelledby="vaslinaCatalogTitle">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2 mb-3">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h4 id="vaslinaCatalogTitle" class="fw-bold mb-1">Katalog Formula Vaslina</h4>
-            <p class="formula-subtitle small mb-0">
-                Tiap kode dapat memiliki beberapa varian. Nilai dari workbook dikonversi ke persen tanpa dinormalisasi.
-            </p>
+            <h3 class="fw-bold mb-1">Data Formula &amp; BOM</h3>
+            <p class="formula-subtitle small mb-0">Formula dan varian komposisi dikelompokkan berdasarkan produk jadi. BOM aktif ditandai dan ditampilkan bersama varian lainnya.</p>
         </div>
-        <span class="formula-count" id="formulaCatalogCount"><?= count($formula_catalog ?? []) ?> varian formula</span>
+        <div class="d-flex gap-2">
+            <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">
+                <i class="fas fa-wand-magic-sparkles me-1"></i> Saran formula dari AI
+            </a>
+            <button class="btn formula-create-button btn-sm px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#createBomModal">
+                <i class="fas fa-plus-circle me-1"></i> Buat formula baru
+            </button>
+        </div>
     </div>
-    <div class="formula-toolbar mb-3">
+
+    <div class="formula-toolbar unified-formula-toolbar mb-3">
         <div class="formula-search">
             <i class="fas fa-search" aria-hidden="true"></i>
-            <input type="search" id="formulaCatalogSearch" class="form-control" placeholder="Cari produk, kode, pelanggan, atau bahan" aria-label="Cari katalog formula Vaslina">
+            <input type="search" id="unifiedFormulaSearch" class="form-control" placeholder="Cari produk, Nomat, varian, bahan, atau pelanggan" aria-label="Cari formula dan BOM">
         </div>
-    </div>
-    <div class="formula-table-wrap">
-        <div class="table-responsive">
-            <table class="table formula-table align-middle mb-0" id="formulaCatalogTable">
-                <thead>
-                    <tr>
-                        <th>Produk / Kode Formula</th>
-                        <th class="text-center">Jumlah bahan</th>
-                        <th class="text-end">Total komposisi</th>
-                        <th class="text-center">Produk / pelanggan</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($formula_catalog)): ?>
-                        <tr><td colspan="5" class="formula-empty-state">Katalog formula Vaslina belum tersedia.</td></tr>
-                    <?php else: ?>
-                        <?php foreach ($formula_catalog as $formula): ?>
-                            <?php
-                            $totalPercentage = (float) $formula['total_fraction'] * 100;
-                            $compositionComplete = abs($totalPercentage - 100) <= 0.01;
-                            $searchText = $formula['product_name'] . ' ' . $formula['formula_code'];
-                            foreach ($formula['items'] as $item) {
-                                $searchText .= ' ' . $item['material_code'];
-                            }
-                            foreach ($formula['products'] as $product) {
-                                $searchText .= ' ' . $product['product_name'] . ' ' . $product['customer_name'] . ' ' . $product['nomat'];
-                            }
-                            ?>
-                            <tr class="formula-catalog-row" data-search="<?= htmlspecialchars(strtolower($searchText), ENT_QUOTES, 'UTF-8') ?>">
-                                <td>
-                                    <strong><?= htmlspecialchars($formula['product_name']) ?></strong>
-                                    <div>
-                                        <span class="formula-version-badge"><?= htmlspecialchars($formula['formula_code']) ?></span>
-                                        <?php if ($formula['formula_code'] === 'YB01'): ?>
-                                            <small class="formula-product-meta">Label sementara; kode formula tidak dicantumkan di workbook</small>
-                                        <?php endif; ?>
-                                    </div>
-                                </td>
-                                <td class="text-center"><?= count($formula['items']) ?></td>
-                                <td class="text-end">
-                                    <span class="formula-composition-label <?= $compositionComplete ? 'is-matched' : 'is-mismatch' ?>">
-                                        <?= number_format($totalPercentage, 4, ',', '.') ?>%
-                                    </span>
-                                </td>
-                                <td class="text-center"><?= count($formula['products']) ?></td>
-                                <td class="text-center">
-                                    <a class="formula-detail-button" href="/master/formulas/detail?id=<?= (int) $formula['id'] ?>&product_id=<?= (int) ($selected_product_id ?? 0) ?>">
-                                        Detail
-                                    </a>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        <tr id="formulaCatalogNoResults" hidden>
-                            <td colspan="5" class="formula-empty-state">Tidak ada formula yang cocok dengan pencarian.</td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+        <div class="formula-filters" role="group" aria-label="Filter status formula">
+            <button type="button" class="formula-filter is-active" data-variant-filter="all" aria-pressed="true">Semua</button>
+            <button type="button" class="formula-filter" data-variant-filter="active" aria-pressed="false">BOM aktif</button>
+            <button type="button" class="formula-filter" data-variant-filter="draft" aria-pressed="false">Alternatif</button>
+            <button type="button" class="formula-filter" data-variant-filter="unmapped" aria-pressed="false">Perlu pemetaan</button>
         </div>
+        <span class="formula-count" id="unifiedFormulaCount"><?= array_sum(array_column($formula_groups, 'variant_count')) ?> varian</span>
     </div>
-</section>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2 mb-3">
-    <div>
-        <h4 class="fw-bold mb-1">BOM Produksi</h4>
-        <p class="formula-subtitle small mb-0">Formula BOM yang digunakan pada proses produksi sistem.</p>
-    </div>
-</div>
-
-<div class="formula-toolbar mb-3">
-    <div class="formula-filters" role="group" aria-label="Filter status formula">
-        <button type="button" class="formula-filter is-active" data-bom-filter="all" aria-pressed="true">Semua</button>
-        <button type="button" class="formula-filter" data-bom-filter="active" aria-pressed="false">Aktif</button>
-        <button type="button" class="formula-filter" data-bom-filter="draft" aria-pressed="false">Draf</button>
-    </div>
-    <span class="formula-count" id="bomCount"><?= count($boms) ?> versi formula</span>
-</div>
-
-<?php
-$productVersionCounts = [];
-foreach ($boms as $bom) {
-    $productId = (int) $bom['product_id'];
-    $productVersionCounts[$productId] = ($productVersionCounts[$productId] ?? 0) + 1;
-}
-$currentProductId = null;
-?>
-<div class="formula-table-wrap">
-    <div class="table-responsive">
-        <table class="table formula-table align-middle mb-0" id="bomFormulaTable">
-            <thead>
-                <tr>
-                    <th>Versi</th>
-                    <th class="text-end">Basis batch</th>
-                    <th class="text-center">Yield</th>
-                    <th class="text-center">Scrap</th>
-                    <th>Komposisi terhadap basis</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($boms)): ?>
-                    <tr>
-                        <td colspan="6" class="formula-empty-state">Belum ada formula yang dibuat.</td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($boms as $b): ?>
-                        <?php if ($currentProductId !== (int) $b['product_id']): ?>
-                            <?php $currentProductId = (int) $b['product_id']; ?>
-                            <tr class="bom-product-group" data-product-group="<?= $currentProductId ?>">
-                                <td colspan="6">
-                                    <strong><?= htmlspecialchars($b['product_name']) ?></strong>
-                                    <span class="formula-product-meta"><?= htmlspecialchars($b['product_code']) ?>, <?= $productVersionCounts[$currentProductId] ?> versi</span>
-                                </td>
-                            </tr>
+    <div id="unifiedFormulaList" class="unified-formula-list">
+        <?php foreach ($formula_groups as $group): ?>
+            <section class="unified-product-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>">
+                <header class="unified-product-header">
+                    <div>
+                        <strong><?= htmlspecialchars($group['product_name']) ?></strong>
+                        <?php if ($group['product_code'] !== ''): ?>
+                            <span class="formula-product-meta"><?= htmlspecialchars($group['product_code']) ?></span>
                         <?php endif; ?>
-                        <?php
-                        $compositionTotal = 0.0;
-                        foreach ($b['items'] as $item) {
-                            $compositionTotal += (float) $item['quantity_per_batch'];
-                        }
-                        $batchBasis = (float) $b['batch_size'];
-                        $compositionPct = $batchBasis > 0 ? ($compositionTotal / $batchBasis) * 100 : 0;
-                        $progressPct = min(100, max(0, $compositionPct));
-                        $isActive = (int) $b['is_active'] === 1;
-                        $matchesBasis = abs($compositionTotal - $batchBasis) <= max(0.01, $batchBasis * 0.01);
-                        ?>
-                        <tr class="bom-version-row" data-product-group="<?= (int) $b['product_id'] ?>" data-status="<?= $isActive ? 'active' : 'draft' ?>" data-details-id="bom-detail-<?= (int) $b['id'] ?>">
-                            <td>
-                                <span class="formula-version-badge"><?= htmlspecialchars($b['version']) ?></span>
-                                <span class="formula-status-badge <?= $isActive ? 'is-active' : 'is-draft' ?>"><?= $isActive ? 'Aktif' : 'Draf' ?></span>
-                            </td>
-                            <td class="text-end font-monospace"><?= number_format($batchBasis, 0, ',', '.') ?> <?= htmlspecialchars($b['unit']) ?></td>
-                            <td class="text-center"><?= number_format((float) $b['yield_pct'], 0, ',', '.') ?>%</td>
-                            <td class="text-center"><?= number_format((float) $b['scrap_pct'], 0, ',', '.') ?>%</td>
-                            <td>
-                                <div class="formula-composition-meter" role="img" aria-label="Total komposisi <?= number_format($compositionPct, 1, ',', '.') ?> persen dari basis batch">
-                                    <?php foreach ($b['items'] as $item): ?>
-                                        <?php $segmentPct = $compositionTotal > 0 ? $progressPct * (float) $item['quantity_per_batch'] / $compositionTotal : 0; ?>
-                                        <span style="width: <?= number_format($segmentPct, 2, '.', '') ?>%"></span>
-                                    <?php endforeach; ?>
-                                </div>
-                                <div class="formula-composition-label <?= $matchesBasis ? 'is-matched' : 'is-mismatch' ?>">
-                                    <?php if ($matchesBasis): ?>
-                                        Pas dengan basis batch
-                                    <?php else: ?>
-                                        Total <?= number_format($compositionTotal, 0, ',', '.') ?> <?= htmlspecialchars($b['unit']) ?>, basis <?= number_format($batchBasis, 0, ',', '.') ?> <?= htmlspecialchars($b['unit']) ?>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-                            <td class="text-center">
-                                <div class="formula-row-actions">
-                                    <button type="button" class="formula-detail-button" data-bom-details-toggle="bom-detail-<?= (int) $b['id'] ?>" aria-expanded="false" aria-controls="bom-detail-<?= (int) $b['id'] ?>">
-                                        Detail
-                                    </button>
-                                    <div class="dropdown">
-                                        <button type="button" class="formula-more-button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Aksi formula <?= htmlspecialchars($b['version']) ?>">
-                                            <i class="fas fa-ellipsis"></i>
-                                        </button>
-                                        <ul class="dropdown-menu dropdown-menu-end formula-actions-menu">
-                                            <li><a class="dropdown-item" href="/ai/forecast"><i class="fas fa-wand-magic-sparkles me-2"></i>Analisis kebutuhan AI</a></li>
-                                            <li><hr class="dropdown-divider"></li>
-                                            <li>
-                                                <a class="dropdown-item text-danger" href="/master/boms/delete?id=<?= (int) $b['id'] ?>" onclick="return confirm('Yakin ingin menghapus formula BOM <?= htmlspecialchars($b['version']) ?> ini?')">
-                                                    <i class="fas fa-trash-alt me-2"></i>Hapus formula
-                                                </a>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                        <tr class="bom-detail-row" id="bom-detail-<?= (int) $b['id'] ?>" data-product-group="<?= (int) $b['product_id'] ?>" hidden>
-                            <td colspan="6">
-                                <div class="formula-detail-content">
-                                    <?php foreach ($b['items'] as $item): ?>
-                                        <div class="formula-detail-item">
-                                            <span>
-                                                <strong><?= htmlspecialchars($item['material_name']) ?></strong>
-                                                <small class="formula-product-meta"><?= htmlspecialchars($item['material_code']) ?></small>
-                                            </span>
-                                            <span class="font-monospace"><?= number_format((float) $item['quantity_per_batch'], 1, ',', '.') ?> <?= htmlspecialchars($item['unit']) ?></span>
-                                            <span class="formula-product-meta"><?= htmlspecialchars($item['notes'] ?: '-') ?></span>
-                                        </div>
-                                    <?php endforeach; ?>
-                                    <?php if (!empty($b['notes'])): ?>
-                                        <div class="formula-process-note">Catatan proses: <?= htmlspecialchars($b['notes']) ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                    <tr id="bomNoResults" hidden>
-                        <td colspan="6" class="formula-empty-state">Tidak ada formula yang cocok dengan pencarian atau filter.</td>
-                    </tr>
-                <?php endif; ?>
-            </tbody>
-        </table>
+                        <div class="formula-product-meta"><?= (int) $group['variant_count'] ?> varian formula</div>
+                    </div>
+                    <div class="unified-active-summary">
+                        <?php if ($group['active_variant']): ?>
+                            <span class="formula-status-badge is-active">BOM aktif · <?= htmlspecialchars($group['active_variant']['version']) ?></span>
+                            <?php if ($group['active_variant']['batch_size'] !== null): ?>
+                                <small>Basis <?= number_format((float) $group['active_variant']['batch_size'], 0, ',', '.') ?> <?= htmlspecialchars($group['active_variant']['unit']) ?></small>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <span class="formula-status-badge is-draft">Belum ada BOM aktif</span>
+                        <?php endif; ?>
+                    </div>
+                </header>
+                <div class="table-responsive">
+                    <table class="table formula-table unified-variant-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Varian formula</th>
+                                <th>Komposisi</th>
+                                <th class="text-end">Basis batch</th>
+                                <th class="text-center">Yield / Scrap</th>
+                                <th class="text-center">Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($group['variants'] as $variant): ?>
+                                <?php
+                                $statusLabels = [
+                                    'active' => 'BOM aktif',
+                                    'draft' => 'Alternatif',
+                                    'unmapped' => 'Perlu pemetaan',
+                                    'catalog' => 'Katalog',
+                                ];
+                                $statusClasses = [
+                                    'active' => 'is-active',
+                                    'draft' => 'is-draft',
+                                    'unmapped' => 'is-unmapped',
+                                    'catalog' => 'is-catalog',
+                                ];
+                                $totalPct = $variant['total_fraction'] !== null ? (float) $variant['total_fraction'] * 100 : null;
+                                $compositionTotal = $variant['total_quantity'] ?? array_sum(array_map(
+                                    static fn(array $item): float => (float) ($item['quantity_per_batch'] ?? 0),
+                                    $variant['items']
+                                ));
+                                ?>
+                                <tr class="unified-variant-row" data-variant-status="<?= htmlspecialchars($variant['status']) ?>" data-variant-search="<?= htmlspecialchars(strtolower($variant['search_text'] . ' ' . $group['product_name'] . ' ' . $group['product_code']), ENT_QUOTES, 'UTF-8') ?>">
+                                    <td><span class="formula-version-badge"><?= htmlspecialchars($variant['version']) ?></span></td>
+                                    <td>
+                                        <?php if ($totalPct !== null): ?>
+                                            <?= count($variant['items']) ?> bahan · <?= number_format($totalPct, 4, ',', '.') ?>%
+                                        <?php else: ?>
+                                            <?= count($variant['items']) ?> bahan · <?= number_format((float) $compositionTotal, 2, ',', '.') ?> <?= htmlspecialchars($variant['unit']) ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end font-monospace">
+                                        <?= $variant['batch_size'] !== null ? number_format((float) $variant['batch_size'], 0, ',', '.') . ' ' . htmlspecialchars($variant['unit']) : '—' ?>
+                                    </td>
+                                    <td class="text-center">
+                                        <?= $variant['yield_pct'] !== null ? number_format((float) $variant['yield_pct'], 0, ',', '.') . '% / ' . number_format((float) $variant['scrap_pct'], 0, ',', '.') . '%' : '—' ?>
+                                    </td>
+                                    <td class="text-center"><span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-draft' ?>"><?= $statusLabels[$variant['status']] ?? 'Katalog' ?></span></td>
+                                    <td class="text-end">
+                                        <a class="formula-detail-button" href="/master/formulas/variant-detail?bom_id=<?= (int) $variant['bom_id'] ?>&amp;formula_id=<?= (int) $variant['formula_id'] ?>">Detail</a>
+                                        <?php if ($variant['bom_id'] > 0): ?>
+                                            <div class="dropdown d-inline-block">
+                                                <button type="button" class="formula-more-button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Aksi formula <?= htmlspecialchars($variant['version']) ?>">
+                                                    <i class="fas fa-ellipsis"></i>
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end formula-actions-menu">
+                                                    <li><a class="dropdown-item" href="/ai/forecast"><i class="fas fa-chart-line me-2"></i>Analisis kebutuhan</a></li>
+                                                    <li><hr class="dropdown-divider"></li>
+                                                    <li><a class="dropdown-item text-danger" href="/master/boms/delete?id=<?= (int) $variant['bom_id'] ?>" onclick="return confirm('Yakin ingin menghapus formula BOM <?= htmlspecialchars($variant['version']) ?> ini?')"><i class="fas fa-trash-alt me-2"></i>Hapus BOM</a></li>
+                                                </ul>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        <?php endforeach; ?>
+        <div id="unifiedFormulaNoResults" class="formula-empty-state" hidden>Tidak ada formula atau BOM yang cocok dengan pencarian/filter.</div>
     </div>
-</div>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    const catalogTable = document.getElementById('formulaCatalogTable');
-    const catalogSearch = document.getElementById('formulaCatalogSearch');
-    if (catalogTable && catalogSearch) {
-        const catalogCount = document.getElementById('formulaCatalogCount');
-        const catalogNoResults = document.getElementById('formulaCatalogNoResults');
-        const catalogRows = Array.from(catalogTable.querySelectorAll('.formula-catalog-row'));
+    const list = document.getElementById('unifiedFormulaList');
+    const search = document.getElementById('unifiedFormulaSearch');
+    if (!list || !search) return;
 
-        function updateCatalogList() {
-            const query = catalogSearch.value.trim().toLowerCase();
-            let visibleCount = 0;
-
-            catalogRows.forEach(row => {
-                const matches = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
-                row.hidden = !matches;
-                if (matches) visibleCount++;
-            });
-
-            if (catalogNoResults) catalogNoResults.hidden = visibleCount > 0;
-            if (catalogCount) catalogCount.textContent = `${visibleCount} varian formula`;
-        }
-
-        catalogSearch.addEventListener('input', updateCatalogList);
-    }
-
-    const table = document.getElementById('bomFormulaTable');
-    if (!table) return;
-
-    const filterButtons = document.querySelectorAll('[data-bom-filter]');
-    const countLabel = document.getElementById('bomCount');
-    const noResults = document.getElementById('bomNoResults');
+    const groups = Array.from(list.querySelectorAll('.unified-product-card'));
+    const filterButtons = Array.from(document.querySelectorAll('[data-variant-filter]'));
+    const countLabel = document.getElementById('unifiedFormulaCount');
+    const noResults = document.getElementById('unifiedFormulaNoResults');
     let activeFilter = 'all';
 
-    function updateFormulaList() {
-        const formulaRows = Array.from(table.querySelectorAll('.bom-version-row'));
+    function updateList() {
+        const query = search.value.trim().toLowerCase();
         let visibleCount = 0;
-
-        formulaRows.forEach(row => {
-            const matchesFilter = activeFilter === 'all' || row.dataset.status === activeFilter;
-            const detailsRow = document.getElementById(row.dataset.detailsId);
-            row.hidden = !matchesFilter;
-            if (row.hidden && detailsRow) {
-                detailsRow.hidden = true;
-                const toggle = document.querySelector(`[data-bom-details-toggle="${row.dataset.detailsId}"]`);
-                if (toggle) toggle.setAttribute('aria-expanded', 'false');
-            }
-            if (!row.hidden) visibleCount++;
+        groups.forEach(group => {
+            const groupMatches = (group.dataset.productSearch || '').includes(query);
+            const rows = Array.from(group.querySelectorAll('.unified-variant-row'));
+            let visibleInGroup = 0;
+            rows.forEach(row => {
+                const matchesStatus = activeFilter === 'all'
+                    || row.dataset.variantStatus === activeFilter
+                    || (activeFilter === 'unmapped' && row.dataset.variantStatus === 'catalog');
+                const matchesSearch = query === '' || groupMatches || (row.dataset.variantSearch || '').includes(query);
+                row.hidden = !matchesStatus || !matchesSearch;
+                if (!row.hidden) {
+                    visibleInGroup++;
+                    visibleCount++;
+                }
+            });
+            group.hidden = visibleInGroup === 0;
         });
-
-        table.querySelectorAll('.bom-detail-row').forEach(row => {
-            const formulaRow = formulaRows.find(item => item.dataset.detailsId === row.id);
-            if (!formulaRow || formulaRow.hidden) row.hidden = true;
-        });
-
-        table.querySelectorAll('.bom-product-group').forEach(group => {
-            const hasVisibleFormula = formulaRows.some(row =>
-                row.dataset.productGroup === group.dataset.productGroup && !row.hidden
-            );
-            group.hidden = !hasVisibleFormula;
-        });
-
         if (noResults) noResults.hidden = visibleCount > 0;
-        countLabel.textContent = `${visibleCount} versi formula`;
+        if (countLabel) countLabel.textContent = `${visibleCount} varian`;
     }
-
-    table.querySelectorAll('[data-bom-details-toggle]').forEach(button => {
-        button.addEventListener('click', () => {
-            const detailsRow = document.getElementById(button.dataset.bomDetailsToggle);
-            if (!detailsRow) return;
-            detailsRow.hidden = !detailsRow.hidden;
-            button.setAttribute('aria-expanded', String(!detailsRow.hidden));
-        });
-    });
+    search.addEventListener('input', updateList);
     filterButtons.forEach(button => {
         button.addEventListener('click', () => {
-            activeFilter = button.dataset.bomFilter;
+            activeFilter = button.dataset.variantFilter;
             filterButtons.forEach(filter => {
-                const isSelected = filter === button;
-                filter.classList.toggle('is-active', isSelected);
-                filter.setAttribute('aria-pressed', String(isSelected));
+                const selected = filter === button;
+                filter.classList.toggle('is-active', selected);
+                filter.setAttribute('aria-pressed', String(selected));
             });
-            updateFormulaList();
+            updateList();
         });
     });
+    updateList();
 });
 </script>
-
 <!-- Modal Create BOM -->
 <div class="modal fade" id="createBomModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -398,7 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Catatan Operasional / Prosedur Reaksi</label>
-                        <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="Suhu reaksi 95°C, agitasi 120 RPM..."></textarea>
+                        <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="Suhu reaksi 95Â°C, agitasi 120 RPM..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">

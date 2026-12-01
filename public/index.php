@@ -48,6 +48,8 @@ try {
     \App\Database\Migration::run();
     \App\Database\Seeder::ensureBaseSystemReferences();
     \App\Services\FormulaCatalogService::ensureSeeded();
+    \App\Services\FormulaCatalogService::ensureAssignedProducts();
+    \App\Services\FormulaCatalogService::ensureAssignedBoms();
 } catch (\Throwable $e) {
     die("Inisialisasi Database Error: " . $e->getMessage());
 }
@@ -555,6 +557,24 @@ try {
             (int) ($_GET['product_id'] ?? 0)
         );
         echo view('master.formula_detail', $data);
+        exit;
+    }
+
+    if ($uri === '/master/formulas/variant-detail') {
+        $data = \App\Http\Controllers\MasterController::formulaVariantDetail(
+            (int) ($_GET['bom_id'] ?? 0),
+            (int) ($_GET['formula_id'] ?? 0)
+        );
+        echo view('master.formula_variant_detail', $data);
+        exit;
+    }
+
+    if ($uri === '/master/formulas/variant-detail') {
+        $data = \App\Http\Controllers\MasterController::formulaVariantDetail(
+            (int) ($_GET['bom_id'] ?? 0),
+            (int) ($_GET['formula_id'] ?? 0)
+        );
+        echo view('master.formula_variant_detail', $data);
         exit;
     }
 

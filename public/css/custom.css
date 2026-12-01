@@ -326,6 +326,76 @@ body {
     background: #ffffff;
 }
 
+.unified-formula-toolbar .formula-search {
+    flex: 1 1 320px;
+}
+
+.unified-formula-list {
+    display: grid;
+    gap: 1rem;
+}
+
+.unified-product-card {
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.85rem;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
+}
+
+.unified-product-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.1rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.unified-product-header > div:first-child > strong {
+    color: #0f172a;
+    font-size: 1rem;
+}
+
+.unified-product-header .formula-product-meta {
+    margin-left: 0.35rem;
+}
+
+.unified-active-summary {
+    display: grid;
+    justify-items: end;
+    gap: 0.25rem;
+}
+
+.unified-active-summary small {
+    color: #64748b;
+}
+
+.unified-variant-table {
+    min-width: 900px;
+}
+
+.unified-variant-table .formula-detail-button {
+    white-space: nowrap;
+}
+
+.formula-status-badge.is-unmapped {
+    margin-left: 0.3rem;
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.formula-status-badge.is-catalog {
+    margin-left: 0.3rem;
+    background: #e0e7ff;
+    color: #4338ca;
+}
+
+.unified-variant-details > td {
+    background: #f8fafc;
+}
+
 .formula-table {
     --bs-table-bg: transparent;
     --bs-table-color: #0f172a;
@@ -541,6 +611,15 @@ body {
 
     .formula-search {
         flex-basis: 100%;
+    }
+
+    .unified-product-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .unified-active-summary {
+        justify-items: start;
     }
 
     .formula-count {
@@ -1799,6 +1878,30 @@ body {
     white-space: nowrap;
 }
 
+.finish-product-minimum-stock {
+    min-width: 145px;
+}
+
+.finish-product-minimum-stock small {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+}
+
+.finish-product-stock-unset {
+    color: #64748b;
+}
+
+.finish-product-stock-low {
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.finish-product-stock-ok {
+    color: #15803d;
+    font-weight: 600;
+}
+
 .finish-product-formula {
     gap: 0.35rem;
 }
@@ -1936,11 +2039,18 @@ body {
 }
 
 .material-detail-heading {
+    position: sticky;
+    top: 92px;
+    z-index: 1010;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1.25rem;
+    margin: 0 -0.75rem 1.25rem;
+    padding: 0.75rem;
+    background: rgba(248, 251, 255, 0.97);
+    border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+    backdrop-filter: blur(10px);
 }
 
 .material-detail-heading h1 {

@@ -98,6 +98,7 @@ class Migration
             category TEXT,
             unit TEXT NOT NULL,
             standard_batch_size REAL DEFAULT 1000,
+            min_stock REAL NOT NULL DEFAULT 0,
             description TEXT,
             is_active INTEGER DEFAULT 1
         );
@@ -306,6 +307,7 @@ SQL;
 
         Database::getConnection()->exec($schema);
         self::ensureProductDataSourceColumn();
+        self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
@@ -398,6 +400,7 @@ SQL;
             category VARCHAR(100),
             unit VARCHAR(30) NOT NULL,
             standard_batch_size DECIMAL(12,2) DEFAULT 1000,
+            min_stock DECIMAL(12,2) NOT NULL DEFAULT 0,
             description TEXT,
             is_active TINYINT DEFAULT 1
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -613,6 +616,7 @@ SQL;
             }
         }
         self::ensureProductDataSourceColumn();
+        self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
@@ -674,6 +678,29 @@ SQL;
         $existing = array_fill_keys(array_column($columns, 'name'), true);
         if (!isset($existing['data_source'])) {
             Database::statement("ALTER TABLE products ADD COLUMN data_source TEXT NOT NULL DEFAULT 'ACTUAL'");
+        }
+    }
+
+    private static function ensureProductMinimumStockColumn(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            $column = Database::selectOne(<<<'SQL'
+                SELECT COUNT(*) AS column_count
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'products'
+                  AND COLUMN_NAME = 'min_stock'
+            SQL);
+            if ((int) ($column['column_count'] ?? 0) === 0) {
+                Database::statement('ALTER TABLE products ADD COLUMN min_stock DECIMAL(12,2) NOT NULL DEFAULT 0');
+            }
+            return;
+        }
+
+        $columns = Database::select('PRAGMA table_info(products)');
+        $existing = array_fill_keys(array_column($columns, 'name'), true);
+        if (!isset($existing['min_stock'])) {
+            Database::statement('ALTER TABLE products ADD COLUMN min_stock REAL NOT NULL DEFAULT 0');
         }
     }
 

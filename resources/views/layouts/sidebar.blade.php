@@ -42,7 +42,7 @@ $currentRole = AccessControl::getCurrentRole();
         <?php if (AccessControl::canAccessDivision(AccessControl::ROLE_RD)): ?>
             <a href="/master/overview" class="list-group-item list-group-item-action bg-transparent text-light <?= isActive('/master/overview', $currentUri) ?>">
                 <i class="fas fa-boxes-stacked sidebar-menu-icon"></i>
-                <span>Material</span>
+                <span>Data</span>
             </a>
             <a href="/master/materials" class="list-group-item list-group-item-action bg-transparent text-light <?= isActive('/master/materials', $currentUri) ?>">
                 <i class="fas fa-layer-group sidebar-menu-icon"></i>

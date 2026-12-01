@@ -7,7 +7,7 @@ $pageTitle = 'Master Produk Jadi DKJ';
     <div>
         <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
         <p class="text-muted small mb-0">
-            Stok aktual ditarik otomatis dari saldo database persediaan. Cari, urutkan, dan telusuri formula produk tanpa mengubah stok secara manual.
+            Stok aktual ditarik dari saldo persediaan. Atur batas minimum per produk; status stok dibandingkan dengan batas tersebut.
         </p>
     </div>
     <div class="d-flex gap-2">
@@ -24,10 +24,12 @@ $pageTitle = 'Master Produk Jadi DKJ';
 $productCount = count($products);
 $withoutFormulaCount = 0;
 $lowStockCount = 0;
+$unsetMinimumCount = 0;
 foreach ($products as $product) {
     if ((int) $product['has_active_bom'] === 0) $withoutFormulaCount++;
-    $standardBatch = (float) ($product['standard_batch_size'] ?? 0);
-    if ($standardBatch > 0 && (float) $product['finished_good_stock'] / $standardBatch < 0.25) $lowStockCount++;
+    $minimumStock = (float) ($product['min_stock'] ?? 0);
+    if ($minimumStock <= 0) $unsetMinimumCount++;
+    elseif ((float) $product['finished_good_stock'] < $minimumStock) $lowStockCount++;
 }
 ?>
 <div class="finish-product-toolbar">
@@ -50,6 +52,7 @@ foreach ($products as $product) {
         <button type="button" class="finish-product-filter is-active" data-product-filter="all" aria-pressed="true">Semua <span><?= $productCount ?></span></button>
         <button type="button" class="finish-product-filter" data-product-filter="no-formula" aria-pressed="false">Tanpa formula <span><?= $withoutFormulaCount ?></span></button>
         <button type="button" class="finish-product-filter" data-product-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $lowStockCount ?></span></button>
+        <button type="button" class="finish-product-filter" data-product-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $unsetMinimumCount ?></span></button>
     </div>
 </div>
 
@@ -59,9 +62,9 @@ foreach ($products as $product) {
             <thead>
                 <tr>
                     <th>Produk</th>
-                    <th class="text-end">Minimum Produksi per Batch	</th>
-                    <th class="text-end">Stok finish good</th>
-                    <th>Level stok</th>
+                    <th class="text-end">Minimum Produksi per Batch (Kg)</th>
+                    <th class="text-end">Stok finish good (Kg)</th>
+                    <th>Stok minimum (Kg)</th>
                     <th>Formula BOM</th>
                     <th class="text-end">Aksi</th>
                 </tr>
@@ -73,12 +76,13 @@ foreach ($products as $product) {
                     <?php foreach ($products as $p):
                         $standardBatch = (float) ($p['standard_batch_size'] ?? 0);
                         $stock = (float) ($p['finished_good_stock'] ?? 0);
-                        $stockPercent = $standardBatch > 0 ? ($stock / $standardBatch) * 100 : 0;
-                        $stockLevel = $stockPercent < 25 ? 'low' : ($stockPercent < 60 ? 'medium' : 'good');
+                        $minimumStock = (float) ($p['min_stock'] ?? 0);
+                        $minimumConfigured = $minimumStock > 0;
+                        $belowMinimum = $minimumConfigured && $stock < $minimumStock;
                         $hasFormula = (int) $p['has_active_bom'] > 0;
                         $searchText = strtolower($p['name'] . ' ' . $p['code'] . ' ' . ($p['category'] ?? ''));
                     ?>
-                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $stockPercent < 25 ? '1' : '0' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
+                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
                             <td>
                                 <div class="finish-product-name">
                                     <strong><?= htmlspecialchars($p['name']) ?></strong>
@@ -92,18 +96,21 @@ foreach ($products as $product) {
                                 </div>
                             </td>
                             <td class="text-end font-monospace">
-                                <?= number_format($standardBatch, 0, ',', '.') ?> <?= htmlspecialchars($p['unit']) ?>
+                                <?= number_format($standardBatch, 0, ',', '.') ?>
                             </td>
                             <td class="text-end font-monospace">
                                 <strong><?= number_format($stock, 2, ',', '.') ?></strong>
-                                <span><?= htmlspecialchars($p['unit']) ?></span>
                             </td>
                             <td>
-                                <div class="finish-product-level">
-                                    <div class="finish-product-progress <?= $stockLevel ?>">
-                                        <span style="width:<?= min(100, max($stockPercent > 0 ? 1 : 0, $stockPercent)) ?>%"></span>
-                                    </div>
-                                    <small><?= number_format($stockPercent, 1, ',', '.') ?>% dari batch</small>
+                                <div class="finish-product-minimum-stock">
+                                    <strong><?= number_format($minimumStock, 2, ',', '.') ?></strong>
+                                    <?php if (!$minimumConfigured): ?>
+                                        <small class="finish-product-stock-unset">Belum diatur · 0 berarti belum ditetapkan</small>
+                                    <?php elseif ($belowMinimum): ?>
+                                        <small class="finish-product-stock-low">Stok di bawah minimum</small>
+                                    <?php else: ?>
+                                        <small class="finish-product-stock-ok">Stok memenuhi minimum</small>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td>
@@ -180,7 +187,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const filteredRows = productRows.filter(row => {
             const matchesFilter = activeFilter === 'all'
                 || (activeFilter === 'no-formula' && row.dataset.hasFormula === '0')
-                || (activeFilter === 'low-stock' && row.dataset.lowStock === '1');
+                || (activeFilter === 'low-stock' && row.dataset.lowStock === '1')
+                || (activeFilter === 'minimum-unset' && row.dataset.minimumUnset === '1');
             const matchesSearch = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
             return matchesFilter && matchesSearch;
         });
@@ -292,6 +300,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="col-3">
                             <label class="form-label small fw-semibold">Std Batch</label>
                             <input type="number" min="0.01" step="0.01" name="standard_batch_size" class="form-control form-control-sm" value="5000" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Stok Minimum</label>
+                            <input type="number" min="0" step="0.01" name="min_stock" class="form-control form-control-sm" value="0" required>
+                            <small class="text-muted">Isi batas stok minimum dalam satuan produk. Nilai 0 berarti belum ditetapkan.</small>
                         </div>
                     </div>
 

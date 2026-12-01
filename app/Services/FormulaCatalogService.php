@@ -8,6 +8,243 @@ use RuntimeException;
 
 class FormulaCatalogService
 {
+    /** Add workbook-assigned finished goods that are not yet in the master. */
+    public static function ensureAssignedProducts(): void
+    {
+        $assignments = Database::select(<<<'SQL'
+            SELECT fp.nomat, fp.product_name, fc.formula_code
+            FROM formula_products fp
+            JOIN formula_catalog fc ON fc.id = fp.formula_id
+            ORDER BY fp.nomat ASC, fp.product_name ASC
+        SQL);
+
+        $candidates = [];
+        foreach ($assignments as $assignment) {
+            $nomat = trim((string) ($assignment['nomat'] ?? ''));
+            $productName = trim((string) ($assignment['product_name'] ?? ''));
+            $formulaCode = trim((string) ($assignment['formula_code'] ?? ''));
+            if ($productName === '') {
+                continue;
+            }
+
+            // Use the workbook Nomat as product code; only use formula code when Nomat is absent.
+            $code = $nomat !== '' ? $nomat : $formulaCode;
+            if ($code === '') {
+                continue;
+            }
+            $key = strtolower($code);
+            $candidates[$key]['code'] = $code;
+            $candidates[$key]['names'][$productName] = ($candidates[$key]['names'][$productName] ?? 0) + 1;
+            $candidates[$key]['has_nomat'] = $nomat !== '';
+        }
+
+        $toCreate = [];
+        foreach ($candidates as $candidate) {
+            $code = $candidate['code'];
+            if (Database::selectOne('SELECT id FROM products WHERE code = :code', ['code' => $code])) {
+                continue;
+            }
+            $names = $candidate['names'];
+            uksort($names, static function (string $left, string $right) use ($names): int {
+                return [$names[$right], strlen($left), strtolower($left)]
+                    <=> [$names[$left], strlen($right), strtolower($right)];
+            });
+            $toCreate[] = [
+                'code' => $code,
+                'name' => (string) array_key_first($names),
+                'has_nomat' => (bool) $candidate['has_nomat'],
+            ];
+        }
+
+        if ($toCreate === []) {
+            return;
+        }
+
+        Database::beginTransaction();
+        try {
+            foreach ($toCreate as $candidate) {
+                if (Database::selectOne('SELECT id FROM products WHERE code = :code', ['code' => $candidate['code']])) {
+                    continue;
+                }
+                $description = $candidate['has_nomat']
+                    ? 'Ditambahkan otomatis dari relasi produk pada katalog formula Vaslina. Batch default 1.000 Kg perlu disesuaikan dengan standar produksi.'
+                    : 'Ditambahkan otomatis dari katalog formula Vaslina karena Nomat tidak dicantumkan. Kode sementara memakai kode formula; batch default 1.000 Kg perlu disesuaikan.';
+                $productId = Database::insert('products', [
+                    'code' => $candidate['code'],
+                    'name' => $candidate['name'],
+                    'category' => 'Belum diklasifikasikan',
+                    'unit' => 'Kg',
+                    'standard_batch_size' => 1000,
+                    'description' => $description,
+                    'is_active' => 1,
+                ]);
+                Database::insert('product_stock_balances', [
+                    'product_id' => $productId,
+                    'current_qty' => 0,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ]);
+            }
+            Database::commit();
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Materialize catalog assignments as production BOMs when the workbook's
+     * Nomat and material codes already exist in the corresponding master data.
+     * Existing active BOMs are preserved.
+     */
+    public static function ensureAssignedBoms(): void
+    {
+        $assignments = Database::select(<<<'SQL'
+            SELECT fp.formula_id, fp.nomat, fp.product_name, fc.formula_code
+            FROM formula_products fp
+            JOIN formula_catalog fc ON fc.id = fp.formula_id
+            ORDER BY fp.nomat ASC, fp.formula_id ASC
+        SQL);
+
+        $formulaIdsByProduct = [];
+        foreach ($assignments as $assignment) {
+            $nomat = trim((string) $assignment['nomat']);
+            $productKey = $nomat !== ''
+                ? 'nomat:' . strtolower($nomat)
+                : 'name:' . strtolower(trim((string) $assignment['product_name']));
+            $formulaIdsByProduct[$productKey][(int) $assignment['formula_id']] = $assignment;
+        }
+
+        foreach ($formulaIdsByProduct as $formulaAssignments) {
+            // A Nomat with multiple workbook formulas needs an explicit business choice.
+            if (count($formulaAssignments) !== 1) {
+                continue;
+            }
+
+            $assignment = reset($formulaAssignments);
+            $nomat = trim((string) $assignment['nomat']);
+            $product = $nomat !== ''
+                ? Database::selectOne(
+                    'SELECT id, code, name, unit, standard_batch_size FROM products WHERE code = :code',
+                    ['code' => $nomat]
+                )
+                : null;
+            if (!$product) {
+                $nameMatches = Database::select(
+                    'SELECT id, code, name, unit, standard_batch_size FROM products WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name))',
+                    ['name' => $assignment['product_name']]
+                );
+                $product = count($nameMatches) === 1 ? $nameMatches[0] : null;
+            }
+            if (!$product) {
+                continue;
+            }
+            if (!self::productNameMatchesWorkbookAssignment((string) $product['name'], (string) $assignment['product_name'])) {
+                continue;
+            }
+
+            $activeBom = Database::selectOne(
+                'SELECT id FROM boms WHERE product_id = :product_id AND is_active = 1 ORDER BY id DESC LIMIT 1',
+                ['product_id' => $product['id']]
+            );
+            $formula = self::getFormulaDetail((int) $assignment['formula_id']);
+            if (!$formula) {
+                continue;
+            }
+
+            $batchSize = (float) ($product['standard_batch_size'] ?? 0);
+            if (!is_finite($batchSize) || $batchSize <= 0 || strlen((string) $formula['formula_code']) > 20) {
+                continue;
+            }
+
+            $mappedItems = [];
+            foreach ($formula['items'] as $formulaItem) {
+                $materialCode = trim((string) $formulaItem['material_code']);
+                $material = Database::selectOne(
+                    'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(code)) = LOWER(TRIM(:code)) LIMIT 1',
+                    ['code' => $materialCode]
+                );
+                if (!$material) {
+                    $nameMatches = Database::select(
+                        'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(name)) = LOWER(TRIM(:name))',
+                        ['name' => $materialCode]
+                    );
+                    $material = count($nameMatches) === 1 ? $nameMatches[0] : null;
+                }
+                if (!$material
+                    || strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
+                    $mappedItems = [];
+                    break;
+                }
+
+                $quantity = $batchSize * (float) $formulaItem['fraction'];
+                if (!is_finite($quantity) || $quantity <= 0) {
+                    $mappedItems = [];
+                    break;
+                }
+                $mappedItems[] = [
+                    'formula_item_id' => (int) $formulaItem['id'],
+                    'material_id' => (int) $material['id'],
+                    'quantity' => $quantity,
+                    'unit' => (string) $material['unit'],
+                    'code' => $materialCode,
+                ];
+            }
+            if (count($mappedItems) !== count($formula['items']) || $mappedItems === []) {
+                continue;
+            }
+
+            $existingBom = Database::selectOne(
+                'SELECT id FROM boms WHERE product_id = :product_id AND source_formula_id = :formula_id LIMIT 1',
+                ['product_id' => $product['id'], 'formula_id' => $formula['id']]
+            );
+            Database::beginTransaction();
+            try {
+                if ($existingBom) {
+                    if (!$activeBom) {
+                        Database::update('boms', ['is_active' => 1], 'id = :id', ['id' => $existingBom['id']]);
+                    }
+                } else {
+                    $bomId = Database::insert('boms', [
+                        'product_id' => (int) $product['id'],
+                        'version' => (string) $formula['formula_code'],
+                        'batch_size' => $batchSize,
+                        'unit' => (string) $product['unit'],
+                        'yield_pct' => 100,
+                        'scrap_pct' => 0,
+                        'is_active' => $activeBom ? 0 : 1,
+                        'source_formula_id' => (int) $formula['id'],
+                        'notes' => 'BOM otomatis dari katalog formula Vaslina berdasarkan Nomat; komposisi sumber tidak dinormalisasi.',
+                    ]);
+                    foreach ($mappedItems as $item) {
+                        Database::insert('bom_items', [
+                            'bom_id' => $bomId,
+                            'material_id' => $item['material_id'],
+                            'quantity_per_batch' => $item['quantity'],
+                            'unit' => $item['unit'],
+                            'notes' => 'Sumber katalog: ' . $item['code'],
+                            'source_formula_item_id' => $item['formula_item_id'],
+                        ]);
+                    }
+                }
+                Database::commit();
+            } catch (\Throwable $e) {
+                Database::rollBack();
+                throw $e;
+            }
+        }
+    }
+
+    private static function productNameMatchesWorkbookAssignment(string $masterName, string $workbookName): bool
+    {
+        $normalize = static fn(string $value): string => strtolower((string) preg_replace('/[^a-z0-9]+/i', '', trim($value)));
+        $master = $normalize($masterName);
+        $workbook = $normalize($workbookName);
+        if ($master === '' || $workbook === '') {
+            return false;
+        }
+        return $master === $workbook || str_contains($workbook, $master) || str_contains($master, $workbook);
+    }
+
     public static function ensureSeeded(): void
     {
         $count = (int) (Database::selectOne('SELECT COUNT(*) AS formula_count FROM formula_catalog')['formula_count'] ?? 0);

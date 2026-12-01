@@ -309,6 +309,7 @@ class MasterController extends Controller
     public static function storeProduct(array $data, int $userId): int
     {
         $standardBatchSize = $data['standard_batch_size'] ?? 1000;
+        $minimumStock = $data['min_stock'] ?? 0;
         $code = trim((string) ($data['code'] ?? ''));
         $name = trim((string) ($data['name'] ?? ''));
         $unit = trim((string) ($data['unit'] ?? 'Kg'));
@@ -317,6 +318,9 @@ class MasterController extends Controller
         }
         if (!is_numeric($standardBatchSize) || !is_finite((float) $standardBatchSize) || (float) $standardBatchSize <= 0) {
             throw new \InvalidArgumentException('Batch standar produk harus berupa angka lebih dari nol.');
+        }
+        if (!is_numeric($minimumStock) || !is_finite((float) $minimumStock) || (float) $minimumStock < 0) {
+            throw new \InvalidArgumentException('Stok minimum harus berupa angka nol atau lebih.');
         }
 
         Database::beginTransaction();
@@ -327,6 +331,7 @@ class MasterController extends Controller
                 'category' => trim($data['category'] ?? 'Koagulan Cair'),
                 'unit' => $unit,
                 'standard_batch_size' => (float) $standardBatchSize,
+                'min_stock' => (float) $minimumStock,
                 'description' => trim($data['description'] ?? ''),
                 'is_active' => 1,
             ]);
@@ -987,21 +992,215 @@ class MasterController extends Controller
 
         foreach ($boms as &$b) {
             $b['items'] = Database::select("
-                SELECT bi.*, m.name as material_name, m.code as material_code
+                SELECT bi.*, m.name as material_name, m.code as material_code,
+                       fci.fraction as source_fraction
                 FROM bom_items bi
                 JOIN materials m ON m.id = bi.material_id
+                LEFT JOIN formula_catalog_items fci ON fci.id = bi.source_formula_item_id
                 WHERE bi.bom_id = :bom_id
             ", ['bom_id' => $b['id']]);
         }
 
         $products = Database::select("SELECT * FROM products ORDER BY name ASC");
         $materials = Database::select("SELECT * FROM materials ORDER BY name ASC");
+        $formulaCatalog = FormulaCatalogService::getCatalog();
+
+        $productByCode = [];
+        $productsByName = [];
+        foreach ($products as $product) {
+            $productByCode[strtolower(trim((string) $product['code']))] = $product;
+            $productsByName[strtolower(trim((string) $product['name']))][] = $product;
+        }
+
+        $groups = [];
+        $ensureGroup = static function (string $key, string $name, string $code, ?array $product = null) use (&$groups): void {
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'key' => $key,
+                    'product_id' => $product ? (int) $product['id'] : 0,
+                    'product_name' => $product['name'] ?? $name,
+                    'product_code' => $product['code'] ?? $code,
+                    'variants' => [],
+                ];
+            }
+        };
+
+        foreach ($formulaCatalog as $formula) {
+            $assignments = $formula['products'] ?? [];
+            if ($assignments === []) {
+                $matches = $productsByName[strtolower(trim((string) $formula['product_name']))] ?? [];
+                $targetProduct = count($matches) === 1 ? $matches[0] : null;
+                $key = $targetProduct
+                    ? 'product:' . (int) $targetProduct['id']
+                    : 'catalog:' . strtolower(trim((string) $formula['product_name']));
+                $ensureGroup(
+                    $key,
+                    (string) $formula['product_name'],
+                    '',
+                    $targetProduct
+                );
+                $targets = [['group_key' => $key, 'product' => $targetProduct, 'assignment' => null]];
+            } else {
+                $targets = [];
+                foreach ($assignments as $assignment) {
+                    $nomat = trim((string) ($assignment['nomat'] ?? ''));
+                    $targetProduct = $nomat !== '' ? ($productByCode[strtolower($nomat)] ?? null) : null;
+                    if (!$targetProduct) {
+                        $nameMatches = $productsByName[strtolower(trim((string) $assignment['product_name']))] ?? [];
+                        $targetProduct = count($nameMatches) === 1 ? $nameMatches[0] : null;
+                    }
+                    $key = $targetProduct
+                        ? 'product:' . (int) $targetProduct['id']
+                        : ($nomat !== '' ? 'nomat:' . strtolower($nomat) : 'catalog:' . strtolower(trim((string) $assignment['product_name'])));
+                    $ensureGroup(
+                        $key,
+                        (string) $assignment['product_name'],
+                        $nomat,
+                        $targetProduct
+                    );
+                    $targets[$key] = ['group_key' => $key, 'product' => $targetProduct, 'assignment' => $assignment];
+                }
+                $targets = array_values($targets);
+            }
+
+            foreach ($targets as $target) {
+                $groupKey = $target['group_key'];
+                $targetProduct = $target['product'];
+                $matchedBom = null;
+                if ($targetProduct) {
+                    foreach ($boms as $candidateBom) {
+                        if ((int) $candidateBom['product_id'] === (int) $targetProduct['id']
+                            && (int) ($candidateBom['source_formula_id'] ?? 0) === (int) $formula['id']) {
+                            $matchedBom = $candidateBom;
+                            break;
+                        }
+                    }
+                }
+                $variantKey = 'catalog:' . (int) $formula['id'];
+                if (!isset($groups[$groupKey]['variants'][$variantKey])) {
+                    $totalQuantity = array_sum(array_map(
+                        static fn(array $item): float => (float) $item['fraction'],
+                        $formula['items']
+                    ));
+                    $groups[$groupKey]['variants'][$variantKey] = [
+                        'key' => $variantKey,
+                        'formula_id' => (int) $formula['id'],
+                        'catalog_product_name' => (string) $formula['product_name'],
+                        'catalog_products' => $formula['products'],
+                        'bom_id' => $matchedBom ? (int) $matchedBom['id'] : 0,
+                        'version' => (string) $formula['formula_code'],
+                        'status' => $matchedBom
+                            ? ((int) $matchedBom['is_active'] === 1 ? 'active' : 'draft')
+                            : ($targetProduct ? 'unmapped' : 'catalog'),
+                        'batch_size' => $matchedBom['batch_size'] ?? null,
+                        'unit' => $matchedBom['unit'] ?? ($targetProduct['unit'] ?? ''),
+                        'yield_pct' => $matchedBom['yield_pct'] ?? null,
+                        'scrap_pct' => $matchedBom['scrap_pct'] ?? null,
+                        'total_fraction' => $totalQuantity,
+                        'items' => $matchedBom['items'] ?? array_map(static function (array $item): array {
+                            return [
+                                'material_name' => $item['material_code'],
+                                'material_code' => $item['material_code'],
+                                'quantity_per_batch' => null,
+                                'unit' => '',
+                                'fraction' => (float) $item['fraction'],
+                                'notes' => 'Komposisi katalog',
+                            ];
+                        }, $formula['items']),
+                        'search_text' => (string) $formula['product_name'] . ' ' . (string) $formula['formula_code'],
+                    ];
+                    foreach ($formula['items'] as $item) {
+                        $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' ' . $item['material_code'];
+                    }
+                    foreach ($assignments as $assignment) {
+                        $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' '
+                            . ($assignment['product_name'] ?? '') . ' '
+                            . ($assignment['customer_name'] ?? '') . ' '
+                            . ($assignment['nomat'] ?? '');
+                    }
+                }
+            }
+        }
+
+        foreach ($boms as $bom) {
+            $groupKey = 'product:' . (int) $bom['product_id'];
+            $ensureGroup($groupKey, (string) $bom['product_name'], (string) $bom['product_code'], [
+                'id' => (int) $bom['product_id'],
+                'name' => $bom['product_name'],
+                'code' => $bom['product_code'],
+            ]);
+            $variantKey = 'bom:' . (int) $bom['id'];
+            $catalogVariantKey = 'catalog:' . (int) ($bom['source_formula_id'] ?? 0);
+            if (!empty($bom['source_formula_id']) && isset($groups[$groupKey]['variants'][$catalogVariantKey])) {
+                $variant = &$groups[$groupKey]['variants'][$catalogVariantKey];
+                $variant['bom_id'] = (int) $bom['id'];
+                $variant['version'] = (string) $bom['version'];
+                $variant['status'] = (int) $bom['is_active'] === 1 ? 'active' : 'draft';
+                $variant['batch_size'] = $bom['batch_size'];
+                $variant['unit'] = $bom['unit'];
+                $variant['yield_pct'] = $bom['yield_pct'];
+                $variant['scrap_pct'] = $bom['scrap_pct'];
+                $variant['items'] = $bom['items'];
+                unset($variant);
+                continue;
+            }
+            $totalQuantity = array_sum(array_map(
+                static fn(array $item): float => (float) $item['quantity_per_batch'],
+                $bom['items']
+            ));
+            $groups[$groupKey]['variants'][$variantKey] = [
+                'key' => $variantKey,
+                'formula_id' => 0,
+                'catalog_product_name' => '',
+                'catalog_products' => [],
+                'bom_id' => (int) $bom['id'],
+                'version' => (string) $bom['version'],
+                'status' => (int) $bom['is_active'] === 1 ? 'active' : 'draft',
+                'batch_size' => $bom['batch_size'],
+                'unit' => $bom['unit'],
+                'yield_pct' => $bom['yield_pct'],
+                'scrap_pct' => $bom['scrap_pct'],
+                'total_fraction' => null,
+                'total_quantity' => $totalQuantity,
+                'items' => $bom['items'],
+                'search_text' => $bom['product_name'] . ' ' . $bom['product_code'] . ' ' . $bom['version'],
+            ];
+            foreach ($bom['items'] as $item) {
+                $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' '
+                    . $item['material_name'] . ' ' . $item['material_code'];
+            }
+        }
+
+        foreach ($groups as &$group) {
+            $group['variants'] = array_values($group['variants']);
+            usort($group['variants'], static function (array $left, array $right): int {
+                $statusRank = ['active' => 0, 'draft' => 1, 'unmapped' => 2, 'catalog' => 3];
+                return [$statusRank[$left['status']] ?? 4, $left['version']]
+                    <=> [$statusRank[$right['status']] ?? 4, $right['version']];
+            });
+            $group['search_text'] = strtolower($group['product_name'] . ' ' . $group['product_code'] . ' ' . implode(' ', array_map(
+                static fn(array $variant): string => $variant['search_text'],
+                $group['variants']
+            )));
+            $group['search_name'] = strtolower($group['product_name'] . ' ' . $group['product_code']);
+            $group['variant_count'] = count($group['variants']);
+            $group['active_variant'] = null;
+            foreach ($group['variants'] as $variant) {
+                if ($variant['status'] === 'active') {
+                    $group['active_variant'] = $variant;
+                    break;
+                }
+            }
+        }
+        unset($group);
+        usort($groups, static fn(array $left, array $right): int => strcasecmp($left['product_name'], $right['product_name']));
 
         return [
             'boms' => $boms,
             'products' => $products,
             'materials' => $materials,
-            'formula_catalog' => FormulaCatalogService::getCatalog(),
+            'formula_catalog' => $formulaCatalog,
+            'formula_groups' => $groups,
             'selected_product_id' => $selectedProductId,
         ];
     }
@@ -1030,6 +1229,113 @@ class MasterController extends Controller
             'products' => $products,
             'materials' => Database::select('SELECT id, code, name, unit FROM materials WHERE is_active = 1 ORDER BY name ASC'),
             'selected_product_id' => $selectedProductId,
+        ];
+    }
+
+    public static function formulaVariantDetail(int $bomId = 0, int $formulaId = 0): array
+    {
+        $bom = null;
+        $formula = null;
+        $product = null;
+        $items = [];
+
+        if ($bomId > 0) {
+            $bom = Database::selectOne(<<<'SQL'
+                SELECT b.*, p.code as product_code, p.name as product_name, p.unit as product_unit
+                FROM boms b
+                JOIN products p ON p.id = b.product_id
+                WHERE b.id = :id
+            SQL, ['id' => $bomId]);
+            if (!$bom) {
+                throw new \RuntimeException('BOM tidak ditemukan.');
+            }
+            $product = [
+                'id' => (int) $bom['product_id'],
+                'code' => (string) $bom['product_code'],
+                'name' => (string) $bom['product_name'],
+                'unit' => (string) $bom['product_unit'],
+            ];
+            $formulaId = (int) ($bom['source_formula_id'] ?? $formulaId);
+            $items = Database::select(<<<'SQL'
+                SELECT bi.*, m.code as material_code, m.name as material_name,
+                       m.unit as material_unit, fci.fraction as source_fraction
+                FROM bom_items bi
+                JOIN materials m ON m.id = bi.material_id
+                LEFT JOIN formula_catalog_items fci ON fci.id = bi.source_formula_item_id
+                WHERE bi.bom_id = :bom_id
+                ORDER BY bi.id ASC
+            SQL, ['bom_id' => $bomId]);
+        }
+
+        if ($formulaId > 0) {
+            $formula = FormulaCatalogService::getFormulaDetail($formulaId);
+            if (!$formula) {
+                throw new \RuntimeException('Formula katalog tidak ditemukan.');
+            }
+        }
+
+        if ($bomId === 0 && $formula) {
+            $items = array_map(static fn(array $item): array => [
+                'material_code' => $item['material_code'],
+                'material_name' => $item['material_code'],
+                'quantity_per_batch' => null,
+                'unit' => '',
+                'material_unit' => '',
+                'source_fraction' => (float) $item['fraction'],
+                'notes' => 'Komposisi sumber workbook',
+            ], $formula['items']);
+        }
+
+        $productRelations = [];
+        if ($formula) {
+            $productRelations = Database::select(<<<'SQL'
+                SELECT fp.*, p.id as master_product_id, p.code as master_product_code,
+                       p.name as master_product_name,
+                       (SELECT b.version FROM boms b WHERE b.product_id = p.id AND b.is_active = 1 ORDER BY b.id DESC LIMIT 1) as active_bom_version
+                FROM formula_products fp
+                LEFT JOIN products p ON p.code = fp.nomat
+                WHERE fp.formula_id = :formula_id
+                ORDER BY fp.product_name ASC, fp.customer_name ASC
+            SQL, ['formula_id' => $formulaId]);
+        } elseif ($product) {
+            $activeProductBom = Database::selectOne(
+                'SELECT version FROM boms WHERE product_id = :product_id AND is_active = 1 ORDER BY id DESC LIMIT 1',
+                ['product_id' => $product['id']]
+            );
+            $productRelations[] = [
+                'nomat' => $product['code'],
+                'product_name' => $product['name'],
+                'customer_name' => '',
+                'master_product_id' => $product['id'],
+                'master_product_code' => $product['code'],
+                'master_product_name' => $product['name'],
+                'active_bom_version' => $activeProductBom['version'] ?? null,
+            ];
+        }
+
+        if (!$formula && !$bom) {
+            throw new \InvalidArgumentException('Pilih BOM atau formula yang valid.');
+        }
+
+        $totalSourceFraction = 0.0;
+        $totalBatchQuantity = 0.0;
+        foreach ($items as $item) {
+            if ($item['source_fraction'] !== null) {
+                $totalSourceFraction += (float) $item['source_fraction'];
+            }
+            if ($item['quantity_per_batch'] !== null) {
+                $totalBatchQuantity += (float) $item['quantity_per_batch'];
+            }
+        }
+
+        return [
+            'bom' => $bom,
+            'formula' => $formula,
+            'product' => $product,
+            'items' => $items,
+            'product_relations' => $productRelations,
+            'total_source_fraction' => $formula ? (float) $formula['total_fraction'] : $totalSourceFraction,
+            'total_batch_quantity' => $totalBatchQuantity,
         ];
     }
 
