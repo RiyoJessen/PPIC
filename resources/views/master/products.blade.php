@@ -1,5 +1,10 @@
 @php
 $pageTitle = 'Master Produk Jadi DKJ';
+$formatQuantity = static function (float $quantity): string {
+    $formatted = number_format($quantity, 2, ',', '.');
+
+    return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
+};
 @endphp
 @include('layouts.header')
 
@@ -96,17 +101,18 @@ foreach ($products as $product) {
                                 <div class="finish-product-meta">
                                     <span class="finish-product-code"><?= htmlspecialchars($p['code']) ?></span>
                                     <span><?= htmlspecialchars($p['category'] ?? 'Produk jadi') ?></span>
+                                    <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name'] ?: 'Belum dikelompokkan ke keluarga formula') ?></span>
                                 </div>
                             </td>
                             <td class="text-end font-monospace">
                                 <?= number_format($standardBatch, 0, ',', '.') ?>
                             </td>
                             <td class="text-end font-monospace">
-                                <strong><?= number_format($stock, 2, ',', '.') ?></strong>
+                                <strong><?= $formatQuantity($stock) ?></strong>
                             </td>
                             <td>
                                 <div class="finish-product-minimum-stock">
-                                    <strong><?= number_format($minimumStock, 2, ',', '.') ?></strong>
+                                    <strong><?= $formatQuantity($minimumStock) ?></strong>
                                     <?php if (!$minimumConfigured): ?>
                                         <small class="finish-product-stock-unset">Belum diatur · 0 berarti belum ditetapkan</small>
                                     <?php elseif ($belowMinimum): ?>

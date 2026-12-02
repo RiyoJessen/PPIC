@@ -148,7 +148,7 @@ class FormulaCatalogService
                 ['product_id' => $product['id']]
             );
             $formula = self::getFormulaDetail((int) $assignment['formula_id']);
-            if (! $formula) {
+            if (! $formula || ! self::isFormulaCompositionComplete($formula)) {
                 continue;
             }
 
@@ -231,6 +231,146 @@ class FormulaCatalogService
                 throw $e;
             }
         }
+    }
+
+    public static function getProductBomMappingStatus(int $productId): array
+    {
+        $product = Database::selectOne(
+            'SELECT id, code, name, unit, standard_batch_size FROM products WHERE id = :id',
+            ['id' => $productId]
+        );
+        if (! $product) {
+            throw new RuntimeException('Produk jadi tidak ditemukan saat memeriksa pemetaan BOM.');
+        }
+
+        $assignments = Database::select(<<<'SQL'
+            SELECT fp.formula_id, fp.nomat, fp.product_name, fc.formula_code
+            FROM formula_products fp
+            JOIN formula_catalog fc ON fc.id = fp.formula_id
+            WHERE TRIM(COALESCE(fp.nomat, '')) = :product_code
+               OR (
+                    TRIM(COALESCE(fp.nomat, '')) = ''
+                    AND LOWER(TRIM(fp.product_name)) = LOWER(TRIM(:product_name))
+               )
+            ORDER BY fc.formula_code ASC, fp.product_name ASC
+        SQL, [
+            'product_code' => trim((string) $product['code']),
+            'product_name' => trim((string) $product['name']),
+        ]);
+
+        $formulasById = [];
+        foreach ($assignments as $assignment) {
+            $formulaId = (int) $assignment['formula_id'];
+            $formulasById[$formulaId]['formula_code'] = (string) $assignment['formula_code'];
+            $formulasById[$formulaId]['names'][(string) $assignment['product_name']] = (string) $assignment['product_name'];
+        }
+
+        if ($formulasById === []) {
+            return [
+                'title' => 'BOM belum dipetakan',
+                'message' => 'Belum ada relasi Nomat produk ini ke formula katalog. Impor forecast hanya membawa data produk dan jumlah; sistem tidak menebak formula.',
+                'details' => [],
+            ];
+        }
+
+        if (count($formulasById) !== 1) {
+            $formulaCodes = array_values(array_unique(array_column(array_values($formulasById), 'formula_code')));
+
+            return [
+                'title' => 'Formula perlu dipilih',
+                'message' => 'Produk ini memiliki lebih dari satu formula katalog. BOM otomatis ditahan sampai formula yang benar ditentukan.',
+                'details' => $formulaCodes,
+            ];
+        }
+
+        $formulaId = (int) array_key_first($formulasById);
+        $formulaAssignment = $formulasById[$formulaId];
+        $nameMatches = false;
+        foreach ($formulaAssignment['names'] as $assignedName) {
+            if (self::productNameMatchesWorkbookAssignment((string) $product['name'], $assignedName)) {
+                $nameMatches = true;
+                break;
+            }
+        }
+        if (! $nameMatches) {
+            return [
+                'title' => 'Nama produk perlu diverifikasi',
+                'message' => 'Nomor produk memiliki relasi formula, tetapi nama produk tidak cocok dengan nama pada katalog. Sistem menahan BOM otomatis agar formula yang salah tidak terpasang.',
+                'details' => [$formulaAssignment['formula_code']],
+            ];
+        }
+
+        $formula = self::getFormulaDetail($formulaId);
+        if (! $formula) {
+            return [
+                'title' => 'Formula katalog tidak tersedia',
+                'message' => 'Relasi produk ditemukan, tetapi rincian formula tidak dapat dibaca.',
+                'details' => [$formulaAssignment['formula_code']],
+            ];
+        }
+        if (! self::isFormulaCompositionComplete($formula)) {
+            return [
+                'title' => 'Komposisi formula perlu diverifikasi',
+                'message' => 'Total komposisi formula bukan 100%, sehingga formula belum dibuat menjadi BOM.',
+                'details' => [
+                    $formulaAssignment['formula_code'],
+                    'Total komposisi: '.number_format((float) ($formula['total_fraction'] ?? 0) * 100, 2, ',', '.').'%.',
+                ],
+            ];
+        }
+
+        $batchSize = (float) ($product['standard_batch_size'] ?? 0);
+        if (! is_finite($batchSize) || $batchSize <= 0) {
+            return [
+                'title' => 'Ukuran batch perlu diisi',
+                'message' => 'Formula sudah cocok, tetapi ukuran batch standar Finish Good belum valid.',
+                'details' => [$formulaAssignment['formula_code']],
+            ];
+        }
+
+        $missingMaterials = [];
+        foreach ($formula['items'] as $formulaItem) {
+            $materialCode = trim((string) $formulaItem['material_code']);
+            $material = Database::selectOne(
+                'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(code)) = LOWER(TRIM(:code)) LIMIT 1',
+                ['code' => $materialCode]
+            );
+            if (! $material) {
+                $nameMatches = Database::select(
+                    'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(name)) = LOWER(TRIM(:name))',
+                    ['name' => $materialCode]
+                );
+                $material = count($nameMatches) === 1 ? $nameMatches[0] : null;
+            }
+            if (! $material) {
+                $missingMaterials[] = $materialCode.' (belum cocok dengan master Raw Material)';
+            } elseif (strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
+                $missingMaterials[] = $materialCode.' (satuan master '.$material['unit'].' tidak cocok dengan '.$product['unit'].')';
+            }
+        }
+
+        if ($missingMaterials !== []) {
+            return [
+                'title' => 'Bahan formula perlu dipetakan',
+                'message' => 'Formula produk sudah cocok, tetapi BOM belum dibuat karena sebagian bahan belum terhubung dengan master Raw Material.',
+                'details' => $missingMaterials,
+            ];
+        }
+
+        return [
+            'title' => 'Pemetaan cocok, BOM belum terbentuk',
+            'message' => 'Formula dan bahan sudah cocok. BOM belum ditemukan; muat ulang halaman atau minta pemeriksaan PPIC.',
+            'details' => [$formulaAssignment['formula_code']],
+        ];
+    }
+
+    public static function isFormulaCompositionComplete(array $formula): bool
+    {
+        $totalFraction = (float) ($formula['total_fraction'] ?? 0);
+
+        return ! empty($formula['items'])
+            && is_finite($totalFraction)
+            && abs($totalFraction - 1.0) <= 0.005;
     }
 
     private static function productNameMatchesWorkbookAssignment(string $masterName, string $workbookName): bool

@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Database\Database;
 use App\Services\BomRecommendationService;
 use App\Services\FormulaCatalogService;
+use App\Services\FormulaFamilyCatalogService;
 use App\Services\FormulaRequirementCalculator;
 use App\Services\InventoryService;
 use App\Services\NotificationService;
@@ -65,6 +66,18 @@ class MasterController extends Controller
             throw new \RuntimeException('Bahan baku tidak ditemukan.');
         }
 
+        $normalizedMaterialName = self::normalizeMaterialNameForComparison((string) $material['name']);
+        $equivalentMaterials = array_values(array_filter(
+            InventoryService::getMaterialStockSummary(),
+            static fn (array $candidate): bool =>
+                (int) $candidate['id'] !== $materialId
+                && self::normalizeMaterialNameForComparison((string) $candidate['name']) === $normalizedMaterialName
+        ));
+        usort(
+            $equivalentMaterials,
+            static fn (array $left, array $right): int => strcasecmp((string) $left['name'], (string) $right['name'])
+        );
+
         $arrivals = Database::select("
             SELECT b.*, w.name as warehouse_name,
                    sm.reference_number, sm.notes as movement_notes
@@ -101,10 +114,20 @@ class MasterController extends Controller
 
         return [
             'material' => $material,
+            'equivalent_materials' => $equivalentMaterials,
             'arrivals' => $arrivals,
             'outgoing_movements' => $outgoingMovements,
             'products' => $products,
         ];
+    }
+
+    private static function normalizeMaterialNameForComparison(string $name): string
+    {
+        $normalized = strtoupper(trim($name));
+        $normalized = preg_replace('/\s*@\s*\d+(?:[.,]\d+)?\s*(?:KG|G|L|ML)\s*$/', '', $normalized) ?? $normalized;
+        $normalized = preg_replace('/[^A-Z0-9]+/', ' ', $normalized) ?? $normalized;
+
+        return trim(preg_replace('/\s+/', ' ', $normalized) ?? $normalized);
     }
 
     public static function storeMaterial(array $data, int $userId): int
@@ -404,13 +427,68 @@ class MasterController extends Controller
         Database::beginTransaction();
         try {
             $productId = (int) ($data['product_id'] ?? 0);
+            $familyId = strtolower(trim((string) ($data['family_id'] ?? '')));
+            $returnFamilyId = strtolower(trim((string) ($data['return_family'] ?? '')));
+            if ($familyId !== '' && $returnFamilyId !== '' && $familyId !== $returnFamilyId) {
+                throw new \InvalidArgumentException('Keluarga formula pada formulir tidak konsisten.');
+            }
+            if ($familyId === '') {
+                $familyId = $returnFamilyId;
+            }
             $version = trim($data['version'] ?? 'v1.0');
             $batchSize = (float) ($data['batch_size'] ?? 1000);
             $unit = trim($data['unit'] ?? 'Kg');
             $notes = trim($data['notes'] ?? '');
-            $product = Database::selectOne('SELECT id FROM products WHERE id = :id', ['id' => $productId]);
+            $product = Database::selectOne('SELECT id, code, name FROM products WHERE id = :id', ['id' => $productId]);
             if (! $product || $version === '' || ! is_finite($batchSize) || $batchSize <= 0) {
                 throw new \InvalidArgumentException('Data produk, versi, atau ukuran batch formula tidak valid.');
+            }
+            if ($familyId !== '') {
+                $family = FormulaFamilyCatalogService::getFamily($familyId);
+                if (! $family) {
+                    throw new \InvalidArgumentException('Keluarga formula tidak ditemukan.');
+                }
+
+                $mapping = Database::selectOne(
+                    'SELECT family_id FROM product_formula_families WHERE product_id = :product_id',
+                    ['product_id' => $productId]
+                );
+                if ($mapping && strtolower(trim((string) $mapping['family_id'])) !== $familyId) {
+                    throw new \InvalidArgumentException('Produk ini sudah ditetapkan ke keluarga formula lain.');
+                }
+
+                if (! $mapping) {
+                    foreach (FormulaFamilyCatalogService::getFamilies() as $otherFamily) {
+                        if ($otherFamily['id'] !== $familyId
+                            && FormulaFamilyCatalogService::productMatchesFamily(
+                                $otherFamily['id'],
+                                (string) $product['code'],
+                                (string) $product['name']
+                            )) {
+                            throw new \InvalidArgumentException('Produk ini sudah tercatat pada keluarga formula lain.');
+                        }
+                    }
+
+                    if (! FormulaFamilyCatalogService::productMatchesFamily(
+                        $familyId,
+                        (string) $product['code'],
+                        (string) $product['name']
+                    )) {
+                        Database::insert('product_formula_families', [
+                            'product_id' => $productId,
+                            'family_id' => $familyId,
+                            'updated_at' => date('Y-m-d H:i:s'),
+                        ]);
+                        Database::insert('audit_logs', [
+                            'user_id' => $userId,
+                            'action' => 'MAP_PRODUCT_FORMULA_FAMILY',
+                            'module' => 'Master Data',
+                            'description' => "Otomatis memetakan produk {$product['name']} ({$product['code']}) ke keluarga formula {$family['name']} saat membuat BOM.",
+                            'ip_address' => '127.0.0.1',
+                            'created_at' => date('Y-m-d H:i:s'),
+                        ]);
+                    }
+                }
             }
 
             $rawItems = $data['items'] ?? [];
@@ -516,7 +594,47 @@ class MasterController extends Controller
             ORDER BY p.id ASC
         ');
 
-        return ['products' => $products];
+        $families = FormulaFamilyCatalogService::getFamilies();
+        $familyByProductId = [];
+        $familyNames = [];
+        foreach ($families as $family) {
+            $familyNames[$family['id']] = $family['name'];
+        }
+
+        $mappings = Database::select('SELECT product_id, family_id FROM product_formula_families');
+        foreach ($mappings as $mapping) {
+            $familyId = strtolower(trim((string) $mapping['family_id']));
+            if (isset($familyNames[$familyId])) {
+                $familyByProductId[(int) $mapping['product_id']] = $familyId;
+            }
+        }
+
+        foreach ($products as $product) {
+            $productId = (int) $product['id'];
+            if (isset($familyByProductId[$productId])) {
+                continue;
+            }
+            foreach ($families as $family) {
+                if (FormulaFamilyCatalogService::productMatchesFamily(
+                    $family['id'],
+                    (string) $product['code'],
+                    (string) $product['name']
+                )) {
+                    $familyByProductId[$productId] = $family['id'];
+                    break;
+                }
+            }
+        }
+
+        foreach ($products as &$product) {
+            $familyId = $familyByProductId[(int) $product['id']] ?? '';
+            $product['formula_family_name'] = $familyNames[$familyId] ?? '';
+        }
+        unset($product);
+
+        return [
+            'products' => $products,
+        ];
     }
 
     public static function productFormulaDetail(int $productId): array
@@ -703,6 +821,9 @@ class MasterController extends Controller
             'product' => $product,
             'formulas' => array_values($formulasById),
             'raw_materials' => array_values($rawMaterialsById),
+            'bom_mapping_status' => $formulasById === []
+                ? FormulaCatalogService::getProductBomMappingStatus($productId)
+                : null,
             'production_history' => $productionHistory,
             'stock_movements' => $stockMovements,
             'last_produced_at' => $productionHistory[0]['produced_at'] ?? null,
@@ -974,7 +1095,7 @@ class MasterController extends Controller
         }
     }
 
-    public static function boms(int $selectedProductId = 0): array
+    public static function boms(int $selectedProductId = 0, string $familyId = ''): array
     {
         $boms = Database::select('
             SELECT b.*, p.name as product_name, p.code as product_code
@@ -995,6 +1116,7 @@ class MasterController extends Controller
         }
 
         $products = Database::select('SELECT * FROM products ORDER BY name ASC');
+        $allProducts = $products;
         $materials = Database::select('SELECT * FROM materials ORDER BY name ASC');
         $formulaCatalog = FormulaCatalogService::getCatalog();
 
@@ -1184,13 +1306,175 @@ class MasterController extends Controller
         unset($group);
         usort($groups, static fn (array $left, array $right): int => strcasecmp($left['product_name'], $right['product_name']));
 
+        $family = null;
+        $familyIsCatalogOnly = false;
+        $familyCanManage = $familyId === '';
+        if ($familyId !== '') {
+            $family = FormulaFamilyCatalogService::getFamily($familyId);
+            if (! $family) {
+                throw new \InvalidArgumentException('Keluarga formula tidak ditemukan.');
+            }
+
+            $familyFormulaCodes = [];
+            foreach ($family['groups'] as $familyGroup) {
+                foreach ($familyGroup['variants'] as $variant) {
+                    if ($variant['formula_code'] !== null) {
+                        $familyFormulaCodes[strtolower(trim((string) $variant['formula_code']))] = true;
+                    }
+                }
+            }
+
+            $familyFormulaIds = [];
+            foreach ($formulaCatalog as $formula) {
+                if (isset($familyFormulaCodes[strtolower(trim((string) $formula['formula_code']))])) {
+                    $familyFormulaIds[(int) $formula['id']] = true;
+                }
+            }
+
+            $familyProductIds = [];
+            $familyMappingByProductId = [];
+            foreach (Database::select('SELECT product_id, family_id FROM product_formula_families') as $mapping) {
+                $familyMappingByProductId[(int) $mapping['product_id']] = strtolower(trim((string) $mapping['family_id']));
+                if ($familyMappingByProductId[(int) $mapping['product_id']] === $family['id']) {
+                    $familyProductIds[(int) $mapping['product_id']] = true;
+                }
+            }
+
+            foreach ($products as $product) {
+                $targetProductId = (int) $product['id'];
+                if (! FormulaFamilyCatalogService::productMatchesFamily(
+                    $family['id'],
+                    (string) $product['code'],
+                    (string) $product['name']
+                )) {
+                    continue;
+                }
+
+                $explicitFamilyId = $familyMappingByProductId[$targetProductId] ?? null;
+                if ($explicitFamilyId === null || $explicitFamilyId === $family['id']) {
+                    $familyProductIds[$targetProductId] = true;
+                }
+            }
+
+            $familyProductOptions = [];
+            foreach ($allProducts as $product) {
+                $productId = (int) $product['id'];
+                $explicitFamilyId = $familyMappingByProductId[$productId] ?? null;
+                if ($explicitFamilyId !== null && $explicitFamilyId !== $family['id']) {
+                    continue;
+                }
+
+                $belongsToAnotherFamily = false;
+                if ($explicitFamilyId === null) {
+                    foreach (FormulaFamilyCatalogService::getFamilies() as $otherFamily) {
+                        if ($otherFamily['id'] !== $family['id']
+                            && FormulaFamilyCatalogService::productMatchesFamily(
+                                $otherFamily['id'],
+                                (string) $product['code'],
+                                (string) $product['name']
+                            )) {
+                            $belongsToAnotherFamily = true;
+                            break;
+                        }
+                    }
+                }
+                if (! $belongsToAnotherFamily) {
+                    $familyProductOptions[] = $product;
+                }
+            }
+
+            $familyIsCatalogOnly = $familyProductIds === [];
+            $familyCanManage = false;
+            $products = array_values(array_filter(
+                $products,
+                static fn (array $product): bool => isset($familyProductIds[(int) $product['id']])
+            ));
+
+            $operationalGroups = array_values(array_filter(
+                $groups,
+                static fn (array $group): bool => (int) $group['product_id'] > 0
+                    && isset($familyProductIds[(int) $group['product_id']])
+            ));
+            $operationalProductIds = [];
+            foreach ($operationalGroups as $group) {
+                $operationalProductIds[(int) $group['product_id']] = true;
+            }
+            foreach ($products as $product) {
+                $productId = (int) $product['id'];
+                if (isset($operationalProductIds[$productId])) {
+                    continue;
+                }
+                $operationalGroups[] = [
+                    'key' => 'product:'.$productId,
+                    'product_id' => $productId,
+                    'product_name' => $product['name'],
+                    'product_code' => $product['code'],
+                    'variants' => [],
+                    'search_text' => strtolower($product['name'].' '.$product['code']),
+                    'search_name' => strtolower($product['name']),
+                    'variant_count' => 0,
+                    'active_variant' => null,
+                ];
+            }
+
+            if ($familyFormulaIds === []) {
+                $catalogGroups = FormulaFamilyCatalogService::getBomGroups($family['id']) ?? [];
+                $groups = array_merge($catalogGroups, $operationalGroups);
+                $formulaCatalog = [];
+            } else {
+                $groups = array_values(array_filter($groups, static function (array $group) use ($familyFormulaIds, $familyProductIds): bool {
+                    if ((int) $group['product_id'] > 0 && isset($familyProductIds[(int) $group['product_id']])) {
+                        return true;
+                    }
+                    foreach ($group['variants'] as $variant) {
+                        if (isset($familyFormulaIds[(int) $variant['formula_id']])) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }));
+                $groupedProductIds = [];
+                foreach ($groups as $group) {
+                    if ((int) $group['product_id'] > 0) {
+                        $groupedProductIds[(int) $group['product_id']] = true;
+                    }
+                }
+                $groups = array_merge($groups, array_values(array_filter(
+                    $operationalGroups,
+                    static fn (array $group): bool => ! isset($groupedProductIds[(int) $group['product_id']])
+                )));
+            }
+
+            $groups = array_values(array_filter($groups, static fn (array $group): bool => $group['variants'] !== [] || (int) $group['product_id'] > 0));
+            usort($groups, static fn (array $left, array $right): int => strcasecmp($left['product_name'], $right['product_name']));
+            $familyCanManage = $familyProductOptions !== [];
+            $familyProductIds = array_fill_keys(array_map(
+                static fn (array $product): int => (int) $product['id'],
+                $products
+            ), true);
+            $boms = array_values(array_filter(
+                $boms,
+                static fn (array $bom): bool => isset($familyProductIds[(int) $bom['product_id']])
+            ));
+            if ($familyProductOptions === []) {
+                $materials = [];
+            }
+        } else {
+            $familyProductOptions = [];
+        }
+
         return [
             'boms' => $boms,
             'products' => $products,
+            'family_product_options' => $familyProductOptions,
             'materials' => $materials,
             'formula_catalog' => $formulaCatalog,
             'formula_groups' => $groups,
             'selected_product_id' => $selectedProductId,
+            'selected_family' => $family ? ['id' => $family['id'], 'name' => $family['name']] : null,
+            'family_is_catalog_only' => $familyIsCatalogOnly,
+            'family_can_manage' => $familyCanManage,
         ];
     }
 
@@ -1218,6 +1502,24 @@ class MasterController extends Controller
             'products' => $products,
             'materials' => Database::select('SELECT id, code, name, unit FROM materials WHERE is_active = 1 ORDER BY name ASC'),
             'selected_product_id' => $selectedProductId,
+        ];
+    }
+
+    public static function formulaFamilies(): array
+    {
+        return ['families' => FormulaFamilyCatalogService::getFamilies()];
+    }
+
+    public static function formulaFamilyVariant(string $variantId, bool $returnToBoms = false): array
+    {
+        $variant = FormulaFamilyCatalogService::getVariant($variantId);
+        if (! $variant) {
+            throw new \InvalidArgumentException('Varian formula tidak ditemukan.');
+        }
+
+        return [
+            'variant' => $variant,
+            'return_to_boms' => $returnToBoms,
         ];
     }
 

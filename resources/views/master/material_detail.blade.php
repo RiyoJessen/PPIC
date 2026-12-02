@@ -1,6 +1,11 @@
 @php
 $pageTitle = 'Detail Bahan Baku - ' . $material['name'];
 $statusClass = strtolower($material['stock_status']);
+$formatQuantity = static function (float $quantity): string {
+    $formatted = number_format($quantity, 2, ',', '.');
+
+    return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
+};
 @endphp
 @include('layouts.header')
 
@@ -13,7 +18,7 @@ $statusClass = strtolower($material['stock_status']);
         <div>
             <span class="material-detail-code"><?= htmlspecialchars($material['code']) ?></span>
             <h1><?= htmlspecialchars($material['name']) ?></h1>
-            <p><?= htmlspecialchars($material['category_name'] ?? 'Bahan baku') ?> · <?= htmlspecialchars($material['unit']) ?></p>
+            <p><?= htmlspecialchars($material['category_name'] ?? 'Bahan baku') ?></p>
         </div>
         <span class="material-storage-status status-<?= htmlspecialchars($statusClass) ?>">
             <?= htmlspecialchars($material['stock_status']) ?>
@@ -22,14 +27,56 @@ $statusClass = strtolower($material['stock_status']);
 
     <section class="material-detail-summary">
         <div>
-            <span>Stok tersedia (Kg)</span>
+            <span>Stok tersedia</span>
             <strong><?= number_format((float) $material['available_stock'], 0, ',', '.') ?></strong>
         </div>
         <div>
-            <span>Minimum stok (Kg)</span>
+            <span>Minimum stok</span>
             <strong><?= !empty($material['minimum_stock_note']) ? htmlspecialchars($material['minimum_stock_note']) : number_format((float) $material['minimum_stock'], 0, ',', '.') ?></strong>
         </div>
     </section>
+
+    <?php if (!empty($equivalent_materials)): ?>
+        <section class="material-detail-section">
+            <div class="material-detail-section-heading">
+                <div>
+                    <h2>Material Equivalent</h2>
+                    <p>Material dengan nama inti yang sama tetapi kode berbeda.</p>
+                </div>
+                <span><?= count($equivalent_materials) ?> material</span>
+            </div>
+            <div class="material-storage-table-wrap">
+                <div class="table-responsive">
+                    <table class="table material-storage-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Nama Material</th>
+                                <th>Kode Material</th>
+                                <th>Stok (kg)</th>
+                                <th>Posisi Gudang</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($equivalent_materials as $equivalent): ?>
+                                <tr>
+                                    <td>
+                                        <a href="/master/materials/detail?id=<?= (int) $equivalent['id'] ?>" class="fw-semibold text-decoration-none">
+                                            <?= htmlspecialchars($equivalent['name']) ?>
+                                        </a>
+                                    </td>
+                                    <td><span class="material-storage-code"><?= htmlspecialchars($equivalent['code']) ?></span></td>
+                                    <td class="text-center font-monospace">
+                                        <?= $formatQuantity((float) $equivalent['available_stock']) ?>
+                                    </td>
+                                    <td><?= htmlspecialchars($equivalent['warehouse_name'] ?? '-') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
@@ -82,7 +129,7 @@ $statusClass = strtolower($material['stock_status']);
                         <tr>
                             <th>Tanggal kedatangan</th>
                             <th>No. batch / lot</th>
-                            <th>Jumlah diterima</th>
+                            <th>Jumlah diterima (kg)</th>
                             <th>Gudang</th>
                             <th>Tanggal kedaluwarsa</th>
                             <th>Catatan</th>
@@ -105,7 +152,6 @@ $statusClass = strtolower($material['stock_status']);
                                     </td>
                                     <td class="font-monospace">
                                         <strong><?= number_format((float) $arrival['initial_qty'], 0, ',', '.') ?></strong>
-                                        <?= htmlspecialchars($material['unit']) ?>
                                     </td>
                                     <td><?= htmlspecialchars($arrival['warehouse_name'] ?? '-') ?></td>
                                     <td>
@@ -138,7 +184,7 @@ $statusClass = strtolower($material['stock_status']);
                             <th>Jenis pengeluaran</th>
                             <th>No. referensi</th>
                             <th>Batch / Lot</th>
-                            <th>Jumlah keluar</th>
+                            <th>Jumlah keluar (kg)</th>
                             <th>Gudang</th>
                             <th>Catatan</th>
                         </tr>
@@ -160,7 +206,7 @@ $statusClass = strtolower($material['stock_status']);
                                     <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
                                     <td><?= htmlspecialchars($movement['batch_number'] ?? '-') ?></td>
-                                    <td class="font-monospace"><strong class="text-danger">−<?= number_format((float) $movement['quantity'], 2, ',', '.') ?></strong> <?= htmlspecialchars($movement['unit'] ?: $material['unit']) ?></td>
+                                    <td class="font-monospace"><strong class="text-danger">−<?= $formatQuantity((float) $movement['quantity']) ?></strong></td>
                                     <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
                                     <td>
                                         <?= htmlspecialchars($movement['notes'] ?: '-') ?>
@@ -191,8 +237,8 @@ $statusClass = strtolower($material['stock_status']);
                             <th>Produk</th>
                             <th>Versi formula</th>
                             <th class="text-center">Status</th>
-                            <th>Basis batch produk</th>
-                            <th>Kebutuhan bahan per batch</th>
+                            <th>Basis batch produk (kg)</th>
+                            <th>Kebutuhan bahan per batch (kg)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -212,11 +258,10 @@ $statusClass = strtolower($material['stock_status']);
                                         </span>
                                     </td>
                                     <td class="font-monospace">
-                                        <?= number_format((float) $product['batch_size'], 0, ',', '.') ?> <?= htmlspecialchars($product['batch_unit']) ?>
+                                        <?= number_format((float) $product['batch_size'], 0, ',', '.') ?>
                                     </td>
                                     <td class="font-monospace">
-                                        <strong><?= number_format((float) $product['quantity_per_batch'], 2, ',', '.') ?></strong>
-                                        <?= htmlspecialchars($product['material_unit']) ?>
+                                        <strong><?= $formatQuantity((float) $product['quantity_per_batch']) ?></strong>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

@@ -15,6 +15,7 @@ use App\Services\AccessControl;
 use App\Services\BladeEngine;
 use App\Services\EmailNotificationService;
 use App\Services\FormulaCatalogService;
+use App\Services\FormulaFamilyCatalogService;
 use App\Services\NotificationService;
 use App\Services\SalesForecastService;
 use App\Services\SalesForecastWorkbookImportService;
@@ -75,9 +76,9 @@ try {
 
 // Role switching simulation
 if (isset($_GET['switch_role'])) {
-    $role = htmlspecialchars($_GET['switch_role']);
-    $role = match ($role) {
+    $role = match ($_GET['switch_role']) {
         'RD', 'R&D' => 'RD',
+        'SALES_MARKETING' => AccessControl::ROLE_SALES_MARKETING,
         default => 'PPIC'
     };
 
@@ -85,14 +86,17 @@ if (isset($_GET['switch_role'])) {
     $_SESSION['is_super_admin'] = ($role === 'PPIC');
     $_SESSION['user_role'] = match ($role) {
         'RD' => 'R&D (Evaluasi Formula BOM)',
+        AccessControl::ROLE_SALES_MARKETING => AccessControl::getDivisionLabel($role),
         default => 'PPIC (Super Admin)'
     };
     $_SESSION['user_name'] = match ($role) {
         'RD' => 'R&D Specialist',
+        AccessControl::ROLE_SALES_MARKETING => 'Sales & Marketing Officer',
         default => 'PPIC Officer'
     };
     $_SESSION['user_id'] = match ($role) {
         'RD' => 7,
+        AccessControl::ROLE_SALES_MARKETING => 8,
         default => 2 // PPIC
     };
 
@@ -115,7 +119,7 @@ if (! isset($_SESSION['user_division'])) {
     $_SESSION['user_name'] = 'PPIC Officer';
     $_SESSION['user_role'] = 'PPIC (Super Admin)';
 }
-if (! in_array($_SESSION['user_division'], ['PPIC', 'RD'], true)) {
+if (! in_array($_SESSION['user_division'], ['PPIC', 'RD', AccessControl::ROLE_SALES_MARKETING], true)) {
     $_SESSION['user_division'] = 'PPIC';
     $_SESSION['is_super_admin'] = true;
     $_SESSION['user_id'] = 2;
@@ -587,11 +591,31 @@ try {
         exit;
     }
 
+    if ($uri === '/master/formulas') {
+        echo view('master.formula_families', MasterController::formulaFamilies());
+        exit;
+    }
+
+    if ($uri === '/master/formulas/catalog-variant') {
+        $variantId = (string) ($_GET['id'] ?? '');
+        try {
+            $data = MasterController::formulaFamilyVariant($variantId, ($_GET['from'] ?? '') === 'boms');
+        } catch (InvalidArgumentException $e) {
+            http_response_code(404);
+            echo "<h1>404 Varian Formula Tidak Ditemukan</h1><p><a href='/master/formulas'>Kembali ke Data Formula</a></p>";
+            exit;
+        }
+        echo view('master.formula_catalog_variant', $data);
+        exit;
+    }
+
     if ($uri === '/master/formulas/variant-detail') {
         $data = MasterController::formulaVariantDetail(
             (int) ($_GET['bom_id'] ?? 0),
             (int) ($_GET['formula_id'] ?? 0)
         );
+        $returnFamily = (string) ($_GET['family'] ?? '');
+        $data['return_family'] = FormulaFamilyCatalogService::getFamily($returnFamily) ? $returnFamily : '';
         echo view('master.formula_variant_detail', $data);
         exit;
     }
@@ -630,7 +654,16 @@ try {
     }
 
     if ($uri === '/master/boms') {
-        $data = MasterController::boms((int) ($_GET['product_id'] ?? 0));
+        try {
+            $data = MasterController::boms(
+                (int) ($_GET['product_id'] ?? 0),
+                (string) ($_GET['family'] ?? '')
+            );
+        } catch (InvalidArgumentException $e) {
+            http_response_code(404);
+            echo "<h1>404 Keluarga Formula Tidak Ditemukan</h1><p><a href='/master/formulas'>Kembali ke daftar keluarga</a></p>";
+            exit;
+        }
         echo view('master.boms', $data);
         exit;
     }
@@ -649,26 +682,36 @@ try {
     }
 
     if ($uri === '/master/boms/store' && $method === 'POST') {
+        $returnFamily = trim((string) ($_POST['return_family'] ?? ''));
+        $returnLocation = '/master/boms';
+        if ($returnFamily !== '' && FormulaFamilyCatalogService::getFamily($returnFamily)) {
+            $returnLocation .= '?family='.rawurlencode($returnFamily);
+        }
         try {
             MasterController::storeBom($_POST, (int) $_SESSION['user_id']);
             $_SESSION['flash_success'] = 'Formula BOM baru berhasil disimpan.';
-            header('Location: /master/boms');
+            header('Location: '.$returnLocation);
         } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: /master/boms');
+            header('Location: '.$returnLocation);
         } catch (Throwable $e) {
             error_log('Gagal menyimpan formula BOM: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Formula gagal disimpan. Periksa kembali data bahan dan jumlah per batch.';
-            header('Location: /master/boms');
+            header('Location: '.$returnLocation);
         }
         exit;
     }
 
     if ($uri === '/master/boms/delete') {
         $id = (int) ($_GET['id'] ?? 0);
+        $returnFamily = trim((string) ($_GET['family'] ?? ''));
+        $returnLocation = '/master/boms';
+        if ($returnFamily !== '' && FormulaFamilyCatalogService::getFamily($returnFamily)) {
+            $returnLocation .= '?family='.rawurlencode($returnFamily);
+        }
         MasterController::deleteBom($id, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = 'Formula BOM berhasil dihapus.';
-        header('Location: /master/boms');
+        header('Location: '.$returnLocation);
         exit;
     }
 

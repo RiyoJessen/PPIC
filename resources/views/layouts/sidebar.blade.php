@@ -32,7 +32,7 @@ $currentRole = AccessControl::getCurrentRole();
             <i class="fas fa-border-all sidebar-menu-icon"></i>
             <span>Dashboard Sistem</span>
         </a>
-        <?php if (AccessControl::canAccessDivision(AccessControl::ROLE_PPIC)): ?>
+        <?php if (AccessControl::canAccessDivision(AccessControl::ROLE_SALES_MARKETING)): ?>
             <a href="/forecast-sales" class="list-group-item list-group-item-action bg-transparent text-light <?= isActive('/forecast-sales', $currentUri) ?>">
                 <i class="fas fa-chart-line sidebar-menu-icon"></i>
                 <span>Sales &amp; Forecast</span>
@@ -58,7 +58,7 @@ $currentRole = AccessControl::getCurrentRole();
                 <i class="fas fa-cube sidebar-menu-icon"></i>
                 <span>Data Finish Good</span>
             </a>
-            <a href="/master/boms" class="list-group-item list-group-item-action bg-transparent text-light <?= (isActive('/master/boms', $currentUri) || isActive('/master/formulas', $currentUri)) ? 'active' : '' ?>">
+            <a href="/master/formulas" class="list-group-item list-group-item-action bg-transparent text-light <?= (isActive('/master/boms', $currentUri) || isActive('/master/formulas', $currentUri)) ? 'active' : '' ?>">
                 <i class="fas fa-flask sidebar-menu-icon"></i>
                 <span>Data Formula</span>
             </a>

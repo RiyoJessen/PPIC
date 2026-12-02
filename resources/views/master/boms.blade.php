@@ -1,5 +1,11 @@
 @php
-$pageTitle = 'Data Formula & BOM';
+$selectedFamily = $selected_family ?? null;
+$familyIsCatalogOnly = $family_is_catalog_only ?? false;
+$familyCanManage = $family_can_manage ?? true;
+$collapseFamilyVariants = $selectedFamily !== null;
+$pageTitle = $selectedFamily
+    ? 'Daftar BOM Operasional - ' . $selectedFamily['name']
+    : 'Data Formula & BOM';
 @endphp
 @include('layouts.header')
 
@@ -18,18 +24,46 @@ foreach ($formula_groups as $formulaGroup) {
     <div class="formula-sticky-header">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h3 class="fw-bold mb-1">Data Formula &amp; BOM</h3>
-            <p class="formula-subtitle small mb-0">Formula dan varian komposisi dikelompokkan berdasarkan produk jadi. BOM aktif ditandai dan ditampilkan bersama varian lainnya.</p>
+            <h3 class="fw-bold mb-1"><?= $selectedFamily ? 'Daftar BOM Operasional · '.htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') : 'Data Formula &amp; BOM' ?></h3>
+            <p class="formula-subtitle small mb-0">
+                <?php if ($familyIsCatalogOnly): ?>
+                    Varian workbook masih berupa referensi. Pilih produk target saat membuat BOM; produk akan otomatis dikaitkan ke keluarga ini setelah disimpan.
+                <?php elseif ($selectedFamily): ?>
+                    Daftar BOM dan formula dibatasi untuk keluarga <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?>.
+                <?php else: ?>
+                    Formula dan varian komposisi dikelompokkan berdasarkan produk jadi. BOM aktif ditandai dan ditampilkan bersama varian lainnya.
+                <?php endif; ?>
+            </p>
         </div>
         <div class="d-flex gap-2">
-            <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">
-                <i class="fas fa-wand-magic-sparkles me-1"></i> Saran formula dari AI
-            </a>
-            <button class="btn formula-create-button btn-sm px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#createBomModal">
-                <i class="fas fa-plus-circle me-1"></i> Buat formula baru
-            </button>
+            <?php if ($selectedFamily): ?>
+                <a href="/master/formulas" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">Pilih keluarga</a>
+            <?php endif; ?>
+            <?php if (! $selectedFamily): ?>
+                <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">
+                    <i class="fas fa-wand-magic-sparkles me-1"></i> Saran formula dari AI
+                </a>
+            <?php endif; ?>
+            <?php if ($familyCanManage): ?>
+                <button class="btn formula-create-button btn-sm px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#createBomModal">
+                    <i class="fas fa-plus-circle me-1"></i> Buat formula baru
+                </button>
+            <?php elseif ($selectedFamily): ?>
+                <button class="btn formula-create-button btn-sm px-3 fw-semibold" type="button" disabled title="Tambahkan produk target terlebih dahulu">
+                    <i class="fas fa-plus-circle me-1"></i> Buat formula baru
+                </button>
+                <a href="/master/products" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
+                    Tambah produk target
+                </a>
+            <?php endif; ?>
         </div>
     </div>
+
+    <?php if ($familyIsCatalogOnly): ?>
+        <div class="alert alert-warning mx-3">
+            Varian <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> dari workbook belum menjadi BOM aktif. Pilih produk target pada form untuk membuat BOM operasional; catatan “Existing” atau “Alternatif” tetap merupakan referensi dan perlu validasi R&amp;D.
+        </div>
+    <?php endif; ?>
 
     <div class="formula-toolbar unified-formula-toolbar mb-3">
         <div class="formula-search">
@@ -54,7 +88,7 @@ foreach ($formula_groups as $formulaGroup) {
     </div>
     </div>
 
-    <div id="unifiedFormulaList" class="unified-formula-list">
+    <div id="unifiedFormulaList" class="unified-formula-list" data-collapse-variants="<?= $collapseFamilyVariants ? '1' : '0' ?>">
         <?php foreach ($formula_groups as $group): ?>
             <section class="unified-product-card formula-sticky-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>">
                 <header class="unified-product-header">
@@ -66,6 +100,12 @@ foreach ($formula_groups as $formulaGroup) {
                         <div class="formula-product-meta"><?= (int) $group['variant_count'] ?> varian formula</div>
                     </div>
                     <div class="unified-active-summary">
+                        <?php if ($collapseFamilyVariants && $group['variant_count'] > 0): ?>
+                            <button type="button" class="formula-variants-toggle" data-variant-toggle data-variant-count="<?= (int) $group['variant_count'] ?>" aria-expanded="false">
+                                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                <span>Lihat <?= (int) $group['variant_count'] ?> varian</span>
+                            </button>
+                        <?php endif; ?>
                         <?php if ($group['active_variant']): ?>
                             <span class="formula-status-badge is-active">BOM aktif · <?= htmlspecialchars($group['active_variant']['version']) ?></span>
                             <?php if ($group['active_variant']['batch_size'] !== null): ?>
@@ -76,7 +116,7 @@ foreach ($formula_groups as $formulaGroup) {
                         <?php endif; ?>
                     </div>
                 </header>
-                <div class="table-responsive formula-sticky-table-responsive">
+                <div class="table-responsive formula-sticky-table-responsive unified-variant-content" <?= $collapseFamilyVariants ? 'hidden' : '' ?>>
                     <table class="table formula-table unified-variant-table align-middle mb-0">
                         <thead>
                             <tr>
@@ -109,9 +149,18 @@ foreach ($formula_groups as $formulaGroup) {
                                     <td class="text-end font-monospace">
                                         <?= $variant['batch_size'] !== null ? number_format((float) $variant['batch_size'], 0, ',', '.') : '—' ?>
                                     </td>
-                                    <td class="text-center"><span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-draft' ?>"><?= $statusLabels[$variant['status']] ?? 'Katalog' ?></span></td>
+                                    <td class="text-center">
+                                        <span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-draft' ?>"><?= $statusLabels[$variant['status']] ?? 'Katalog' ?></span>
+                                        <?php if (! empty($variant['source_status_label'])): ?>
+                                            <small class="d-block text-secondary mt-1"><?= htmlspecialchars($variant['source_status_label'], ENT_QUOTES, 'UTF-8') ?></small>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="text-end">
-                                        <a class="formula-detail-button" href="/master/formulas/variant-detail?bom_id=<?= (int) $variant['bom_id'] ?>&amp;formula_id=<?= (int) $variant['formula_id'] ?>">Detail</a>
+                                        <?php if (! empty($variant['catalog_variant_id'])): ?>
+                                            <a class="formula-detail-button" href="/master/formulas/catalog-variant?id=<?= rawurlencode($variant['catalog_variant_id']) ?>&amp;from=boms">Detail</a>
+                                        <?php else: ?>
+                                            <a class="formula-detail-button" href="/master/formulas/variant-detail?bom_id=<?= (int) $variant['bom_id'] ?>&amp;formula_id=<?= (int) $variant['formula_id'] ?><?= $selectedFamily ? '&amp;family='.rawurlencode($selectedFamily['id']) : '' ?>">Detail</a>
+                                        <?php endif; ?>
                                         <?php if ($variant['bom_id'] > 0): ?>
                                             <div class="dropdown d-inline-block">
                                                 <button type="button" class="formula-more-button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Aksi formula <?= htmlspecialchars($variant['version']) ?>">
@@ -120,7 +169,7 @@ foreach ($formula_groups as $formulaGroup) {
                                                 <ul class="dropdown-menu dropdown-menu-end formula-actions-menu">
                                                     <li><a class="dropdown-item" href="/ai/forecast"><i class="fas fa-chart-line me-2"></i>Analisis kebutuhan</a></li>
                                                     <li><hr class="dropdown-divider"></li>
-                                                    <li><a class="dropdown-item text-danger" href="/master/boms/delete?id=<?= (int) $variant['bom_id'] ?>" onclick="return confirm('Yakin ingin menghapus formula BOM <?= htmlspecialchars($variant['version']) ?> ini?')"><i class="fas fa-trash-alt me-2"></i>Hapus BOM</a></li>
+                                                    <li><a class="dropdown-item text-danger" href="/master/boms/delete?id=<?= (int) $variant['bom_id'] ?><?= $selectedFamily ? '&amp;family='.rawurlencode($selectedFamily['id']) : '' ?>" onclick="return confirm('Yakin ingin menghapus formula BOM <?= htmlspecialchars($variant['version']) ?> ini?')"><i class="fas fa-trash-alt me-2"></i>Hapus BOM</a></li>
                                                 </ul>
                                             </div>
                                         <?php endif; ?>
@@ -162,6 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!list || !search) return;
 
     const groups = Array.from(list.querySelectorAll('.unified-product-card'));
+    const collapseVariants = list.dataset.collapseVariants === '1';
     const filterButtons = Array.from(document.querySelectorAll('[data-variant-filter]'));
     const countLabel = document.getElementById('unifiedFormulaCount');
     const noResults = document.getElementById('unifiedFormulaNoResults');
@@ -174,9 +224,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const next = document.getElementById('formulaNext');
     let activeFilter = 'all';
     let currentPage = 1;
+    const manuallyExpandedGroups = new Set();
+    const manuallyCollapsedGroups = new Set();
+
+    function updateVariantVisibility(group, autoExpand) {
+        const content = group.querySelector('.unified-variant-content');
+        const toggle = group.querySelector('[data-variant-toggle]');
+        if (!content || !toggle) return;
+
+        const expanded = manuallyExpandedGroups.has(group)
+            || (autoExpand && !manuallyCollapsedGroups.has(group));
+        content.hidden = !expanded;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.querySelector('span').textContent = expanded
+            ? 'Sembunyikan varian'
+            : `Lihat ${toggle.dataset.variantCount} varian`;
+        toggle.querySelector('i').className = expanded
+            ? 'fas fa-chevron-up'
+            : 'fas fa-chevron-down';
+    }
 
     function updateList() {
         const query = search.value.trim().toLowerCase();
+        const hasActiveFilter = query !== '' || activeFilter !== 'all';
         let visibleCount = 0;
         const matchingGroups = [];
         groups.forEach(group => {
@@ -195,6 +265,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             group.hidden = visibleInGroup === 0;
+            if (collapseVariants) {
+                updateVariantVisibility(group, hasActiveFilter && visibleInGroup > 0);
+            }
             if (visibleInGroup > 0) matchingGroups.push(group);
         });
         const sortKey = sort.value;
@@ -212,12 +285,30 @@ document.addEventListener('DOMContentLoaded', () => {
         matchingGroups.forEach(group => list.insertBefore(group, noResults));
         if (noResults) noResults.hidden = visibleCount > 0;
         if (countLabel) countLabel.textContent = `${visibleCount} varian`;
-        pagination.hidden = groups.length === 0;
+        pagination.hidden = matchingGroups.length === 0;
         pageStatus.textContent = matchingGroups.length ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, matchingGroups.length)} dari ${matchingGroups.length} produk` : 'Tidak ada produk yang ditampilkan';
         pageNumber.textContent = `${currentPage} / ${pageCount}`;
         previous.disabled = currentPage <= 1 || !matchingGroups.length;
         next.disabled = currentPage >= pageCount || !matchingGroups.length;
     }
+    groups.forEach(group => {
+        const toggle = group.querySelector('[data-variant-toggle]');
+        if (!toggle) return;
+
+        toggle.addEventListener('click', () => {
+            if (toggle.getAttribute('aria-expanded') === 'true') {
+                manuallyExpandedGroups.delete(group);
+                manuallyCollapsedGroups.add(group);
+            } else {
+                manuallyCollapsedGroups.delete(group);
+                manuallyExpandedGroups.add(group);
+            }
+            updateVariantVisibility(
+                group,
+                (search.value.trim() !== '' || activeFilter !== 'all') && !manuallyCollapsedGroups.has(group)
+            );
+        });
+    });
     search.addEventListener('input', () => { currentPage = 1; updateList(); });
     sort.addEventListener('change', () => { currentPage = 1; updateList(); });
     pageSizeSelect.addEventListener('change', () => { currentPage = 1; updateList(); });
@@ -239,10 +330,15 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <!-- Modal Create BOM -->
+<?php if ($familyCanManage): ?>
 <div class="modal fade" id="createBomModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <form action="/master/boms/store" method="POST">
+                <?php if ($selectedFamily): ?>
+                    <input type="hidden" name="family_id" value="<?= htmlspecialchars($selectedFamily['id'], ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="return_family" value="<?= htmlspecialchars($selectedFamily['id'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold"><i class="fas fa-sitemap me-2 text-primary"></i> Buat Formula &amp; Bill of Materials (BOM) Baru</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -253,10 +349,13 @@ document.addEventListener('DOMContentLoaded', () => {
                             <label class="form-label small fw-semibold">Produk Jadi Target</label>
                             <select name="product_id" class="form-select form-select-sm" required>
                                 <option value="">-- Pilih Produk Jadi --</option>
-                                <?php foreach ($products as $prd): ?>
+                                <?php foreach (($family_product_options ?? $products) as $prd): ?>
                                     <option value="<?= $prd['id'] ?>" <?= (int) ($selected_product_id ?? 0) === (int) $prd['id'] ? 'selected' : '' ?>><?= htmlspecialchars($prd['code']) ?> - <?= htmlspecialchars($prd['name']) ?></option>
                                 <?php endforeach; ?>
                             </select>
+                            <?php if ($selectedFamily): ?>
+                                <small class="text-muted">Produk yang belum ditetapkan ke keluarga lain akan otomatis dikaitkan ke <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> saat BOM disimpan.</small>
+                            <?php endif; ?>
                         </div>
                         <div class="col-3">
                             <label class="form-label small fw-semibold">Versi Formula</label>
@@ -313,5 +412,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 @include('layouts.footer')

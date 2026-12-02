@@ -50,8 +50,8 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                     <th class="text-center">Status</th>
                     <th class="text-end">Minimum Stok (Kg)</th>
                     <th class="text-center">Lead Time</th>
-                    <th class="text-end">Harga Satuan</th>
-                    <th>Vendor</th>
+                    <th class="text-end">Harga Satuan (Rp)</th>
+                    <th>Vendor</th> 
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
@@ -96,7 +96,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                             </td>
                             <td class="text-end font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : number_format((float)$m['minimum_stock'], 0, ',', '.') ?></td>
                             <td class="text-center"><span class="badge bg-light text-dark border"><?= (int)$vendor['lead_time_days'] ?> Hari</span></td>
-                            <td class="text-end font-monospace fw-bold text-dark">Rp <?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
+                            <td class="text-end font-monospace fw-bold text-dark"><?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
                             <td>
                                 <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
                             </td>
@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateTableHeaderOffset();
     window.addEventListener('resize', updateTableHeaderOffset);
 
-    const table = document.getElementById('materialsMasterTable');
+        const table = document.getElementById('materialsMasterTable');
     const search = document.getElementById('rawMasterSearch');
     const sort = document.getElementById('rawMasterSort');
     const size = document.getElementById('rawMasterPageSize');

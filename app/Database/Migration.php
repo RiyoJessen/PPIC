@@ -111,6 +111,13 @@ class Migration
             FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
         );
 
+        CREATE TABLE IF NOT EXISTS product_formula_families (
+            product_id INTEGER PRIMARY KEY,
+            family_id TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS boms (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             product_id INTEGER NOT NULL,
@@ -412,6 +419,14 @@ SQL;
             product_id INT NOT NULL UNIQUE,
             current_qty DECIMAL(14,2) NOT NULL DEFAULT 0,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+        CREATE TABLE IF NOT EXISTS product_formula_families (
+            product_id INT PRIMARY KEY,
+            family_id VARCHAR(100) NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_product_formula_families_family (family_id),
             FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -17,7 +17,7 @@ $statusLabel = $bom
 @include('layouts.header')
 
 <div class="material-detail-page">
-    <a href="/master/boms" class="material-detail-back">
+    <a href="<?= !empty($return_family) ? '/master/boms?family='.rawurlencode($return_family) : '/master/boms' ?>" class="material-detail-back">
         <i class="fas fa-arrow-left"></i> Kembali ke Data Formula
     </a>
 

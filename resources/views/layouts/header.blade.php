@@ -172,6 +172,11 @@
                                 <i class="fas fa-flask-vial me-2" style="color: #7c3aed;"></i> <strong>R&amp;D</strong> (Evaluasi Formula BOM &amp; Material)
                             </a>
                         </li>
+                        <li>
+                            <a class="dropdown-item <?= \App\Services\AccessControl::getCurrentRole() === \App\Services\AccessControl::ROLE_SALES_MARKETING ? 'active fw-bold' : '' ?>" href="?switch_role=SALES_MARKETING">
+                                <i class="fas fa-chart-line me-2" style="color: #059669;"></i> <strong>Sales &amp; Marketing</strong> (Forecast Sales)
+                            </a>
+                        </li>
                         <?php if (\App\Services\AccessControl::isSuperAdmin()): ?>
                             <li><hr class="dropdown-divider"></li>
                             <li>

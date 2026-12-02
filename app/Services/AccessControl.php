@@ -10,11 +10,13 @@ class AccessControl
 
     public const ROLE_RD = 'RD';
 
+    public const ROLE_SALES_MARKETING = 'Sales & Marketing';
+
     public static function getCurrentRole(): string
     {
         $role = $_SESSION['user_division'] ?? self::ROLE_PPIC;
 
-        return in_array($role, [self::ROLE_PPIC, self::ROLE_RD], true)
+        return \in_array($role, [self::ROLE_PPIC, self::ROLE_RD, self::ROLE_SALES_MARKETING], true)
             ? $role
             : self::ROLE_PPIC;
     }
@@ -35,11 +37,15 @@ class AccessControl
 
     public static function getDivisionForUri(string $uri): string
     {
-        // PPIC Specific (Forecast Sales 12 Bln & AI Forecasting)
+        // Sales & Marketing (Forecast Sales)
+        if (str_starts_with($uri, '/forecast-sales')) {
+            return self::ROLE_SALES_MARKETING;
+        }
+
+        // PPIC Specific (AI Forecasting)
         if (
             str_starts_with($uri, '/ai')
             || str_starts_with($uri, '/api/ai')
-            || str_starts_with($uri, '/forecast-sales')
             || str_starts_with($uri, '/sales-history')
         ) {
             return self::ROLE_PPIC;
@@ -82,6 +88,19 @@ class AccessControl
 
     public static function checkAccess(string $uri): bool
     {
+        if (self::getCurrentRole() === self::ROLE_SALES_MARKETING) {
+            $isDashboard = $uri === '/' || $uri === '/dashboard';
+            $isSalesForecast = $uri === '/forecast-sales' || str_starts_with($uri, '/forecast-sales/');
+            $isNotificationAction = \in_array($uri, [
+                '/notifications/mark-read',
+                '/notifications/mark-read-ajax',
+            ], true);
+
+            if (! $isDashboard && ! $isSalesForecast && ! $isNotificationAction) {
+                return false;
+            }
+        }
+
         $targetDivision = self::getDivisionForUri($uri);
         if ($targetDivision === 'PUBLIC') {
             return true;
@@ -93,7 +112,8 @@ class AccessControl
     public static function getDefaultRouteForCurrentRole(): string
     {
         return match (self::getCurrentRole()) {
-            self::ROLE_RD => '/master/boms',
+            self::ROLE_RD => '/master/formulas',
+            self::ROLE_SALES_MARKETING => '/forecast-sales',
             default => '/'
         };
     }
@@ -103,6 +123,7 @@ class AccessControl
         return match ($role) {
             self::ROLE_PPIC => 'PPIC (Forecast Sales 12 Bln & MRP)',
             self::ROLE_RD => 'Divisi R&D (Evaluasi Formula BOM & Material)',
+            self::ROLE_SALES_MARKETING => 'Sales & Marketing (Forecast Sales)',
             default => $role
         };
     }

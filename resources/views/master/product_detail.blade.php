@@ -7,6 +7,11 @@ $lastProducedAt = !empty($last_produced_at)
     ? date('d M Y, H:i', strtotime($last_produced_at))
     : 'Belum tersedia';
 $sourceLabel = ($product['data_source'] ?? 'ACTUAL') === 'SIMULATED' ? 'Simulasi' : 'Aktual';
+$formatQuantity = static function (float $quantity): string {
+    $formatted = number_format($quantity, 2, ',', '.');
+
+    return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
+};
 $movementLabels = [
     'in_production' => 'Barang masuk - hasil produksi',
     'in_receipt' => 'Barang masuk',
@@ -27,7 +32,7 @@ $movementLabels = [
         <div>
             <span class="material-detail-code"><?= htmlspecialchars($product['code']) ?></span>
             <h1><?= htmlspecialchars($product['name']) ?></h1>
-            <p><?= htmlspecialchars($product['category'] ?? 'Produk jadi') ?> · <?= htmlspecialchars($product['unit']) ?></p>
+            <p><?= htmlspecialchars($product['category'] ?? 'Produk jadi') ?></p>
             <?php if (!empty($product['description'])): ?>
                 <p class="product-detail-description"><?= htmlspecialchars($product['description']) ?></p>
             <?php endif; ?>
@@ -49,17 +54,31 @@ $movementLabels = [
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($bom_mapping_status)): ?>
+        <div class="alert alert-warning mt-3 mb-0" role="status">
+            <strong><?= htmlspecialchars($bom_mapping_status['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+            <div class="mt-1"><?= htmlspecialchars($bom_mapping_status['message'], ENT_QUOTES, 'UTF-8') ?></div>
+            <?php if (!empty($bom_mapping_status['details'])): ?>
+                <ul class="mb-0 mt-2">
+                    <?php foreach ($bom_mapping_status['details'] as $mappingDetail): ?>
+                        <li><?= htmlspecialchars((string) $mappingDetail, ENT_QUOTES, 'UTF-8') ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <section class="material-detail-summary product-detail-summary">
         <div>
-            <span>Stok aktual saat ini (Kg)</span>
-            <strong><?= number_format((float) $product['finished_good_stock'], 2, ',', '.') ?></strong>
+            <span>Stok aktual saat ini</span>
+            <strong><?= $formatQuantity((float) $product['finished_good_stock']) ?></strong>
             <small>Saldo persediaan · data <?= htmlspecialchars($sourceLabel) ?></small>
         </div>
         <div>
-            <span>Minimum produksi per batch (Kg)</span>
+            <span>Minimum produksi per batch</span>
             <strong>
                 <?php if ((float) ($product['standard_batch_size'] ?? 0) > 0): ?>
-                    <?= number_format((float) $product['standard_batch_size'], 2, ',', '.') ?>
+                    <?= $formatQuantity((float) $product['standard_batch_size']) ?>
                 <?php else: ?>
                     Belum ditentukan
                 <?php endif; ?>
@@ -90,24 +109,22 @@ $movementLabels = [
                         <tr>
                             <th>Kode Raw Material</th>
                             <th>Nama Raw Material</th>
-                            <th>Satuan</th>
                             <th>Versi dan kebutuhan per batch</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($raw_materials)): ?>
-                            <tr><td colspan="4" class="material-storage-empty">Belum ada Raw Material yang tercatat pada formula produk ini.</td></tr>
+                            <tr><td colspan="3" class="material-storage-empty">Belum ada Raw Material yang tercatat pada formula produk ini.</td></tr>
                         <?php else: ?>
                             <?php foreach ($raw_materials as $material): ?>
                                 <tr>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span></td>
                                     <td><strong><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong></td>
-                                    <td><?= htmlspecialchars($material['unit'] ?? '-') ?></td>
                                     <td>
                                         <?php foreach ($material['formula_versions'] as $usage): ?>
                                             <div class="product-detail-material-use">
                                                 <span class="finish-product-version"><?= htmlspecialchars($usage['version'] ?? 'Tanpa versi') ?></span>
-                                                <span><?= number_format((float) $usage['quantity_per_batch'], 2, ',', '.') ?> <?= htmlspecialchars($usage['unit'] ?: ($material['unit'] ?? '')) ?>/batch</span>
+                                                <span><?= $formatQuantity((float) $usage['quantity_per_batch']) ?> /batch</span>
                                             </div>
                                         <?php endforeach; ?>
                                     </td>
@@ -145,7 +162,7 @@ $movementLabels = [
                                 <?php endif; ?>
                             </div>
                             <span class="product-detail-formula-batch">
-                                Basis batch: <?= number_format((float) $formula['batch_size'], 2, ',', '.') ?> <?= htmlspecialchars($formula['batch_unit']) ?>
+                                Basis batch: <?= $formatQuantity((float) $formula['batch_size']) ?>
                             </span>
                         </div>
                         <?php if (!empty($formula['source_formula_product_name'])): ?>
@@ -156,7 +173,7 @@ $movementLabels = [
                                 <thead>
                                     <tr>
                                         <th>Raw Material</th>
-                                        <th>Komposisi per batch</th>
+                                        <th>Komposisi per batch (Kg)</th>
                                         <th>Catatan</th>
                                     </tr>
                                 </thead>
@@ -170,8 +187,8 @@ $movementLabels = [
                                                     <strong><?= htmlspecialchars($item['material_name'] ?? 'Raw Material tidak ditemukan') ?></strong>
                                                     <div class="material-storage-meta"><?= htmlspecialchars($item['material_code'] ?? '-') ?></div>
                                                 </td>
-                                                <td class="text-end font-monospace">
-                                                    <?= number_format((float) $item['quantity_per_batch'], 2, ',', '.') ?> <?= htmlspecialchars($item['unit'] ?: ($item['material_unit'] ?? '')) ?>
+                                                <td class="text-center font-monospace">
+                                                    <?= $formatQuantity((float) $item['quantity_per_batch']) ?>
                                                 </td>
                                                 <td><?= htmlspecialchars($item['notes'] ?: '-') ?></td>
                                             </tr>
@@ -204,7 +221,7 @@ $movementLabels = [
                         <tr>
                             <th>Tanggal produksi</th>
                             <th>No. produksi</th>
-                            <th>Jumlah dihasilkan</th>
+                            <th>Jumlah dihasilkan (Kg)</th>
                             <th>Versi formula</th>
                             <th>Sumber data</th>
                         </tr>
@@ -218,8 +235,8 @@ $movementLabels = [
                                 <tr>
                                     <td><?= !empty($production['produced_at']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($production['produced_at']))) : '-' ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($production['production_number'] ?: '-') ?></span></td>
-                                    <td class="text-end font-monospace">
-                                        <strong><?= number_format((float) $production['quantity'], 2, ',', '.') ?></strong> <?= htmlspecialchars($production['unit']) ?>
+                                    <td class="text-center font-monospace">
+                                        <strong><?= $formatQuantity((float) $production['quantity']) ?></strong>
                                     </td>
                                     <td><?= htmlspecialchars($production['formula_version'] ?? 'Tidak tercatat') ?></td>
                                     <td><span class="product-data-source <?= $productionSource === 'Simulasi' ? 'is-simulated' : 'is-actual' ?>"><?= htmlspecialchars($productionSource) ?></span></td>
@@ -248,8 +265,8 @@ $movementLabels = [
                             <th>Tanggal transaksi</th>
                             <th>Jenis aktivitas</th>
                             <th>No. referensi</th>
-                            <th>Jumlah</th>
-                            <th>Saldo setelah</th>
+                            <th>Jumlah (Kg)</th>
+                            <th>Saldo setelah (Kg)</th>
                             <th>Sumber data</th>
                         </tr>
                     </thead>
@@ -266,13 +283,13 @@ $movementLabels = [
                                     <td><?= !empty($movement['movement_at']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($movement['movement_at']))) : '-' ?></td>
                                     <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
-                                    <td class="text-end font-monospace">
+                                    <td class="text-center font-monospace">
                                         <strong class="<?= $incoming ? 'text-success' : 'text-danger' ?>">
-                                            <?= $incoming ? '+' : '-' ?><?= number_format((float) $movement['quantity'], 2, ',', '.') ?>
-                                        </strong> <?= htmlspecialchars($movement['unit']) ?>
+                                            <?= $incoming ? '+' : '-' ?><?= $formatQuantity((float) $movement['quantity']) ?>
+                                        </strong>
                                     </td>
-                                    <td class="text-end font-monospace">
-                                        <?= number_format((float) $movement['after_stock'], 2, ',', '.') ?> <?= htmlspecialchars($movement['unit']) ?>
+                                    <td class="text-center font-monospace">
+                                        <?= $formatQuantity((float) $movement['after_stock']) ?>
                                     </td>
                                     <td><span class="product-data-source <?= $movementSource === 'Simulasi' ? 'is-simulated' : 'is-actual' ?>"><?= htmlspecialchars($movementSource) ?></span></td>
                                 </tr>

@@ -30,18 +30,24 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         ?>
         <style>
             .forecast-detail-card { border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; }
-            .forecast-detail-kicker { color: #748096; font-size: .78rem; }
-            .forecast-detail-pill { display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .8rem; border-radius: 999px; font-size: .78rem; }
+            .forecast-detail-kicker { color: #748096; font-size: .95rem; }
+            .forecast-detail-pill { display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .8rem; border-radius: 999px; font-size: .9rem; }
             .forecast-detail-bar { height: 12px; background: #edf0f5; border-radius: 999px; overflow: hidden; }
             .forecast-detail-bar > span { display: block; height: 100%; border-radius: inherit; }
             .forecast-detail-header-actions { display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; }
             .forecast-detail-header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .55rem; }
             .forecast-detail-summary > div { min-height: 135px; }
             .forecast-detail-summary .forecast-detail-bar { margin-top: .7rem; }
+            .forecast-detail-summary > div > span { font-size: 1rem; font-weight: 600; }
+            .forecast-detail-summary > div:nth-child(-n + 2) > strong { font-size: 1.35rem; }
             .forecast-info-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; padding: .5rem 1.25rem; border: 1px solid #e2e8f0; border-radius: .8rem; background: rgba(255, 255, 255, .9); box-shadow: 0 4px 14px rgba(15, 23, 42, .035); }
             .forecast-info-row { display: flex; gap: .75rem; padding: .85rem 0; border-bottom: 1px solid #f0f2f6; }
+            .forecast-info-row .fw-semibold { font-size: 1.1rem; }
             .forecast-info-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; background: #eef3ff; color: #2563eb; }
             .forecast-insight { border-left: 3px solid #2563eb; }
+            .forecast-insight .small { font-size: 1rem; line-height: 1.5; }
+            .forecast-detail-page .material-detail-section-heading h2 { font-size: 1.3rem; }
+            .forecast-detail-page .material-detail-section-heading p { font-size: 1rem; }
             .forecast-edit-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
             .forecast-edit-only { display: none !important; }
             .forecast-detail-page.is-editing .forecast-edit-only { display: block !important; }
