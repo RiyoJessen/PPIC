@@ -156,7 +156,7 @@ $movementLabels = [
                                 <thead>
                                     <tr>
                                         <th>Raw Material</th>
-                                        <th class="text-end">Komposisi per batch</th>
+                                        <th>Komposisi per batch</th>
                                         <th>Catatan</th>
                                     </tr>
                                 </thead>
@@ -204,7 +204,7 @@ $movementLabels = [
                         <tr>
                             <th>Tanggal produksi</th>
                             <th>No. produksi</th>
-                            <th class="text-end">Jumlah dihasilkan</th>
+                            <th>Jumlah dihasilkan</th>
                             <th>Versi formula</th>
                             <th>Sumber data</th>
                         </tr>
@@ -248,8 +248,8 @@ $movementLabels = [
                             <th>Tanggal transaksi</th>
                             <th>Jenis aktivitas</th>
                             <th>No. referensi</th>
-                            <th class="text-end">Jumlah</th>
-                            <th class="text-end">Saldo setelah</th>
+                            <th>Jumlah</th>
+                            <th>Saldo setelah</th>
                             <th>Sumber data</th>
                         </tr>
                     </thead>

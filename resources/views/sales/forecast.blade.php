@@ -203,7 +203,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     <th class="text-end">Forecast (Kg)</th>
                     <th class="text-center">Aksi</th>
                 </tr>
-            </thead>    
+            </thead>
             <tbody>
                 <?php if (empty($combined_rows)): ?>
                     <tr><td colspan="5" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan filter.</td></tr>

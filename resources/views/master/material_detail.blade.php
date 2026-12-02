@@ -82,7 +82,7 @@ $statusClass = strtolower($material['stock_status']);
                         <tr>
                             <th>Tanggal kedatangan</th>
                             <th>No. batch / lot</th>
-                            <th class="text-end">Jumlah diterima</th>
+                            <th>Jumlah diterima</th>
                             <th>Gudang</th>
                             <th>Tanggal kedaluwarsa</th>
                             <th>Catatan</th>
@@ -103,7 +103,7 @@ $statusClass = strtolower($material['stock_status']);
                                             <div class="material-storage-meta">COA: <?= htmlspecialchars($arrival['coa_number']) ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-end font-monospace">
+                                    <td class="font-monospace">
                                         <strong><?= number_format((float) $arrival['initial_qty'], 0, ',', '.') ?></strong>
                                         <?= htmlspecialchars($material['unit']) ?>
                                     </td>
@@ -138,7 +138,7 @@ $statusClass = strtolower($material['stock_status']);
                             <th>Jenis pengeluaran</th>
                             <th>No. referensi</th>
                             <th>Batch / Lot</th>
-                            <th class="text-end">Jumlah keluar</th>
+                            <th>Jumlah keluar</th>
                             <th>Gudang</th>
                             <th>Catatan</th>
                         </tr>
@@ -160,7 +160,7 @@ $statusClass = strtolower($material['stock_status']);
                                     <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
                                     <td><?= htmlspecialchars($movement['batch_number'] ?? '-') ?></td>
-                                    <td class="text-end font-monospace"><strong class="text-danger">−<?= number_format((float) $movement['quantity'], 2, ',', '.') ?></strong> <?= htmlspecialchars($movement['unit'] ?: $material['unit']) ?></td>
+                                    <td class="font-monospace"><strong class="text-danger">−<?= number_format((float) $movement['quantity'], 2, ',', '.') ?></strong> <?= htmlspecialchars($movement['unit'] ?: $material['unit']) ?></td>
                                     <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
                                     <td>
                                         <?= htmlspecialchars($movement['notes'] ?: '-') ?>
@@ -191,8 +191,8 @@ $statusClass = strtolower($material['stock_status']);
                             <th>Produk</th>
                             <th>Versi formula</th>
                             <th class="text-center">Status</th>
-                            <th class="text-end">Basis batch produk</th>
-                            <th class="text-end">Kebutuhan bahan per batch</th>
+                            <th>Basis batch produk</th>
+                            <th>Kebutuhan bahan per batch</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -211,10 +211,10 @@ $statusClass = strtolower($material['stock_status']);
                                             <?= (int) $product['is_active'] === 1 ? 'Aktif' : 'Tidak aktif' ?>
                                         </span>
                                     </td>
-                                    <td class="text-end font-monospace">
+                                    <td class="font-monospace">
                                         <?= number_format((float) $product['batch_size'], 0, ',', '.') ?> <?= htmlspecialchars($product['batch_unit']) ?>
                                     </td>
-                                    <td class="text-end font-monospace">
+                                    <td class="font-monospace">
                                         <strong><?= number_format((float) $product['quantity_per_batch'], 2, ',', '.') ?></strong>
                                         <?= htmlspecialchars($product['material_unit']) ?>
                                     </td>

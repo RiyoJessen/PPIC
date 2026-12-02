@@ -5,13 +5,14 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
 @endphp
 @include('layouts.header')
 
+<div class="raw-material-sticky-header">
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
         <h3 class="fw-bold mb-1 text-dark">Master Data &amp; Stok Bahan Baku (Raw Material)</h3>
         <p class="text-muted small mb-0">
             Pengelolaan terpadu spesifikasi bahan baku, saldo stok tersedia, minimum stok, lead time, dan harga acuan.
         </p>
-    </div>
+</div>
     <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importCsvModal">
             <i class="fas fa-file-csv me-1"></i> Import CSV
@@ -36,13 +37,14 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
         </span>
     </div>
 </div>
+ </div>
 <div class="card border-0 shadow-sm">
-    <div class="table-responsive">
+    <div class="table-responsive raw-material-table-responsive">
         <table class="table table-hover align-middle mb-0 finish-product-table" id="materialsMasterTable">
             <thead class="table-light small">
                 <tr>
-                    <th>Kode</th>
-                    <th>Produk</th>
+                    <th>Nomor Material</th>
+                    <th>Nama Material</th>
                     <th>Material</th>
                     <th class="text-end">Stok Tersedia (Kg)</th>
                     <th class="text-center">Status</th>
@@ -99,14 +101,9 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                                 <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
                             </td>
                             <td class="text-center text-nowrap">
-                                <div class="btn-group btn-group-sm">
-                                    <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="btn btn-outline-primary" title="Detail bahan baku">
-                                        <i class="fas fa-eye"></i> Detail
-                                    </a>
-                                    <a href="/master/materials/delete?id=<?= (int)$m['id'] ?>" class="btn btn-outline-danger" onclick="return confirm('Yakin ingin menghapus bahan baku <?= htmlspecialchars($m['name']) ?>?')" title="Hapus Bahan Baku">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </a>
-                                </div>
+                                <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="btn btn-outline-primary btn-sm" title="Detail bahan baku">
+                                    <i class="fas fa-eye"></i> Detail
+                                </a>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -126,6 +123,14 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const stickyHeader = document.querySelector('.raw-material-sticky-header');
+    const updateTableHeaderOffset = () => {
+        if (!stickyHeader) return;
+        document.documentElement.style.setProperty('--raw-material-table-header-top', `${92 + stickyHeader.offsetHeight}px`);
+    };
+    updateTableHeaderOffset();
+    window.addEventListener('resize', updateTableHeaderOffset);
+
     const table = document.getElementById('materialsMasterTable');
     const search = document.getElementById('rawMasterSearch');
     const sort = document.getElementById('rawMasterSort');

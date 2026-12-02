@@ -3,13 +3,14 @@ $pageTitle = 'Master Produk Jadi DKJ';
 @endphp
 @include('layouts.header')
 
+<div class="finish-good-sticky-header">
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
         <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
         <p class="text-muted small mb-0">
             Stok aktual ditarik dari saldo persediaan. Atur batas minimum per produk; status stok dibandingkan dengan batas tersebut.
         </p>
-    </div>
+</div>
     <div class="d-flex gap-2">
         <button class="btn btn-primary btn-sm px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createProductModal">
             <i class="fas fa-plus-circle me-1"></i> Tambah Produk Baru
@@ -56,8 +57,10 @@ foreach ($products as $product) {
     </div>
 </div>
 
-<div class="finish-product-table-wrap">
-    <div class="table-responsive">
+ </div>
+
+<div class="finish-product-table-wrap finish-good-table-wrap">
+    <div class="table-responsive finish-good-table-responsive">
         <table class="table finish-product-table align-middle mb-0" id="finishProductTable">
             <thead>
                 <tr>
@@ -164,6 +167,14 @@ foreach ($products as $product) {
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const stickyHeader = document.querySelector('.finish-good-sticky-header');
+    const updateTableHeaderOffset = () => {
+        if (!stickyHeader) return;
+        document.documentElement.style.setProperty('--finish-good-table-header-top', `${92 + stickyHeader.offsetHeight}px`);
+    };
+    updateTableHeaderOffset();
+    window.addEventListener('resize', updateTableHeaderOffset);
+
     const table = document.getElementById('finishProductTable');
     const searchInput = document.getElementById('productSearch');
     const sortSelect = document.getElementById('productSort');

@@ -15,6 +15,7 @@ foreach ($formula_groups as $formulaGroup) {
 @endphp
 
 <div class="formula-page">
+    <div class="formula-sticky-header">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
             <h3 class="fw-bold mb-1">Data Formula &amp; BOM</h3>
@@ -51,10 +52,11 @@ foreach ($formula_groups as $formulaGroup) {
         </div>
         <span class="formula-count" id="unifiedFormulaCount"><?= array_sum(array_column($formula_groups, 'variant_count')) ?> varian</span>
     </div>
+    </div>
 
     <div id="unifiedFormulaList" class="unified-formula-list">
         <?php foreach ($formula_groups as $group): ?>
-            <section class="unified-product-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>">
+            <section class="unified-product-card formula-sticky-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>">
                 <header class="unified-product-header">
                     <div>
                         <strong><?= htmlspecialchars($group['product_name']) ?></strong>
@@ -74,7 +76,7 @@ foreach ($formula_groups as $formulaGroup) {
                         <?php endif; ?>
                     </div>
                 </header>
-                <div class="table-responsive">
+                <div class="table-responsive formula-sticky-table-responsive">
                     <table class="table formula-table unified-variant-table align-middle mb-0">
                         <thead>
                             <tr>
@@ -143,6 +145,20 @@ foreach ($formula_groups as $formulaGroup) {
 document.addEventListener('DOMContentLoaded', () => {
     const list = document.getElementById('unifiedFormulaList');
     const search = document.getElementById('unifiedFormulaSearch');
+    const stickyHeader = document.querySelector('.formula-sticky-header');
+    const updateStickyOffsets = () => {
+        if (!stickyHeader) return;
+        const productHeaderTop = 92 + stickyHeader.offsetHeight;
+        document.documentElement.style.setProperty('--formula-product-header-top', `${productHeaderTop}px`);
+        document.querySelectorAll('.formula-sticky-card').forEach(card => {
+            const productHeader = card.querySelector('.unified-product-header');
+            if (productHeader) {
+                card.style.setProperty('--formula-table-header-top', `${productHeaderTop + productHeader.offsetHeight}px`);
+            }
+        });
+    };
+    updateStickyOffsets();
+    window.addEventListener('resize', updateStickyOffsets);
     if (!list || !search) return;
 
     const groups = Array.from(list.querySelectorAll('.unified-product-card'));
