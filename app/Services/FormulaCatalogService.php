@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -109,8 +110,8 @@ class FormulaCatalogService
         foreach ($assignments as $assignment) {
             $nomat = trim((string) $assignment['nomat']);
             $productKey = $nomat !== ''
-                ? 'nomat:' . strtolower($nomat)
-                : 'name:' . strtolower(trim((string) $assignment['product_name']));
+                ? 'nomat:'.strtolower($nomat)
+                : 'name:'.strtolower(trim((string) $assignment['product_name']));
             $formulaIdsByProduct[$productKey][(int) $assignment['formula_id']] = $assignment;
         }
 
@@ -128,17 +129,17 @@ class FormulaCatalogService
                     ['code' => $nomat]
                 )
                 : null;
-            if (!$product) {
+            if (! $product) {
                 $nameMatches = Database::select(
                     'SELECT id, code, name, unit, standard_batch_size FROM products WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name))',
                     ['name' => $assignment['product_name']]
                 );
                 $product = count($nameMatches) === 1 ? $nameMatches[0] : null;
             }
-            if (!$product) {
+            if (! $product) {
                 continue;
             }
-            if (!self::productNameMatchesWorkbookAssignment((string) $product['name'], (string) $assignment['product_name'])) {
+            if (! self::productNameMatchesWorkbookAssignment((string) $product['name'], (string) $assignment['product_name'])) {
                 continue;
             }
 
@@ -147,12 +148,12 @@ class FormulaCatalogService
                 ['product_id' => $product['id']]
             );
             $formula = self::getFormulaDetail((int) $assignment['formula_id']);
-            if (!$formula) {
+            if (! $formula) {
                 continue;
             }
 
             $batchSize = (float) ($product['standard_batch_size'] ?? 0);
-            if (!is_finite($batchSize) || $batchSize <= 0 || strlen((string) $formula['formula_code']) > 20) {
+            if (! is_finite($batchSize) || $batchSize <= 0 || strlen((string) $formula['formula_code']) > 20) {
                 continue;
             }
 
@@ -163,21 +164,21 @@ class FormulaCatalogService
                     'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(code)) = LOWER(TRIM(:code)) LIMIT 1',
                     ['code' => $materialCode]
                 );
-                if (!$material) {
+                if (! $material) {
                     $nameMatches = Database::select(
                         'SELECT id, code, name, unit FROM materials WHERE is_active = 1 AND LOWER(TRIM(name)) = LOWER(TRIM(:name))',
                         ['name' => $materialCode]
                     );
                     $material = count($nameMatches) === 1 ? $nameMatches[0] : null;
                 }
-                if (!$material
+                if (! $material
                     || strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
                     $mappedItems = [];
                     break;
                 }
 
                 $quantity = $batchSize * (float) $formulaItem['fraction'];
-                if (!is_finite($quantity) || $quantity <= 0) {
+                if (! is_finite($quantity) || $quantity <= 0) {
                     $mappedItems = [];
                     break;
                 }
@@ -200,7 +201,7 @@ class FormulaCatalogService
             Database::beginTransaction();
             try {
                 if ($existingBom) {
-                    if (!$activeBom) {
+                    if (! $activeBom) {
                         Database::update('boms', ['is_active' => 1], 'id = :id', ['id' => $existingBom['id']]);
                     }
                 } else {
@@ -219,7 +220,7 @@ class FormulaCatalogService
                             'material_id' => $item['material_id'],
                             'quantity_per_batch' => $item['quantity'],
                             'unit' => $item['unit'],
-                            'notes' => 'Sumber katalog: ' . $item['code'],
+                            'notes' => 'Sumber katalog: '.$item['code'],
                             'source_formula_item_id' => $item['formula_item_id'],
                         ]);
                     }
@@ -234,12 +235,13 @@ class FormulaCatalogService
 
     private static function productNameMatchesWorkbookAssignment(string $masterName, string $workbookName): bool
     {
-        $normalize = static fn(string $value): string => strtolower((string) preg_replace('/[^a-z0-9]+/i', '', trim($value)));
+        $normalize = static fn (string $value): string => strtolower((string) preg_replace('/[^a-z0-9]+/i', '', trim($value)));
         $master = $normalize($masterName);
         $workbook = $normalize($workbookName);
         if ($master === '' || $workbook === '') {
             return false;
         }
+
         return $master === $workbook || str_contains($workbook, $master) || str_contains($master, $workbook);
     }
 
@@ -250,8 +252,8 @@ class FormulaCatalogService
             return;
         }
 
-        $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR
-            . 'data' . DIRECTORY_SEPARATOR . 'vaslina_formulas.json';
+        $path = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'database'.DIRECTORY_SEPARATOR
+            .'data'.DIRECTORY_SEPARATOR.'vaslina_formulas.json';
         $contents = file_get_contents($path);
         if ($contents === false) {
             throw new RuntimeException('Data katalog formula Vaslina tidak dapat dibaca.');
@@ -260,7 +262,7 @@ class FormulaCatalogService
         $data = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
         $formulas = $data['formulas'] ?? null;
         $assignments = $data['assignments'] ?? null;
-        if (!is_array($formulas) || $formulas === [] || !is_array($assignments)) {
+        if (! is_array($formulas) || $formulas === [] || ! is_array($assignments)) {
             throw new RuntimeException('Format data katalog formula Vaslina tidak valid.');
         }
 
@@ -271,7 +273,7 @@ class FormulaCatalogService
                 $code = trim((string) ($formula['code'] ?? ''));
                 $productName = trim((string) ($formula['product'] ?? ''));
                 $items = $formula['items'] ?? null;
-                if ($code === '' || $productName === '' || !is_array($items) || $items === []) {
+                if ($code === '' || $productName === '' || ! is_array($items) || $items === []) {
                     throw new RuntimeException('Data formula katalog memiliki kode, nama produk, atau komposisi yang kosong.');
                 }
 
@@ -285,7 +287,7 @@ class FormulaCatalogService
                 foreach ($items as $item) {
                     $material = trim((string) ($item['material'] ?? ''));
                     $fraction = $item['fraction'] ?? null;
-                    if ($material === '' || !is_numeric($fraction) || !is_finite((float) $fraction)
+                    if ($material === '' || ! is_numeric($fraction) || ! is_finite((float) $fraction)
                         || (float) $fraction <= 0 || (float) $fraction > 1) {
                         throw new RuntimeException("Komposisi bahan pada formula {$code} tidak valid.");
                     }
@@ -301,7 +303,7 @@ class FormulaCatalogService
 
             foreach ($assignments as $assignment) {
                 $code = trim((string) ($assignment['formula_code'] ?? ''));
-                if ($code === '' || !isset($formulaIds[$code])) {
+                if ($code === '' || ! isset($formulaIds[$code])) {
                     throw new RuntimeException('Produk Vaslina merujuk kode formula yang tidak ditemukan.');
                 }
 
@@ -349,7 +351,7 @@ class FormulaCatalogService
             $formula['items'] = $itemsByFormula[$id] ?? [];
             $formula['products'] = $productsByFormula[$id] ?? [];
             $formula['total_fraction'] = array_sum(array_map(
-                static fn(array $item): float => (float) $item['fraction'],
+                static fn (array $item): float => (float) $item['fraction'],
                 $formula['items']
             ));
         }
@@ -364,7 +366,7 @@ class FormulaCatalogService
             'SELECT * FROM formula_catalog WHERE id = :id',
             ['id' => $formulaId]
         );
-        if (!$formula) {
+        if (! $formula) {
             return null;
         }
 
@@ -377,7 +379,7 @@ class FormulaCatalogService
             ['formula_id' => $formulaId]
         );
         $formula['total_fraction'] = array_sum(array_map(
-            static fn(array $item): float => (float) $item['fraction'],
+            static fn (array $item): float => (float) $item['fraction'],
             $formula['items']
         ));
 

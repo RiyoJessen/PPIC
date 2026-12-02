@@ -1,7 +1,10 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Database;
+
+use App\Config\AppConfig;
 
 class Seeder
 {
@@ -21,6 +24,7 @@ class Seeder
             if (($existingProduct['data_source'] ?? '') !== 'SIMULATED') {
                 throw new \RuntimeException('Kode produk demo SIM-FG-001 sudah digunakan oleh data non-simulasi.');
             }
+
             return;
         }
 
@@ -144,7 +148,7 @@ class Seeder
      */
     public static function ensureBaseSystemReferences(): void
     {
-        $userCount = (int) (Database::selectOne("SELECT COUNT(*) as c FROM users")['c'] ?? 0);
+        $userCount = (int) (Database::selectOne('SELECT COUNT(*) as c FROM users')['c'] ?? 0);
         if ($userCount === 0) {
             $users = [
                 ['id' => 1, 'name' => 'Administrator', 'email' => 'admin@duniakimia.co.id', 'role' => 'Administrator'],
@@ -157,11 +161,12 @@ class Seeder
             foreach ($users as $u) {
                 try {
                     Database::insert('users', $u);
-                } catch (\Throwable) {}
+                } catch (\Throwable) {
+                }
             }
         }
 
-        $catCount = (int) (Database::selectOne("SELECT COUNT(*) as c FROM categories")['c'] ?? 0);
+        $catCount = (int) (Database::selectOne('SELECT COUNT(*) as c FROM categories')['c'] ?? 0);
         if ($catCount === 0) {
             Database::insert('categories', [
                 'code' => 'UMUM',
@@ -170,7 +175,7 @@ class Seeder
             ]);
         }
 
-        $whCount = (int) (Database::selectOne("SELECT COUNT(*) as c FROM warehouses")['c'] ?? 0);
+        $whCount = (int) (Database::selectOne('SELECT COUNT(*) as c FROM warehouses')['c'] ?? 0);
         if ($whCount === 0) {
             Database::insert('warehouses', [
                 'code' => 'GUD-01',
@@ -209,7 +214,7 @@ class Seeder
             'categories',
         ];
 
-        $isMysql = \App\Config\AppConfig::getDbDriver() === 'mysql';
+        $isMysql = AppConfig::getDbDriver() === 'mysql';
         if ($isMysql) {
             Database::statement('SET FOREIGN_KEY_CHECKS = 0;');
         } else {
@@ -227,7 +232,8 @@ class Seeder
             } catch (\Throwable) {
                 try {
                     Database::statement("TRUNCATE TABLE {$table};");
-                } catch (\Throwable) {}
+                } catch (\Throwable) {
+                }
             }
         }
 

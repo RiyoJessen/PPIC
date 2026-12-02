@@ -1,11 +1,12 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\SalesForecastController;
 use App\Http\Controllers\AiForecastingController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MasterController;
+use App\Http\Controllers\SalesForecastController;
 use App\Http\Controllers\SettingsController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/dashboard', [DashboardController::class, 'index']);
@@ -40,7 +41,7 @@ Route::prefix('master')->name('master.')->group(function () {
     Route::get('/storage/sales', [MasterController::class, 'materialOverview'])->name('storage.sales');
 
     Route::get('/products', [MasterController::class, 'products'])->name('products.index');
-    Route::get('/products/detail', static function (\Illuminate\Http\Request $request) {
+    Route::get('/products/detail', static function (Request $request) {
         return view('master.product_detail', MasterController::productDetail((int) $request->query('id', 0)));
     })->name('products.detail');
     Route::post('/products/store', [MasterController::class, 'storeProduct'])->name('products.store');

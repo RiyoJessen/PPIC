@@ -1,13 +1,13 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-
 use App\Config\AppConfig;
 use App\Database\Database;
 use App\Database\Seeder;
+use App\Services\RawMaterialWorkbookImportService;
 
 class SettingsController extends Controller
 {
@@ -27,9 +27,9 @@ class SettingsController extends Controller
             'recipients' => AppConfig::get('MAIL_ALERT_RECIPIENTS', 'ppic@duniakimia.co.id'),
         ];
 
-        $emailLogs = Database::select("
+        $emailLogs = Database::select('
             SELECT * FROM email_notification_logs ORDER BY id DESC LIMIT 15
-        ");
+        ');
 
         return [
             'api_key' => $apiKey,
@@ -49,16 +49,16 @@ class SettingsController extends Controller
         $recipients = trim($data['mail_recipients'] ?? 'ppic@duniakimia.co.id');
         $from = trim($data['mail_from'] ?? 'ppic@duniakimia.co.id');
 
-        $envPath = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
+        $envPath = dirname(__DIR__, 3).DIRECTORY_SEPARATOR.'.env';
         if (file_exists($envPath)) {
             $content = file_get_contents($envPath);
-            $content = preg_replace('/^MAIL_HOST=.*$/m', 'MAIL_HOST=' . $host, $content);
-            $content = preg_replace('/^MAIL_PORT=.*$/m', 'MAIL_PORT=' . $port, $content);
-            $content = preg_replace('/^MAIL_USERNAME=.*$/m', 'MAIL_USERNAME=' . $user, $content);
-            $content = preg_replace('/^MAIL_PASSWORD=.*$/m', 'MAIL_PASSWORD=' . $pass, $content);
-            $content = preg_replace('/^MAIL_ENCRYPTION=.*$/m', 'MAIL_ENCRYPTION=' . $enc, $content);
-            $content = preg_replace('/^MAIL_ALERT_RECIPIENTS=.*$/m', 'MAIL_ALERT_RECIPIENTS=' . $recipients, $content);
-            $content = preg_replace('/^MAIL_FROM_ADDRESS=.*$/m', 'MAIL_FROM_ADDRESS=' . $from, $content);
+            $content = preg_replace('/^MAIL_HOST=.*$/m', 'MAIL_HOST='.$host, $content);
+            $content = preg_replace('/^MAIL_PORT=.*$/m', 'MAIL_PORT='.$port, $content);
+            $content = preg_replace('/^MAIL_USERNAME=.*$/m', 'MAIL_USERNAME='.$user, $content);
+            $content = preg_replace('/^MAIL_PASSWORD=.*$/m', 'MAIL_PASSWORD='.$pass, $content);
+            $content = preg_replace('/^MAIL_ENCRYPTION=.*$/m', 'MAIL_ENCRYPTION='.$enc, $content);
+            $content = preg_replace('/^MAIL_ALERT_RECIPIENTS=.*$/m', 'MAIL_ALERT_RECIPIENTS='.$recipients, $content);
+            $content = preg_replace('/^MAIL_FROM_ADDRESS=.*$/m', 'MAIL_FROM_ADDRESS='.$from, $content);
             file_put_contents($envPath, $content);
         }
 
@@ -85,11 +85,11 @@ class SettingsController extends Controller
         $apiKey = trim($data['gemini_api_key'] ?? '');
         $model = trim($data['gemini_model'] ?? 'gemini-1.5-flash');
 
-        $envPath = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
+        $envPath = dirname(__DIR__, 3).DIRECTORY_SEPARATOR.'.env';
         if (file_exists($envPath)) {
             $content = file_get_contents($envPath);
-            $content = preg_replace('/^GEMINI_API_KEY=.*$/m', 'GEMINI_API_KEY=' . $apiKey, $content);
-            $content = preg_replace('/^GEMINI_MODEL=.*$/m', 'GEMINI_MODEL=' . $model, $content);
+            $content = preg_replace('/^GEMINI_API_KEY=.*$/m', 'GEMINI_API_KEY='.$apiKey, $content);
+            $content = preg_replace('/^GEMINI_MODEL=.*$/m', 'GEMINI_MODEL='.$model, $content);
             file_put_contents($envPath, $content);
         }
 
@@ -122,7 +122,7 @@ class SettingsController extends Controller
 
     public static function importRawMaterialWorkbooks(string $leadTimePath, ?string $usagePath, int $userId): array
     {
-        return \App\Services\RawMaterialWorkbookImportService::import(
+        return RawMaterialWorkbookImportService::import(
             $leadTimePath,
             $usagePath,
             $userId
@@ -137,7 +137,7 @@ class SettingsController extends Controller
             throw new \InvalidArgumentException('File yang dipilih adalah Excel (.xlsx), bukan CSV. Simpan atau ekspor file sebagai CSV terlebih dahulu.');
         }
 
-        $lines = explode("\n", str_replace("\r", "", trim($csvContent)));
+        $lines = explode("\n", str_replace("\r", '', trim($csvContent)));
         if (count($lines) < 2) {
             throw new \InvalidArgumentException('File CSV kosong atau hanya berisi header.');
         }
@@ -145,12 +145,12 @@ class SettingsController extends Controller
         // Excel may add a UTF-8 BOM to the first header cell.
         $firstLine = preg_replace('/^\xEF\xBB\xBF/', '', (string) array_shift($lines));
         $header = array_map(
-            static fn(string $column): string => strtolower(trim($column)),
+            static fn (string $column): string => strtolower(trim($column)),
             str_getcsv($firstLine, ',', '"', '')
         );
         $headerIndexes = array_flip($header);
         $hasNamedHeader = isset($headerIndexes['code']) && isset($headerIndexes['name']);
-        if (!$hasNamedHeader && count($header) < 3) {
+        if (! $hasNamedHeader && count($header) < 3) {
             throw new \InvalidArgumentException('Format CSV tidak dikenali. Gunakan template dengan kolom code, name, unit, min_stock, lead_time_days, unit_cost.');
         }
         $count = 0;
@@ -158,11 +158,15 @@ class SettingsController extends Controller
         Database::beginTransaction();
         try {
             foreach ($lines as $line) {
-                if (trim($line) === '') continue;
+                if (trim($line) === '') {
+                    continue;
+                }
                 // Pass an explicit empty escape character. PHP 8.4 deprecates
                 // relying on str_getcsv()'s non-empty default escape value.
                 $row = str_getcsv($line, ',', '"', '');
-                if (count($row) < 3) continue;
+                if (count($row) < 3) {
+                    continue;
+                }
 
                 if ($hasNamedHeader) {
                     $value = static function (string $column, mixed $default = '') use ($headerIndexes, $row): mixed {
@@ -185,10 +189,12 @@ class SettingsController extends Controller
                     $cost = (float) ($row[$costIndex] ?? 0);
                 }
 
-                if ($code === '' || $name === '') continue;
+                if ($code === '' || $name === '') {
+                    continue;
+                }
 
                 // Check existing
-                $existing = Database::selectOne("SELECT id FROM materials WHERE code = :code", ['code' => $code]);
+                $existing = Database::selectOne('SELECT id FROM materials WHERE code = :code', ['code' => $code]);
                 if ($existing) {
                     Database::update('materials', [
                         'name' => $name,
@@ -223,6 +229,7 @@ class SettingsController extends Controller
             ]);
 
             Database::commit();
+
             return $count;
         } catch (\Throwable $e) {
             Database::rollBack();
@@ -232,7 +239,7 @@ class SettingsController extends Controller
 
     public static function importMaterialsXlsx(string $path, int $userId): int
     {
-        $sheets = \App\Services\RawMaterialWorkbookImportService::readWorkbookSheets($path);
+        $sheets = RawMaterialWorkbookImportService::readWorkbookSheets($path);
         $csv = fopen('php://temp', 'r+');
         if ($csv === false) {
             throw new \RuntimeException('Tidak dapat menyiapkan data workbook untuk diimpor.');
@@ -243,14 +250,18 @@ class SettingsController extends Controller
         $importedRows = 0;
 
         foreach ($sheets as $rows) {
-            if (empty($rows)) continue;
+            if (empty($rows)) {
+                continue;
+            }
             $indexes = [];
             foreach (array_keys($rows[0]) as $header) {
                 $normalized = strtolower(trim((string) $header));
                 $normalized = preg_replace('/^\xEF\xBB\xBF/', '', $normalized);
                 $indexes[$normalized] = $header;
             }
-            if (!isset($indexes['code'], $indexes['name'])) continue;
+            if (! isset($indexes['code'], $indexes['name'])) {
+                continue;
+            }
 
             foreach ($rows as $row) {
                 $values = [];
@@ -269,7 +280,9 @@ class SettingsController extends Controller
                     }
                     $values[] = $value;
                 }
-                if (trim((string) $values[0]) === '' && trim((string) $values[1]) === '') continue;
+                if (trim((string) $values[0]) === '' && trim((string) $values[1]) === '') {
+                    continue;
+                }
                 fputcsv($csv, $values, ',', '"', '');
                 $importedRows++;
             }

@@ -7,7 +7,7 @@ use PHPUnit\Framework\TestCase;
 
 class MaterialPlanningServiceTest extends TestCase
 {
-    public function testReplenishmentCoversPeriodDemandAndRestoresMinimumStock(): void
+    public function test_replenishment_covers_period_demand_and_restores_minimum_stock(): void
     {
         self::assertSame(
             80.0,
@@ -15,7 +15,7 @@ class MaterialPlanningServiceTest extends TestCase
         );
     }
 
-    public function testReplenishmentIsZeroWhenAvailableStockCoversDemandAndMinimum(): void
+    public function test_replenishment_is_zero_when_available_stock_covers_demand_and_minimum(): void
     {
         self::assertSame(
             0.0,
@@ -23,7 +23,7 @@ class MaterialPlanningServiceTest extends TestCase
         );
     }
 
-    public function testReplenishmentRestoresMinimumStockWithoutPeriodDemand(): void
+    public function test_replenishment_restores_minimum_stock_without_period_demand(): void
     {
         self::assertSame(
             50.0,

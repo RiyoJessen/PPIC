@@ -1,15 +1,34 @@
 <?php
+
 declare(strict_types=1);
+use App\Config\AppConfig;
+use App\Database\Database;
+use App\Database\Migration;
+use App\Database\Seeder;
+use App\Http\Controllers\AiForecastingController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MasterController;
+use App\Http\Controllers\SalesForecastController;
+use App\Http\Controllers\SalesHistoryController;
+use App\Http\Controllers\SettingsController;
+use App\Services\AccessControl;
+use App\Services\BladeEngine;
+use App\Services\EmailNotificationService;
+use App\Services\FormulaCatalogService;
+use App\Services\NotificationService;
+use App\Services\SalesForecastService;
+use App\Services\SalesForecastWorkbookImportService;
 
 // Definisikan helper view custom sebelum Composer dimuat
-if (!function_exists('view')) {
-    function view(string $view, array $data = []): string {
-        return \App\Services\BladeEngine::render($view, $data);
+if (! function_exists('view')) {
+    function view(string $view, array $data = []): string
+    {
+        return BladeEngine::render($view, $data);
     }
 }
 
 // Muat Composer autoload
-require_once dirname(__DIR__) . '/vendor/autoload.php';
+require_once dirname(__DIR__).'/vendor/autoload.php';
 
 session_start();
 
@@ -17,7 +36,7 @@ session_start();
 // Autoload classes
 spl_autoload_register(function (string $class): void {
     $prefix = 'App\\';
-    $baseDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR;
+    $baseDir = dirname(__DIR__).DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR;
 
     $len = strlen($prefix);
     if (strncmp($prefix, $class, $len) !== 0) {
@@ -25,78 +44,78 @@ spl_autoload_register(function (string $class): void {
     }
 
     $relativeClass = substr($class, $len);
-    $file = $baseDir . str_replace('\\', DIRECTORY_SEPARATOR, $relativeClass) . '.php';
+    $file = $baseDir.str_replace('\\', DIRECTORY_SEPARATOR, $relativeClass).'.php';
 
     if (file_exists($file)) {
         require $file;
     }
 });
 
-
 // Laravel global view() helper function
-if (!function_exists('view')) {
-    function view(string $view, array $data = []): string {
-        return \App\Services\BladeEngine::render($view, $data);
+if (! function_exists('view')) {
+    function view(string $view, array $data = []): string
+    {
+        return BladeEngine::render($view, $data);
     }
 }
 
 // Load configuration & environment
-\App\Config\AppConfig::loadEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+AppConfig::loadEnv(dirname(__DIR__).DIRECTORY_SEPARATOR.'.env');
 
 // Auto-migrate & pastikan referensi struktural dasar tersedia
 try {
-    \App\Database\Migration::run();
-    \App\Database\Seeder::ensureBaseSystemReferences();
-    \App\Services\FormulaCatalogService::ensureSeeded();
-    \App\Services\FormulaCatalogService::ensureAssignedProducts();
-    \App\Services\FormulaCatalogService::ensureAssignedBoms();
-} catch (\Throwable $e) {
-    die("Inisialisasi Database Error: " . $e->getMessage());
+    Migration::run();
+    Seeder::ensureBaseSystemReferences();
+    FormulaCatalogService::ensureSeeded();
+    FormulaCatalogService::ensureAssignedProducts();
+    FormulaCatalogService::ensureAssignedBoms();
+} catch (Throwable $e) {
+    exit('Inisialisasi Database Error: '.$e->getMessage());
 }
 
 // Role switching simulation
 if (isset($_GET['switch_role'])) {
     $role = htmlspecialchars($_GET['switch_role']);
-    $role = match($role) {
+    $role = match ($role) {
         'RD', 'R&D' => 'RD',
         default => 'PPIC'
     };
 
     $_SESSION['user_division'] = $role;
     $_SESSION['is_super_admin'] = ($role === 'PPIC');
-    $_SESSION['user_role'] = match($role) {
+    $_SESSION['user_role'] = match ($role) {
         'RD' => 'R&D (Evaluasi Formula BOM)',
         default => 'PPIC (Super Admin)'
     };
-    $_SESSION['user_name'] = match($role) {
+    $_SESSION['user_name'] = match ($role) {
         'RD' => 'R&D Specialist',
         default => 'PPIC Officer'
     };
-    $_SESSION['user_id'] = match($role) {
+    $_SESSION['user_id'] = match ($role) {
         'RD' => 7,
         default => 2 // PPIC
     };
 
     if ($_SESSION['is_super_admin']) {
-        $_SESSION['flash_success'] = "Anda login sebagai PPIC";
+        $_SESSION['flash_success'] = 'Anda login sebagai PPIC';
     } else {
-        $divName = \App\Services\AccessControl::getDivisionLabel($role);
+        $divName = AccessControl::getDivisionLabel($role);
         $_SESSION['flash_success'] = "🔒 Berhasil beralih role ke: {$divName}.";
     }
 
-    $cleanUri = \App\Services\AccessControl::getDefaultRouteForCurrentRole();
+    $cleanUri = AccessControl::getDefaultRouteForCurrentRole();
     header("Location: {$cleanUri}");
     exit;
 }
 
-if (!isset($_SESSION['user_division'])) {
+if (! isset($_SESSION['user_division'])) {
     $_SESSION['user_division'] = 'PPIC';
     $_SESSION['is_super_admin'] = true;
     $_SESSION['user_id'] = 2;
     $_SESSION['user_name'] = 'PPIC Officer';
     $_SESSION['user_role'] = 'PPIC (Super Admin)';
 }
-if (!in_array($_SESSION['user_division'], ['PPIC', 'RD'], true)) {
+if (! in_array($_SESSION['user_division'], ['PPIC', 'RD'], true)) {
     $_SESSION['user_division'] = 'PPIC';
     $_SESSION['is_super_admin'] = true;
     $_SESSION['user_id'] = 2;
@@ -106,21 +125,21 @@ if (!in_array($_SESSION['user_division'], ['PPIC', 'RD'], true)) {
 
 // Otomatis cek dan kirim notifikasi email jika persediaan bahan baku akan habis dalam 15-30 hari (cooldown 24 jam)
 try {
-    \App\Services\EmailNotificationService::autoCheckAndSendIfDue();
-} catch (\Throwable $e) {
-    error_log("Auto notification check failed: " . $e->getMessage());
+    EmailNotificationService::autoCheckAndSendIfDue();
+} catch (Throwable $e) {
+    error_log('Auto notification check failed: '.$e->getMessage());
 }
 
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // ACCESS CONTROL ENFORCEMENT
-if (!\App\Services\AccessControl::checkAccess($uri)) {
-    $targetDiv = \App\Services\AccessControl::getDivisionForUri($uri);
-    $targetName = \App\Services\AccessControl::getDivisionLabel($targetDiv);
+if (! AccessControl::checkAccess($uri)) {
+    $targetDiv = AccessControl::getDivisionForUri($uri);
+    $targetName = AccessControl::getDivisionLabel($targetDiv);
     $myRoleName = $_SESSION['user_role'] ?? 'Pengguna';
     $_SESSION['flash_error'] = "⛔ Akses Ditolak! Halaman ini merupakan wewenang {$targetName}. Anda saat ini dalam peran {$myRoleName} (hanya berhak melihat, menginput & menghapus data di divisinya sendiri). Hanya PPIC (Super Admin) yang berhak mengakses semua divisi.";
-    $fallback = \App\Services\AccessControl::getDefaultRouteForCurrentRole();
+    $fallback = AccessControl::getDefaultRouteForCurrentRole();
     header("Location: {$fallback}");
     exit;
 }
@@ -128,7 +147,7 @@ if (!\App\Services\AccessControl::checkAccess($uri)) {
 try {
     // ROUTING
     if ($uri === '/' || $uri === '/dashboard') {
-        $data = \App\Http\Controllers\DashboardController::index();
+        $data = DashboardController::index();
         echo view('dashboard.index', $data);
         exit;
     }
@@ -146,7 +165,7 @@ try {
                 $historyQuery[$historyKey] = (string) $_GET[$legacyKey];
             }
         }
-        header('Location: /forecast-sales?' . http_build_query($historyQuery));
+        header('Location: /forecast-sales?'.http_build_query($historyQuery));
         exit;
     }
 
@@ -159,7 +178,7 @@ try {
         $periodEnd = isset($_GET['period_end']) && is_string($_GET['period_end']) ? $_GET['period_end'] : null;
         $search = isset($_GET['search']) && is_string($_GET['search']) ? $_GET['search'] : null;
         $page = isset($_GET['page']) && is_scalar($_GET['page']) ? (int) $_GET['page'] : null;
-        $data = \App\Http\Controllers\SalesForecastController::index(
+        $data = SalesForecastController::index(
             $year,
             $pid,
             $sourceFilter,
@@ -169,7 +188,7 @@ try {
             $page
         );
         if (($_GET['section'] ?? 'needs') === 'history') {
-            $data = array_merge($data, \App\Http\Controllers\SalesHistoryController::index(
+            $data = array_merge($data, SalesHistoryController::index(
                 isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
                 isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
                 isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
@@ -184,26 +203,24 @@ try {
         $source = isset($_GET['source']) && is_string($_GET['source']) ? $_GET['source'] : '';
         $id = isset($_GET['id']) && is_scalar($_GET['id']) ? (int) $_GET['id'] : 0;
         $period = isset($_GET['period']) && is_string($_GET['period']) ? $_GET['period'] : '';
-        $data = \App\Http\Controllers\SalesForecastController::detail($source, $id, $period);
-        $data['products'] = \App\Database\Database::select("SELECT id, code, name, unit FROM products ORDER BY code ASC");
+        $data = SalesForecastController::detail($source, $id, $period);
         echo view('sales.detail', $data);
         exit;
     }
 
     if ($uri === '/forecast-sales/update-detail' && $method === 'POST') {
-        \App\Http\Controllers\SalesForecastController::updateForecastDetail($_POST, (int) $_SESSION['user_id']);
-        $id = (int) ($_POST['id'] ?? 0);
+        $id = SalesForecastController::updateForecastDetail($_POST, (int) $_SESSION['user_id']);
         $period = (string) ($_POST['period'] ?? '');
-        $_SESSION['flash_success'] = 'Data forecast berhasil diperbarui.';
-        header('Location: /forecast-sales/detail?source=forecast&id=' . $id . '&period=' . urlencode($period));
+        $_SESSION['flash_success'] = 'Data forecast berhasil ditambahkan atau diperbarui.';
+        header('Location: /forecast-sales/detail?source=forecast&id='.$id.'&period='.urlencode($period));
         exit;
     }
 
     if ($uri === '/forecast-sales/store-sales' && $method === 'POST') {
-        \App\Http\Controllers\SalesForecastController::storeSalesHistory($_POST, (int) $_SESSION['user_id']);
+        SalesForecastController::storeSalesHistory($_POST, (int) $_SESSION['user_id']);
         $yr = (int) ($_POST['redirect_year'] ?? date('Y'));
         $section = in_array($_POST['redirect_section'] ?? '', ['needs', 'history'], true) ? $_POST['redirect_section'] : 'needs';
-        $_SESSION['flash_success'] = "Data penjualan / Quotation / SO berhasil dicatat!";
+        $_SESSION['flash_success'] = 'Data penjualan / Quotation / SO berhasil dicatat!';
         header("Location: /forecast-sales?year={$yr}&section={$section}");
         exit;
     }
@@ -213,8 +230,8 @@ try {
         $status = (string) ($_GET['status'] ?? 'confirmed_so');
         $yr = (int) ($_GET['year'] ?? date('Y'));
         $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'overview';
-        \App\Http\Controllers\SalesForecastController::updateSalesStatus($id, $status, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Status dokumen sales berhasil diperbarui!";
+        SalesForecastController::updateSalesStatus($id, $status, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Status dokumen sales berhasil diperbarui!';
         header("Location: /forecast-sales?year={$yr}&section={$section}");
         exit;
     }
@@ -223,27 +240,27 @@ try {
         $id = (int) ($_GET['id'] ?? 0);
         $yr = (int) ($_GET['year'] ?? date('Y'));
         $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'overview';
-        \App\Http\Controllers\SalesForecastController::deleteSalesHistory($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Data penjualan berhasil dihapus.";
+        SalesForecastController::deleteSalesHistory($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Data penjualan berhasil dihapus.';
         header("Location: /forecast-sales?year={$yr}&section={$section}");
         exit;
     }
 
     if ($uri === '/forecast-sales/delete-all' && $method === 'POST') {
         $yr = (int) ($_POST['year'] ?? date('Y'));
-        $deleted = \App\Http\Controllers\SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
+        $deleted = SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Berhasil menghapus {$deleted['sales']} data kebutuhan/penjualan dan {$deleted['forecasts']} data forecast.";
         header("Location: /forecast-sales?year={$yr}&section=needs");
         exit;
     }
 
     if ($uri === '/forecast-sales/import-csv' && $method === 'POST') {
-        if (!empty($_FILES['sales_csv']['tmp_name'])) {
+        if (! empty($_FILES['sales_csv']['tmp_name'])) {
             $csv = file_get_contents($_FILES['sales_csv']['tmp_name']);
-            $count = \App\Services\SalesForecastService::importSalesCsv($csv, (int) $_SESSION['user_id']);
+            $count = SalesForecastService::importSalesCsv($csv, (int) $_SESSION['user_id']);
             $_SESSION['flash_success'] = "Berhasil mengimpor {$count} baris data penjualan aktual dari CSV! Klik 'Generate Forecast 12 Bln Otomatis' untuk menghitung proyeksi.";
         } else {
-            $_SESSION['flash_error'] = "File CSV penjualan tidak ditemukan atau gagal diunggah.";
+            $_SESSION['flash_error'] = 'File CSV penjualan tidak ditemukan atau gagal diunggah.';
         }
         header('Location: /forecast-sales?section=history');
         exit;
@@ -253,17 +270,17 @@ try {
         $yr = (int) ($_POST['forecast_year'] ?? 0);
         $upload = $_FILES['forecast_file'] ?? null;
         try {
-            if (!is_array($upload) || (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                throw new \InvalidArgumentException('Pilih file Excel forecast yang valid untuk diunggah.');
+            if (! is_array($upload) || (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new InvalidArgumentException('Pilih file Excel forecast yang valid untuk diunggah.');
             }
             if (strtolower(pathinfo((string) ($upload['name'] ?? ''), PATHINFO_EXTENSION)) !== 'xlsx') {
-                throw new \InvalidArgumentException('Format file tidak didukung. Unggah file Excel .xlsx.');
+                throw new InvalidArgumentException('Format file tidak didukung. Unggah file Excel .xlsx.');
             }
             if ((int) ($upload['size'] ?? 0) > 10 * 1024 * 1024) {
-                throw new \InvalidArgumentException('Ukuran file maksimal 10 MB.');
+                throw new InvalidArgumentException('Ukuran file maksimal 10 MB.');
             }
 
-            $result = \App\Services\SalesForecastWorkbookImportService::import(
+            $result = SalesForecastWorkbookImportService::import(
                 (string) $upload['tmp_name'],
                 $yr,
                 (int) $_SESSION['user_id'],
@@ -273,10 +290,10 @@ try {
             $_SESSION['flash_success'] = "Berhasil mengimpor forecast {$yr} untuk {$result['products']} produk pada bulan "
                 .implode(', ', $result['months']).'. '
                 .($newProducts > 0 ? "{$newProducts} produk baru juga dibuat dari data Excel." : '');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
-        } catch (\Throwable $e) {
-            error_log('Gagal mengimpor workbook forecast: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Gagal mengimpor workbook forecast: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Impor forecast gagal karena terjadi kesalahan. Pastikan workbook Excel sesuai format dan coba lagi.';
         }
         header("Location: /forecast-sales?year={$yr}&section=needs");
@@ -295,7 +312,7 @@ try {
 
     if ($uri === '/forecast-sales/generate' && $method === 'POST') {
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
-        $cnt = \App\Http\Controllers\SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
+        $cnt = SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales 12 Bulan ({$yr}) otomatis untuk {$cnt} produk dari riwayat penjualan aktual!";
         header("Location: /forecast-sales?year={$yr}&section=needs");
         exit;
@@ -303,7 +320,7 @@ try {
 
     if ($uri === '/forecast-sales/store-forecast' && $method === 'POST') {
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
-        \App\Http\Controllers\SalesForecastController::storeForecastManual($_POST, (int) $_SESSION['user_id']);
+        SalesForecastController::storeForecastManual($_POST, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Forecast Sales 12 Bulan ({$yr}) berhasil disimpan!";
         header("Location: /forecast-sales?year={$yr}&section=needs");
         exit;
@@ -312,24 +329,24 @@ try {
     if ($uri === '/forecast-sales/delete-forecast') {
         $id = (int) ($_GET['id'] ?? 0);
         $yr = (int) ($_GET['year'] ?? date('Y'));
-        \App\Http\Controllers\SalesForecastController::deleteForecast($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Data Forecast Sales berhasil dihapus.";
+        SalesForecastController::deleteForecast($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Data Forecast Sales berhasil dihapus.';
         header("Location: /forecast-sales?year={$yr}&section=needs");
         exit;
     }
 
     // EMAIL & DIVISION NOTIFICATIONS
     if ($uri === '/notifications/mark-read-ajax') {
-        $activeDiv = \App\Services\AccessControl::getCurrentRole();
-        \App\Services\NotificationService::markAllAsRead($activeDiv);
+        $activeDiv = AccessControl::getCurrentRole();
+        NotificationService::markAllAsRead($activeDiv);
         header('Content-Type: application/json');
         echo json_encode(['success' => true, 'unread' => 0, 'division' => $activeDiv]);
         exit;
     }
 
     if ($uri === '/notifications/mark-read') {
-        $activeDiv = \App\Services\AccessControl::getCurrentRole();
-        \App\Services\NotificationService::markAllAsRead($activeDiv);
+        $activeDiv = AccessControl::getCurrentRole();
+        NotificationService::markAllAsRead($activeDiv);
         $_SESSION['flash_success'] = "Semua notifikasi untuk Divisi {$activeDiv} telah ditandai sebagai sudah dibaca.";
         $referer = $_SERVER['HTTP_REFERER'] ?? '/';
         header("Location: {$referer}");
@@ -337,11 +354,11 @@ try {
     }
 
     if ($uri === '/notifications/send-stock-alert') {
-        $result = \App\Services\EmailNotificationService::sendCriticalStockAlert();
+        $result = EmailNotificationService::sendCriticalStockAlert();
         if ($result['success']) {
             $_SESSION['flash_success'] = $result['message'];
         } else {
-            $_SESSION['flash_error'] = "Gagal mengirim email: " . ($result['error'] ?? 'Terjadi kesalahan sistem.');
+            $_SESSION['flash_error'] = 'Gagal mengirim email: '.($result['error'] ?? 'Terjadi kesalahan sistem.');
         }
         $referer = $_SERVER['HTTP_REFERER'] ?? '/';
         header("Location: {$referer}");
@@ -350,11 +367,11 @@ try {
 
     if ($uri === '/notifications/test-email' && $method === 'POST') {
         $recipient = trim($_POST['test_email'] ?? '');
-        $result = \App\Services\EmailNotificationService::sendCriticalStockAlert($recipient ?: null);
+        $result = EmailNotificationService::sendCriticalStockAlert($recipient ?: null);
         if ($result['success']) {
             $_SESSION['flash_success'] = $result['message'];
         } else {
-            $_SESSION['flash_error'] = "Gagal kirim email uji coba: " . ($result['error'] ?? 'Periksa kredensial SMTP Anda.');
+            $_SESSION['flash_error'] = 'Gagal kirim email uji coba: '.($result['error'] ?? 'Periksa kredensial SMTP Anda.');
         }
         header('Location: /settings');
         exit;
@@ -364,15 +381,15 @@ try {
     if ($uri === '/ai/forecast') {
         $selectedMid = isset($_GET['material_id']) ? (int) $_GET['material_id'] : null;
         $lookback = isset($_GET['lookback']) ? (int) $_GET['lookback'] : 90;
-        $data = \App\Http\Controllers\AiForecastingController::index($selectedMid, $lookback);
+        $data = AiForecastingController::index($selectedMid, $lookback);
         echo view('ai.forecast', $data);
         exit;
     }
 
     if ($uri === '/ai/price-history/store' && $method === 'POST') {
-        \App\Http\Controllers\AiForecastingController::storeMarketPrice($_POST, (int) $_SESSION['user_id']);
+        AiForecastingController::storeMarketPrice($_POST, (int) $_SESSION['user_id']);
         $matId = (int) ($_POST['material_id'] ?? 1);
-        $_SESSION['flash_success'] = "Data harga pasar bahan baku berhasil dicatat! Ramalan harga bulan depan telah diperbarui secara otomatis.";
+        $_SESSION['flash_success'] = 'Data harga pasar bahan baku berhasil dicatat! Ramalan harga bulan depan telah diperbarui secara otomatis.';
         header("Location: /ai/forecast?material_id={$matId}#price-forecast-section");
         exit;
     }
@@ -381,9 +398,9 @@ try {
         header('Content-Type: application/json');
         $matId = (int) ($_GET['material_id'] ?? 0);
         try {
-            $forecast = \App\Http\Controllers\AiForecastingController::forecastPrice($matId);
+            $forecast = AiForecastingController::forecastPrice($matId);
             echo json_encode(['success' => true, 'price_forecast' => $forecast]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             echo json_encode(['success' => false, 'error' => $e->getMessage()]);
         }
         exit;
@@ -393,9 +410,9 @@ try {
         header('Content-Type: application/json');
         $matId = (int) ($_GET['material_id'] ?? 0);
         try {
-            $analysis = \App\Http\Controllers\AiForecastingController::analyze($matId);
+            $analysis = AiForecastingController::analyze($matId);
             echo json_encode(['success' => true, 'analysis' => $analysis]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             echo json_encode(['success' => false, 'error' => $e->getMessage()]);
         }
         exit;
@@ -403,150 +420,150 @@ try {
 
     // MASTER DATA
     if ($uri === '/master/overview') {
-        $data = \App\Http\Controllers\MasterController::materialOverview();
+        $data = MasterController::materialOverview();
         echo view('master.overview', $data);
         exit;
     }
 
     if ($uri === '/master/storage/raw-materials') {
-        $data = \App\Http\Controllers\MasterController::materials();
+        $data = MasterController::materials();
         $data['storageType'] = 'raw';
         echo view('master.storage', $data);
         exit;
     }
 
     if ($uri === '/master/storage/finish-goods') {
-        $data = \App\Http\Controllers\MasterController::products();
+        $data = MasterController::products();
         $data['storageType'] = 'finish';
         echo view('master.storage', $data);
         exit;
     }
 
     if ($uri === '/master/storage/formulas') {
-        $data = \App\Http\Controllers\MasterController::boms();
+        $data = MasterController::boms();
         $data['storageType'] = 'formula';
         echo view('master.storage', $data);
         exit;
     }
 
     if ($uri === '/master/storage/forecast') {
-        $data = \App\Http\Controllers\MasterController::materialOverview();
+        $data = MasterController::materialOverview();
         $data['storageType'] = 'forecast';
         echo view('master.storage', $data);
         exit;
     }
 
     if ($uri === '/master/storage/sales') {
-        $data = \App\Http\Controllers\MasterController::materialOverview();
+        $data = MasterController::materialOverview();
         $data['storageType'] = 'sales';
         echo view('master.storage', $data);
         exit;
     }
 
     if ($uri === '/master/materials') {
-        $data = \App\Http\Controllers\MasterController::materials();
+        $data = MasterController::materials();
         echo view('master.materials', $data);
         exit;
     }
 
     if ($uri === '/master/materials/detail') {
-        $data = \App\Http\Controllers\MasterController::materialDetail((int) ($_GET['id'] ?? 0));
+        $data = MasterController::materialDetail((int) ($_GET['id'] ?? 0));
         echo view('master.material_detail', $data);
         exit;
     }
 
     if ($uri === '/master/materials/store' && $method === 'POST') {
-        \App\Http\Controllers\MasterController::storeMaterial($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Master bahan baku baru berhasil ditambahkan.";
+        MasterController::storeMaterial($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Master bahan baku baru berhasil ditambahkan.';
         header('Location: /master/materials');
         exit;
     }
 
     if ($uri === '/master/materials/update-stock' && $method === 'POST') {
-        \App\Http\Controllers\MasterController::updateMaterialStock($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Saldo stok bahan baku berhasil diperbarui!";
+        MasterController::updateMaterialStock($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Saldo stok bahan baku berhasil diperbarui!';
         header('Location: /master/materials');
         exit;
     }
 
     if ($uri === '/master/materials/delete') {
         $id = (int) ($_GET['id'] ?? 0);
-        \App\Http\Controllers\MasterController::deleteMaterial($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Master bahan baku berhasil dihapus.";
+        MasterController::deleteMaterial($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Master bahan baku berhasil dihapus.';
         header('Location: /master/materials');
         exit;
     }
 
     if ($uri === '/master/products') {
-        $data = \App\Http\Controllers\MasterController::products();
+        $data = MasterController::products();
         echo view('master.products', $data);
         exit;
     }
 
     if ($uri === '/master/products/detail') {
-        $data = \App\Http\Controllers\MasterController::productDetail((int) ($_GET['id'] ?? 0));
+        $data = MasterController::productDetail((int) ($_GET['id'] ?? 0));
         echo view('master.product_detail', $data);
         exit;
     }
 
     if ($uri === '/master/products/formula') {
-        $data = \App\Http\Controllers\MasterController::productFormulaDetail((int) ($_GET['id'] ?? 0));
+        $data = MasterController::productFormulaDetail((int) ($_GET['id'] ?? 0));
         echo view('master.product_formula', $data);
         exit;
     }
 
     if ($uri === '/master/products/formula/store' && $method === 'POST') {
         $productId = (int) ($_POST['product_id'] ?? 0);
-        $errorLocation = $productId > 0 ? '/master/products/formula?id=' . $productId : '/master/products';
+        $errorLocation = $productId > 0 ? '/master/products/formula?id='.$productId : '/master/products';
         try {
-            $productId = \App\Http\Controllers\MasterController::storeManualProductFormula(
+            $productId = MasterController::storeManualProductFormula(
                 $_POST,
                 (int) $_SESSION['user_id']
             );
             $_SESSION['flash_success'] = 'Formula manual berhasil disimpan dan diaktifkan.';
-            header('Location: /master/products/formula?id=' . $productId);
-        } catch (\InvalidArgumentException $e) {
+            header('Location: /master/products/formula?id='.$productId);
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: ' . $errorLocation);
-        } catch (\Throwable $e) {
-            error_log('Gagal menyimpan formula manual Finish Good: ' . $e->getMessage());
+            header('Location: '.$errorLocation);
+        } catch (Throwable $e) {
+            error_log('Gagal menyimpan formula manual Finish Good: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Formula manual gagal disimpan. Periksa kembali bahan dan persentasenya.';
-            header('Location: ' . $errorLocation);
+            header('Location: '.$errorLocation);
         }
         exit;
     }
 
     if ($uri === '/master/products/formula/link-catalog' && $method === 'POST') {
         $productId = (int) ($_POST['product_id'] ?? 0);
-        $errorLocation = $productId > 0 ? '/master/products/formula?id=' . $productId : '/master/products';
+        $errorLocation = $productId > 0 ? '/master/products/formula?id='.$productId : '/master/products';
         try {
-            $productId = \App\Http\Controllers\MasterController::linkFormulaToProduct(
+            $productId = MasterController::linkFormulaToProduct(
                 $_POST,
                 (int) $_SESSION['user_id']
             );
             $_SESSION['flash_success'] = 'Formula katalog berhasil dihubungkan dan diaktifkan.';
-            header('Location: /master/products/formula?id=' . $productId);
-        } catch (\InvalidArgumentException $e) {
+            header('Location: /master/products/formula?id='.$productId);
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: ' . $errorLocation);
-        } catch (\Throwable $e) {
-            error_log('Gagal menghubungkan formula katalog dari Finish Good: ' . $e->getMessage());
+            header('Location: '.$errorLocation);
+        } catch (Throwable $e) {
+            error_log('Gagal menghubungkan formula katalog dari Finish Good: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Formula katalog gagal dihubungkan. Periksa pemetaan material dan satuannya.';
-            header('Location: ' . $errorLocation);
+            header('Location: '.$errorLocation);
         }
         exit;
     }
 
     if ($uri === '/master/products/store' && $method === 'POST') {
         try {
-            $productId = \App\Http\Controllers\MasterController::storeProduct($_POST, (int) $_SESSION['user_id']);
-            $_SESSION['flash_success'] = "Master produk jadi baru berhasil ditambahkan.";
-            header('Location: /master/products/formula?id=' . $productId);
-        } catch (\InvalidArgumentException $e) {
+            $productId = MasterController::storeProduct($_POST, (int) $_SESSION['user_id']);
+            $_SESSION['flash_success'] = 'Master produk jadi baru berhasil ditambahkan.';
+            header('Location: /master/products/formula?id='.$productId);
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             header('Location: /master/products');
-        } catch (\Throwable $e) {
-            error_log('Gagal menambahkan produk jadi: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Gagal menambahkan produk jadi: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Produk jadi gagal ditambahkan. Periksa kembali kode dan data produk.';
             header('Location: /master/products');
         }
@@ -555,14 +572,14 @@ try {
 
     if ($uri === '/master/products/delete') {
         $id = (int) ($_GET['id'] ?? 0);
-        \App\Http\Controllers\MasterController::deleteProduct($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Master produk jadi berhasil dihapus.";
+        MasterController::deleteProduct($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Master produk jadi berhasil dihapus.';
         header('Location: /master/products');
         exit;
     }
 
     if ($uri === '/master/formulas/detail') {
-        $data = \App\Http\Controllers\MasterController::formulaCatalogDetail(
+        $data = MasterController::formulaCatalogDetail(
             (int) ($_GET['id'] ?? 0),
             (int) ($_GET['product_id'] ?? 0)
         );
@@ -571,7 +588,7 @@ try {
     }
 
     if ($uri === '/master/formulas/variant-detail') {
-        $data = \App\Http\Controllers\MasterController::formulaVariantDetail(
+        $data = MasterController::formulaVariantDetail(
             (int) ($_GET['bom_id'] ?? 0),
             (int) ($_GET['formula_id'] ?? 0)
         );
@@ -580,7 +597,7 @@ try {
     }
 
     if ($uri === '/master/formulas/variant-detail') {
-        $data = \App\Http\Controllers\MasterController::formulaVariantDetail(
+        $data = MasterController::formulaVariantDetail(
             (int) ($_GET['bom_id'] ?? 0),
             (int) ($_GET['formula_id'] ?? 0)
         );
@@ -592,55 +609,55 @@ try {
         $formulaId = (int) ($_POST['formula_id'] ?? 0);
         $productId = (int) ($_POST['product_id'] ?? 0);
         $errorLocation = $formulaId > 0
-            ? '/master/formulas/detail?id=' . $formulaId . ($productId > 0 ? '&product_id=' . $productId : '')
+            ? '/master/formulas/detail?id='.$formulaId.($productId > 0 ? '&product_id='.$productId : '')
             : '/master/boms';
         try {
-            $productId = \App\Http\Controllers\MasterController::linkFormulaToProduct(
+            $productId = MasterController::linkFormulaToProduct(
                 $_POST,
                 (int) $_SESSION['user_id']
             );
             $_SESSION['flash_success'] = 'Formula katalog berhasil dihubungkan ke Produk Jadi.';
-            header('Location: /master/products/formula?id=' . $productId);
-        } catch (\InvalidArgumentException $e) {
+            header('Location: /master/products/formula?id='.$productId);
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: ' . $errorLocation);
-        } catch (\Throwable $e) {
-            error_log('Gagal menghubungkan formula katalog ke Produk Jadi: ' . $e->getMessage());
+            header('Location: '.$errorLocation);
+        } catch (Throwable $e) {
+            error_log('Gagal menghubungkan formula katalog ke Produk Jadi: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Formula gagal dihubungkan. Periksa pemetaan material dan satuannya.';
-            header('Location: ' . $errorLocation);
+            header('Location: '.$errorLocation);
         }
         exit;
     }
 
     if ($uri === '/master/boms') {
-        $data = \App\Http\Controllers\MasterController::boms((int) ($_GET['product_id'] ?? 0));
+        $data = MasterController::boms((int) ($_GET['product_id'] ?? 0));
         echo view('master.boms', $data);
         exit;
     }
 
     if ($uri === '/master/boms/ai-advisor') {
-        $data = \App\Http\Controllers\MasterController::aiFormulationAdvisor((int)($_GET['product_id'] ?? 0));
+        $data = MasterController::aiFormulationAdvisor((int) ($_GET['product_id'] ?? 0));
         echo view('master.bom_advisor', $data);
         exit;
     }
 
     if ($uri === '/master/boms/apply-ai-formulation' && $method === 'POST') {
-        \App\Http\Controllers\MasterController::applyAiFormulation($_POST, (int)$_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Formula BOM tersimpan berhasil diaktifkan kembali setelah validasi R&D.";
+        MasterController::applyAiFormulation($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Formula BOM tersimpan berhasil diaktifkan kembali setelah validasi R&D.';
         header('Location: /master/boms');
         exit;
     }
 
     if ($uri === '/master/boms/store' && $method === 'POST') {
         try {
-            \App\Http\Controllers\MasterController::storeBom($_POST, (int) $_SESSION['user_id']);
-            $_SESSION['flash_success'] = "Formula BOM baru berhasil disimpan.";
+            MasterController::storeBom($_POST, (int) $_SESSION['user_id']);
+            $_SESSION['flash_success'] = 'Formula BOM baru berhasil disimpan.';
             header('Location: /master/boms');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             header('Location: /master/boms');
-        } catch (\Throwable $e) {
-            error_log('Gagal menyimpan formula BOM: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Gagal menyimpan formula BOM: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Formula gagal disimpan. Periksa kembali data bahan dan jumlah per batch.';
             header('Location: /master/boms');
         }
@@ -649,83 +666,83 @@ try {
 
     if ($uri === '/master/boms/delete') {
         $id = (int) ($_GET['id'] ?? 0);
-        \App\Http\Controllers\MasterController::deleteBom($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Formula BOM berhasil dihapus.";
+        MasterController::deleteBom($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Formula BOM berhasil dihapus.';
         header('Location: /master/boms');
         exit;
     }
 
     if ($uri === '/master/suppliers') {
-        $data = \App\Http\Controllers\MasterController::suppliers();
+        $data = MasterController::suppliers();
         echo view('master.suppliers', $data);
         exit;
     }
 
     if ($uri === '/master/suppliers/store' && $method === 'POST') {
-        \App\Http\Controllers\MasterController::storeSupplier($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Supplier rekanan baru berhasil ditambahkan.";
+        MasterController::storeSupplier($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Supplier rekanan baru berhasil ditambahkan.';
         header('Location: /master/suppliers');
         exit;
     }
 
     if ($uri === '/master/suppliers/delete') {
         $id = (int) ($_GET['id'] ?? 0);
-        \App\Http\Controllers\MasterController::deleteSupplier($id, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Supplier rekanan berhasil dihapus.";
+        MasterController::deleteSupplier($id, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Supplier rekanan berhasil dihapus.';
         header('Location: /master/suppliers');
         exit;
     }
 
     // SETTINGS & DATA MANAGEMENT
     if ($uri === '/settings') {
-        $data = \App\Http\Controllers\SettingsController::index();
+        $data = SettingsController::index();
         echo view('settings.index', $data);
         exit;
     }
 
     if ($uri === '/settings/save' && $method === 'POST') {
-        \App\Http\Controllers\SettingsController::saveSettings($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Pengaturan Google Gemini berhasil disimpan.";
+        SettingsController::saveSettings($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Pengaturan Google Gemini berhasil disimpan.';
         header('Location: /settings');
         exit;
     }
 
     if ($uri === '/settings/save-mail' && $method === 'POST') {
-        \App\Http\Controllers\SettingsController::saveMailSettings($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Pengaturan SMTP Email & Notifikasi Stok berhasil disimpan.";
+        SettingsController::saveMailSettings($_POST, (int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Pengaturan SMTP Email & Notifikasi Stok berhasil disimpan.';
         header('Location: /settings');
         exit;
     }
 
     if ($uri === '/settings/wipe-data' && $method === 'POST') {
-        \App\Http\Controllers\SettingsController::wipeAllData((int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Seluruh data transaksi dan master telah dikosongkan. Sistem siap menerima data aktual.";
+        SettingsController::wipeAllData((int) $_SESSION['user_id']);
+        $_SESSION['flash_success'] = 'Seluruh data transaksi dan master telah dikosongkan. Sistem siap menerima data aktual.';
         header('Location: /settings');
         exit;
     }
 
     if (($uri === '/master/materials/import-csv' || $uri === '/settings/import-csv') && $method === 'POST') {
-        if (!empty($_FILES['csv_file']['tmp_name'])) {
+        if (! empty($_FILES['csv_file']['tmp_name'])) {
             try {
                 $uploadPath = (string) $_FILES['csv_file']['tmp_name'];
                 $extension = strtolower(pathinfo((string) ($_FILES['csv_file']['name'] ?? ''), PATHINFO_EXTENSION));
                 if ($extension === 'xlsx') {
-                    $count = \App\Http\Controllers\SettingsController::importMaterialsXlsx($uploadPath, (int) $_SESSION['user_id']);
+                    $count = SettingsController::importMaterialsXlsx($uploadPath, (int) $_SESSION['user_id']);
                 } elseif ($extension === 'csv') {
                     $content = file_get_contents($uploadPath);
                     if ($content === false) {
-                        throw new \RuntimeException('File CSV gagal dibaca.');
+                        throw new RuntimeException('File CSV gagal dibaca.');
                     }
-                    $count = \App\Http\Controllers\SettingsController::importMaterialsCsv($content, (int) $_SESSION['user_id']);
+                    $count = SettingsController::importMaterialsCsv($content, (int) $_SESSION['user_id']);
                 } else {
-                    throw new \InvalidArgumentException('Format file tidak didukung. Pilih file Excel .xlsx atau CSV.');
+                    throw new InvalidArgumentException('Format file tidak didukung. Pilih file Excel .xlsx atau CSV.');
                 }
                 $_SESSION['flash_success'] = "Berhasil mengimpor {$count} data bahan baku.";
-            } catch (\Throwable $e) {
-                $_SESSION['flash_error'] = 'Impor data bahan baku gagal: ' . $e->getMessage();
+            } catch (Throwable $e) {
+                $_SESSION['flash_error'] = 'Impor data bahan baku gagal: '.$e->getMessage();
             }
         } else {
-            $_SESSION['flash_error'] = "File Excel/CSV tidak ditemukan atau gagal diunggah.";
+            $_SESSION['flash_error'] = 'File Excel/CSV tidak ditemukan atau gagal diunggah.';
         }
         header('Location: /master/materials');
         exit;
@@ -738,14 +755,14 @@ try {
             $_SESSION['flash_error'] = 'File lead time dan minimum stok wajib dipilih.';
         } else {
             try {
-                $result = \App\Http\Controllers\SettingsController::importRawMaterialWorkbooks(
+                $result = SettingsController::importRawMaterialWorkbooks(
                     $leadTimePath,
                     $usagePath !== '' ? $usagePath : null,
                     (int) $_SESSION['user_id']
                 );
                 $_SESSION['flash_success'] = "Berhasil menyesuaikan {$result['materials']} master bahan baku, {$result['vendor_rows']} data vendor per material, {$result['suppliers']} supplier, dan {$result['usage_rows']} transaksi pemakaian dari workbook.";
-            } catch (\Throwable $e) {
-                $_SESSION['flash_error'] = 'Impor workbook gagal: ' . $e->getMessage();
+            } catch (Throwable $e) {
+                $_SESSION['flash_error'] = 'Impor workbook gagal: '.$e->getMessage();
             }
         }
         header('Location: /settings');
@@ -766,9 +783,9 @@ try {
     http_response_code(404);
     echo "<h1>404 Halaman Tidak Ditemukan</h1><p><a href='/'>Kembali ke Dashboard</a></p>";
 
-} catch (\Throwable $e) {
+} catch (Throwable $e) {
     http_response_code(500);
-    echo "<h1>Terjadi Kesalahan Sistem</h1>";
-    echo "<p>" . htmlspecialchars($e->getMessage()) . "</p>";
-    echo "<pre>" . htmlspecialchars($e->getTraceAsString()) . "</pre>";
+    echo '<h1>Terjadi Kesalahan Sistem</h1>';
+    echo '<p>'.htmlspecialchars($e->getMessage()).'</p>';
+    echo '<pre>'.htmlspecialchars($e->getTraceAsString()).'</pre>';
 }

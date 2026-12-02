@@ -1,12 +1,12 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-
 use App\Database\Database;
 use App\Services\InventoryService;
+use App\Services\MaterialPlanningService;
 
 class DashboardController extends Controller
 {
@@ -22,15 +22,15 @@ class DashboardController extends Controller
         $depletingItems = [];
 
         foreach ($materials as &$m) {
-            $rec = \App\Services\MaterialPlanningService::calculateRecommendation((int) $m['id']);
+            $rec = MaterialPlanningService::calculateRecommendation((int) $m['id']);
             $dailyUsage = (float) $rec['daily_usage'];
             $available = (float) $m['available_stock'];
             $leadTime = (int) $m['lead_time_days'];
 
             $daysOfSupply = ($dailyUsage > 0) ? round($available / $dailyUsage, 1) : 999.0;
-            $depletionDate = date('d M Y', strtotime('+' . max(1, (int)round($daysOfSupply)) . ' days'));
-            $reviewDaysLeft = max(0, (int)round($daysOfSupply) - $leadTime);
-            $latestReviewDate = date('d M Y', strtotime('+' . $reviewDaysLeft . ' days'));
+            $depletionDate = date('d M Y', strtotime('+'.max(1, (int) round($daysOfSupply)).' days'));
+            $reviewDaysLeft = max(0, (int) round($daysOfSupply) - $leadTime);
+            $latestReviewDate = date('d M Y', strtotime('+'.$reviewDaysLeft.' days'));
 
             $m['daily_usage'] = $dailyUsage;
             $m['days_of_supply'] = $daysOfSupply;
@@ -55,35 +55,35 @@ class DashboardController extends Controller
         }
         unset($m);
 
-        usort($depletingItems, fn($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
-        usort($kritisItems, fn($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
+        usort($depletingItems, fn ($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
+        usort($kritisItems, fn ($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
 
-        $earliestDepletionDate = !empty($depletingItems) ? $depletingItems[0]['depletion_date'] : null;
-        $earliestDays = !empty($depletingItems) ? $depletingItems[0]['days_of_supply'] : null;
-        $reviewsDueToday = count(array_filter($depletingItems, fn($i) => !empty($i['is_review_due_today'])));
+        $earliestDepletionDate = ! empty($depletingItems) ? $depletingItems[0]['depletion_date'] : null;
+        $earliestDays = ! empty($depletingItems) ? $depletingItems[0]['days_of_supply'] : null;
+        $reviewsDueToday = count(array_filter($depletingItems, fn ($i) => ! empty($i['is_review_due_today'])));
 
-        $finishGoodCount = (int) (Database::selectOne("SELECT COUNT(*) as total FROM products")['total'] ?? 0);
+        $finishGoodCount = (int) (Database::selectOne('SELECT COUNT(*) as total FROM products')['total'] ?? 0);
         $quotationSoCount = (int) (Database::selectOne("
             SELECT COUNT(*) as total
             FROM sales_histories
             WHERE status IN ('quotation', 'confirmed_so')
         ")['total'] ?? 0);
 
-        $recentAudits = Database::select("
+        $recentAudits = Database::select('
             SELECT a.*, u.name as user_name, u.role as user_role
             FROM audit_logs a
             LEFT JOIN users u ON u.id = a.user_id
             ORDER BY a.id DESC
             LIMIT 6
-        ");
+        ');
 
-        $recentAiLogs = Database::select("
+        $recentAiLogs = Database::select('
             SELECT al.*, m.name as material_name, m.unit as material_unit
             FROM ai_forecast_logs al
             JOIN materials m ON m.id = al.material_id
             ORDER BY al.id DESC
             LIMIT 3
-        ");
+        ');
 
         return [
             'total_materials' => count($materials),

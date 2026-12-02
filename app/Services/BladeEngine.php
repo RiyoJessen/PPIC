@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -6,17 +7,20 @@ namespace App\Services;
 class BladeEngine
 {
     protected static string $viewsPath = '';
+
     protected static string $cachePath = '';
+
     protected static array $sections = [];
+
     protected static ?string $currentSection = null;
 
     public static function init(): void
     {
         $base = dirname(__DIR__, 2);
-        self::$viewsPath = $base . DIRECTORY_SEPARATOR . 'resources' . DIRECTORY_SEPARATOR . 'views';
-        self::$cachePath = $base . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'views';
+        self::$viewsPath = $base.DIRECTORY_SEPARATOR.'resources'.DIRECTORY_SEPARATOR.'views';
+        self::$cachePath = $base.DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'views';
 
-        if (!is_dir(self::$cachePath)) {
+        if (! is_dir(self::$cachePath)) {
             mkdir(self::$cachePath, 0777, true);
         }
     }
@@ -24,8 +28,8 @@ class BladeEngine
     /**
      * Render a Blade view template with data.
      *
-     * @param string $view e.g. 'dashboard.index' or 'production.show'
-     * @param array $data Data variables passed to the view
+     * @param  string  $view  e.g. 'dashboard.index' or 'production.show'
+     * @param  array  $data  Data variables passed to the view
      * @return string Rendered HTML
      */
     public static function render(string $view, array $data = []): string
@@ -33,14 +37,14 @@ class BladeEngine
         self::init();
 
         $viewPath = self::resolveViewPath($view);
-        if (!$viewPath || !file_exists($viewPath)) {
-            throw new \RuntimeException("Blade view [{$view}] tidak ditemukan di: " . self::$viewsPath);
+        if (! $viewPath || ! file_exists($viewPath)) {
+            throw new \RuntimeException("Blade view [{$view}] tidak ditemukan di: ".self::$viewsPath);
         }
 
         $compiledPath = self::getCompiledPath($viewPath);
 
         // Recompile if cache does not exist or source file has been modified
-        if (!file_exists($compiledPath) || filemtime($viewPath) > filemtime($compiledPath)) {
+        if (! file_exists($compiledPath) || filemtime($viewPath) > filemtime($compiledPath)) {
             $compiledContent = self::compile(file_get_contents($viewPath));
             file_put_contents($compiledPath, $compiledContent);
         }
@@ -64,12 +68,12 @@ class BladeEngine
     public static function resolveViewPath(string $view): ?string
     {
         $normalized = str_replace(['/', '\\', '.'], DIRECTORY_SEPARATOR, $view);
-        $bladePath = self::$viewsPath . DIRECTORY_SEPARATOR . $normalized . '.blade.php';
+        $bladePath = self::$viewsPath.DIRECTORY_SEPARATOR.$normalized.'.blade.php';
         if (file_exists($bladePath)) {
             return $bladePath;
         }
 
-        $phpPath = self::$viewsPath . DIRECTORY_SEPARATOR . $normalized . '.php';
+        $phpPath = self::$viewsPath.DIRECTORY_SEPARATOR.$normalized.'.php';
         if (file_exists($phpPath)) {
             return $phpPath;
         }
@@ -83,7 +87,8 @@ class BladeEngine
     protected static function getCompiledPath(string $filePath): string
     {
         $hash = md5($filePath);
-        return self::$cachePath . DIRECTORY_SEPARATOR . $hash . '.php';
+
+        return self::$cachePath.DIRECTORY_SEPARATOR.$hash.'.php';
     }
 
     /**
@@ -109,7 +114,8 @@ class BladeEngine
         // 3. Compile @include('view.name', ['key' => 'val'])
         $template = preg_replace_callback('/@include\s*\(\s*[\'"]([^\'"]+)[\'"](?:\s*,\s*(.*?))?\s*\)/s', function ($matches) {
             $view = $matches[1];
-            $extra = !empty($matches[2]) ? $matches[2] : '[]';
+            $extra = ! empty($matches[2]) ? $matches[2] : '[]';
+
             return "<?php echo \App\Services\BladeEngine::render('{$view}', array_merge(get_defined_vars(), {$extra})); ?>";
         }, $template);
 
@@ -127,6 +133,7 @@ class BladeEngine
             $expr = trim($matches[1]);
             // If expression ends with semicolon, trim it
             $expr = rtrim($expr, ';');
+
             return "<?= htmlspecialchars((string)({$expr} ?? ''), ENT_QUOTES, 'UTF-8') ?>";
         }, $template);
 
@@ -134,6 +141,7 @@ class BladeEngine
         $template = preg_replace_callback('/\{!!\s*(.+?)\s*!!\}/s', function ($matches) {
             $expr = trim($matches[1]);
             $expr = rtrim($expr, ';');
+
             return "<?= ({$expr} ?? '') ?>";
         }, $template);
 

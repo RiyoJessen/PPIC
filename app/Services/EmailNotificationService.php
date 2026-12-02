@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -16,14 +17,14 @@ class EmailNotificationService
     public static function autoCheckAndSendIfDue(): ?array
     {
         $enabled = filter_var(AppConfig::get('MAIL_ENABLED', 'true'), FILTER_VALIDATE_BOOLEAN);
-        if (!$enabled) {
+        if (! $enabled) {
             return null;
         }
 
         // Cek apakah notifikasi otomatis sudah dikirim dalam 24 jam terakhir
-        $recentAlert = Database::selectOne("
+        $recentAlert = Database::selectOne('
             SELECT id, created_at FROM email_notification_logs 
-            WHERE created_at >= " . (AppConfig::getDbDriver() === 'mysql' ? "DATE_SUB(NOW(), INTERVAL 24 HOUR)" : "datetime('now', '-24 hours')") . "
+            WHERE created_at >= '.(AppConfig::getDbDriver() === 'mysql' ? 'DATE_SUB(NOW(), INTERVAL 24 HOUR)' : "datetime('now', '-24 hours')")."
             AND status IN ('sent', 'simulated')
             ORDER BY id DESC LIMIT 1
         ");
@@ -51,12 +52,12 @@ class EmailNotificationService
 
             // Hitung Days of Supply (Sisa Hari Persediaan sebelum habis menurut forecast)
             $daysOfSupply = ($dailyUsage > 0) ? round($available / $dailyUsage, 1) : 999.0;
-            $estimatedEmptyDate = date('Y-m-d', strtotime('+' . max(1, (int)round($daysOfSupply)) . ' days'));
+            $estimatedEmptyDate = date('Y-m-d', strtotime('+'.max(1, (int) round($daysOfSupply)).' days'));
             $depletionFormatted = date('d M Y', strtotime($estimatedEmptyDate));
 
             // Hitung waktu tindak lanjut berdasarkan lead time acuan supplier.
-            $reviewDaysLeft = max(0, (int)round($daysOfSupply) - $leadTime);
-            $latestReviewDate = date('d M Y', strtotime('+' . $reviewDaysLeft . ' days'));
+            $reviewDaysLeft = max(0, (int) round($daysOfSupply) - $leadTime);
+            $latestReviewDate = date('d M Y', strtotime('+'.$reviewDaysLeft.' days'));
 
             // Kriteria: Stok habis kurang dari 15-30 hari ATAU status Kritis
             if ($daysOfSupply <= $maxDaysThreshold || $m['stock_status'] === 'Kritis') {
@@ -92,17 +93,17 @@ class EmailNotificationService
         }
 
         // Urutkan bahan baku berdasarkan sisa hari paling sedikit (paling darurat di atas)
-        usort($alertItems, fn($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
-        usort($criticalUnder15, fn($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
-        usort($warning15To30, fn($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
+        usort($alertItems, fn ($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
+        usort($criticalUnder15, fn ($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
+        usort($warning15To30, fn ($a, $b) => $a['days_of_supply'] <=> $b['days_of_supply']);
 
         $earliestItem = $alertItems[0];
         $earliestDate = $earliestItem['depletion_date_formatted'];
         $earliestDays = $earliestItem['days_of_supply'];
-        $reviewsDueToday = count(array_filter($alertItems, fn($i) => $i['is_review_due_today']));
+        $reviewsDueToday = count(array_filter($alertItems, fn ($i) => $i['is_review_due_today']));
 
         $recipients = $customRecipient ?: (string) AppConfig::get('MAIL_ALERT_RECIPIENTS', 'riyo.nurmalaya22@student.uisi.ac.id');
-        
+
         // Subjek email dinamis sesuai tanggal aktual forecast AI
         if ($reviewsDueToday > 0) {
             $subject = "⚠️ [AI FORECAST PPIC] {$reviewsDueToday} Bahan Perlu Ditinjau Hari Ini (Stok Habis Mulai {$earliestDate}) — PT Dunia Kimia Jaya Gresik";
@@ -149,7 +150,7 @@ class EmailNotificationService
             'user_id' => $_SESSION['user_id'] ?? 1,
             'action' => 'AUTO_EMAIL_STOCK_ALERT',
             'module' => 'Notification',
-            'description' => "Notifikasi peringatan stok 15-30 hari otomatis terkirim ke {$recipients} (" . count($criticalUnder15) . " kritis <15 hari, " . count($warning15To30) . " waspada 15-30 hari).",
+            'description' => "Notifikasi peringatan stok 15-30 hari otomatis terkirim ke {$recipients} (".count($criticalUnder15).' kritis <15 hari, '.count($warning15To30).' waspada 15-30 hari).',
             'ip_address' => '127.0.0.1',
             'created_at' => date('Y-m-d H:i:s'),
         ]);
@@ -178,12 +179,12 @@ class EmailNotificationService
         ?array $earliestItem = null,
         int $reviewsDueToday = 0
     ): string {
-        $renderTableRows = function(array $items) {
+        $renderTableRows = function (array $items) {
             $rows = '';
             foreach ($items as $item) {
-                $avail = number_format((float)$item['available_stock'], 0, ',', '.');
-                $usage = number_format((float)($item['daily_usage'] ?? 0), 1, ',', '.');
-                $q = number_format((float)($item['recommended_q'] ?? 0), 0, ',', '.');
+                $avail = number_format((float) $item['available_stock'], 0, ',', '.');
+                $usage = number_format((float) ($item['daily_usage'] ?? 0), 1, ',', '.');
+                $q = number_format((float) ($item['recommended_q'] ?? 0), 0, ',', '.');
                 $unit = htmlspecialchars($item['unit']);
                 $name = htmlspecialchars($item['name']);
                 $code = htmlspecialchars($item['code']);
@@ -193,7 +194,7 @@ class EmailNotificationService
                 $emptyDate = $item['depletion_date_formatted'] ?? date('d M Y', strtotime($item['estimated_empty_date']));
                 $latestReviewDate = $item['latest_review_date'] ?? date('d M Y');
                 $reviewDaysLeft = $item['review_days_left'] ?? 0;
-                $isReviewDueToday = !empty($item['is_review_due_today']);
+                $isReviewDueToday = ! empty($item['is_review_due_today']);
 
                 $badgeBg = ($days < 15) ? '#fee2e2' : '#fef3c7';
                 $badgeText = ($days < 15) ? '#991b1b' : '#92400e';
@@ -231,19 +232,20 @@ class EmailNotificationService
                 </tr>
 ROW;
             }
+
             return $rows;
         };
 
         $rowsUnder15 = $renderTableRows($criticalUnder15);
         $rows15To30 = $renderTableRows($warning15To30);
-        $dateStr = date('d F Y, H:i') . ' WIB';
+        $dateStr = date('d F Y, H:i').' WIB';
         $appUrl = AppConfig::get('APP_URL', 'http://127.0.0.1:8000');
         $countCrit = count($criticalUnder15);
         $countWarn = count($warning15To30);
 
-        $earliestDate = $earliestItem['depletion_date_formatted'] ?? (!empty($criticalUnder15[0]['depletion_date_formatted']) ? $criticalUnder15[0]['depletion_date_formatted'] : date('d M Y', strtotime('+4 days')));
-        $earliestDays = $earliestItem['days_of_supply'] ?? (!empty($criticalUnder15[0]['days_of_supply']) ? $criticalUnder15[0]['days_of_supply'] : 3.4);
-        $earliestItemName = $earliestItem['name'] ?? (!empty($criticalUnder15[0]['name']) ? $criticalUnder15[0]['name'] : 'Bahan Kimia Teknis');
+        $earliestDate = $earliestItem['depletion_date_formatted'] ?? (! empty($criticalUnder15[0]['depletion_date_formatted']) ? $criticalUnder15[0]['depletion_date_formatted'] : date('d M Y', strtotime('+4 days')));
+        $earliestDays = $earliestItem['days_of_supply'] ?? (! empty($criticalUnder15[0]['days_of_supply']) ? $criticalUnder15[0]['days_of_supply'] : 3.4);
+        $earliestItemName = $earliestItem['name'] ?? (! empty($criticalUnder15[0]['name']) ? $criticalUnder15[0]['name'] : 'Bahan Kimia Teknis');
         $earliestReviewDate = $earliestItem['latest_review_date'] ?? date('d M Y');
 
         $urgentReviewBox = ($reviewsDueToday > 0) ? <<<BOX
@@ -257,7 +259,7 @@ ROW;
         </div>
 BOX : '';
 
-        $sectionUnder15 = !empty($criticalUnder15) ? <<<SEC1
+        $sectionUnder15 = ! empty($criticalUnder15) ? <<<SEC1
         <div style="margin-bottom: 24px;">
             <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 10px 14px; font-weight: bold; color: #991b1b; font-size: 13px; margin-bottom: 8px; border-radius: 4px;">
                 🔴 ZONA KRITIS: Diproyeksikan Habis dalam &lt; 15 Hari ({$countCrit} Bahan Baku)
@@ -279,7 +281,7 @@ BOX : '';
         </div>
 SEC1 : '';
 
-        $section15To30 = !empty($warning15To30) ? <<<SEC2
+        $section15To30 = ! empty($warning15To30) ? <<<SEC2
         <div style="margin-bottom: 24px;">
             <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 10px 14px; font-weight: bold; color: #92400e; font-size: 13px; margin-bottom: 8px; border-radius: 4px;">
                 🟡 ZONA WASPADA: Diproyeksikan Habis dalam 15 – 30 Hari ({$countWarn} Bahan Baku)
@@ -397,7 +399,7 @@ HTML;
         $fromName = AppConfig::get('MAIL_FROM_NAME', 'PPIC PT Dunia Kimia Jaya');
         $recipients = AppConfig::get('MAIL_ALERT_RECIPIENTS', 'riyo.nurmalaya22@student.uisi.ac.id');
 
-        $divBadgeColor = match($divisionSource) {
+        $divBadgeColor = match ($divisionSource) {
             'PPIC' => '#ef4444',
             'Warehouse' => '#0ea5e9',
             'QC' => '#a855f7',
@@ -457,7 +459,7 @@ HTML;
         </html>
         HTML;
 
-        if ($enabled && !empty($user) && !empty($pass)) {
+        if ($enabled && ! empty($user) && ! empty($pass)) {
             try {
                 self::sendSmtp($host, $port, $user, $pass, $from, $fromName, $recipients, $subject, $html);
                 Database::insert('email_notification_logs', [
@@ -468,6 +470,7 @@ HTML;
                     'status' => 'sent',
                     'created_at' => date('Y-m-d H:i:s'),
                 ]);
+
                 return ['success' => true, 'message' => "Email notifikasi berhasil dikirim ke {$recipients}."];
             } catch (\Throwable $e) {
                 Database::insert('email_notification_logs', [
@@ -479,6 +482,7 @@ HTML;
                     'error_message' => $e->getMessage(),
                     'created_at' => date('Y-m-d H:i:s'),
                 ]);
+
                 return ['success' => false, 'error' => $e->getMessage()];
             }
         }
@@ -499,11 +503,11 @@ HTML;
     ): void {
         $timeout = 15;
         $socket = @fsockopen($host, $port, $errno, $errstr, $timeout);
-        if (!$socket) {
+        if (! $socket) {
             throw new RuntimeException("Tidak dapat terhubung ke SMTP server {$host}:{$port} ({$errstr})");
         }
 
-        $readResp = function() use ($socket): string {
+        $readResp = function () use ($socket): string {
             $response = '';
             while (($line = fgets($socket, 515)) !== false) {
                 $response .= $line;
@@ -511,49 +515,51 @@ HTML;
                     break;
                 }
             }
+
             return $response;
         };
 
-        $sendCommand = function(string $cmd, ?string $expectedPrefix = null) use ($socket, $readResp): string {
-            fputs($socket, $cmd . "\r\n");
+        $sendCommand = function (string $cmd, ?string $expectedPrefix = null) use ($socket, $readResp): string {
+            fwrite($socket, $cmd."\r\n");
             $resp = $readResp();
-            if ($expectedPrefix !== null && !str_starts_with($resp, $expectedPrefix)) {
-                throw new RuntimeException("SMTP Command [{$cmd}] gagal. Respon server: " . trim($resp));
+            if ($expectedPrefix !== null && ! str_starts_with($resp, $expectedPrefix)) {
+                throw new RuntimeException("SMTP Command [{$cmd}] gagal. Respon server: ".trim($resp));
             }
+
             return $resp;
         };
 
         // 1. Banner
         $banner = $readResp();
-        if (!str_starts_with($banner, '220')) {
-            throw new RuntimeException("Koneksi ditolak banner SMTP: " . trim($banner));
+        if (! str_starts_with($banner, '220')) {
+            throw new RuntimeException('Koneksi ditolak banner SMTP: '.trim($banner));
         }
 
         // 2. Initial EHLO
-        $sendCommand("EHLO localhost", '250');
+        $sendCommand('EHLO localhost', '250');
 
         // 3. STARTTLS if port 587
         if ($port === 587) {
-            $sendCommand("STARTTLS", '220');
-            if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-                throw new RuntimeException("Gagal mengaktifkan enkripsi TLS pada koneksi SMTP.");
+            $sendCommand('STARTTLS', '220');
+            if (! stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                throw new RuntimeException('Gagal mengaktifkan enkripsi TLS pada koneksi SMTP.');
             }
-            $sendCommand("EHLO localhost", '250');
+            $sendCommand('EHLO localhost', '250');
         }
 
         // 4. AUTH LOGIN
-        $sendCommand("AUTH LOGIN", '334');
+        $sendCommand('AUTH LOGIN', '334');
         $sendCommand(base64_encode($user), '334');
 
         // Bersihkan spasi dari Google App Password jika ada
         $cleanPass = str_replace(' ', '', $pass);
         $authResp = $sendCommand(base64_encode($cleanPass));
-        if (!str_starts_with($authResp, '235')) {
-            throw new RuntimeException("Autentikasi gagal (Username atau App Password salah): " . trim($authResp));
+        if (! str_starts_with($authResp, '235')) {
+            throw new RuntimeException('Autentikasi gagal (Username atau App Password salah): '.trim($authResp));
         }
 
         // 5. MAIL FROM (Gunakan alamat akun pengirim terotentikasi agar tidak di-drop oleh Google)
-        $envelopeFrom = (!empty($user) && filter_var($user, FILTER_VALIDATE_EMAIL)) ? $user : $from;
+        $envelopeFrom = (! empty($user) && filter_var($user, FILTER_VALIDATE_EMAIL)) ? $user : $from;
         $sendCommand("MAIL FROM: <{$envelopeFrom}>", '250');
 
         // 6. RCPT TO
@@ -566,18 +572,18 @@ HTML;
             }
         }
         if ($validRcpt === 0) {
-            throw new RuntimeException("Tidak ada alamat email penerima yang valid.");
+            throw new RuntimeException('Tidak ada alamat email penerima yang valid.');
         }
 
         // 7. DATA
-        $sendCommand("DATA", '354');
+        $sendCommand('DATA', '354');
 
         // 8. Headers & Body
-        $displayFrom = "=?UTF-8?B?" . base64_encode($fromName) . "?= <{$envelopeFrom}>";
+        $displayFrom = '=?UTF-8?B?'.base64_encode($fromName)."?= <{$envelopeFrom}>";
         $headers = "From: {$displayFrom}\r\n";
         $headers .= "Reply-To: <{$from}>\r\n";
         $headers .= "To: {$recipients}\r\n";
-        $headers .= "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n";
+        $headers .= 'Subject: =?UTF-8?B?'.base64_encode($subject)."?=\r\n";
         $headers .= "MIME-Version: 1.0\r\n";
         $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
         $headers .= "Content-Transfer-Encoding: 8bit\r\n";
@@ -585,16 +591,16 @@ HTML;
 
         // Normalisasi format line-ending ke CRLF untuk kepatuhan RFC SMTP
         $cleanHtml = str_replace(["\r\n", "\r", "\n"], "\r\n", $html);
-        $body = $headers . "\r\n" . $cleanHtml . "\r\n.\r\n";
+        $body = $headers."\r\n".$cleanHtml."\r\n.\r\n";
 
-        fputs($socket, $body);
+        fwrite($socket, $body);
         $dataResp = $readResp();
-        if (!str_starts_with($dataResp, '250')) {
-            throw new RuntimeException("Pengiriman isi email gagal. Respon server: " . trim($dataResp));
+        if (! str_starts_with($dataResp, '250')) {
+            throw new RuntimeException('Pengiriman isi email gagal. Respon server: '.trim($dataResp));
         }
 
         // 9. QUIT
-        $sendCommand("QUIT");
+        $sendCommand('QUIT');
         @fclose($socket);
     }
 }

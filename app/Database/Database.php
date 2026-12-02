@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Database;
@@ -51,13 +52,13 @@ class Database
                 }
             } else {
                 // SQLite default
-                $dbPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'ppic.sqlite';
+                $dbPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'database'.DIRECTORY_SEPARATOR.'ppic.sqlite';
                 $dir = dirname($dbPath);
-                if (!is_dir($dir)) {
+                if (! is_dir($dir)) {
                     mkdir($dir, 0777, true);
                 }
 
-                self::$pdo = new PDO('sqlite:' . $dbPath, null, null, [
+                self::$pdo = new PDO('sqlite:'.$dbPath, null, null, [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 ]);
@@ -65,7 +66,7 @@ class Database
                 self::$pdo->exec('PRAGMA journal_mode = WAL;');
             }
         } catch (PDOException $e) {
-            throw new RuntimeException("Koneksi database gagal ({$driver}): " . $e->getMessage(), 0, $e);
+            throw new RuntimeException("Koneksi database gagal ({$driver}): ".$e->getMessage(), 0, $e);
         }
 
         return self::$pdo;
@@ -75,6 +76,7 @@ class Database
     {
         $stmt = self::getConnection()->prepare($sql);
         $stmt->execute($params);
+
         return $stmt->fetchAll();
     }
 
@@ -83,6 +85,7 @@ class Database
         $stmt = self::getConnection()->prepare($sql);
         $stmt->execute($params);
         $result = $stmt->fetch();
+
         return $result ?: null;
     }
 
@@ -90,7 +93,7 @@ class Database
     {
         $columns = array_keys($data);
         $fields = implode(', ', $columns);
-        $placeholders = implode(', ', array_map(fn($col) => ':' . $col, $columns));
+        $placeholders = implode(', ', array_map(fn ($col) => ':'.$col, $columns));
 
         $sql = "INSERT INTO {$table} ({$fields}) VALUES ({$placeholders})";
         $stmt = self::getConnection()->prepare($sql);
@@ -101,12 +104,12 @@ class Database
 
     public static function update(string $table, array $data, string $where, array $whereParams = []): int
     {
-        $fields = implode(', ', array_map(fn($col) => "{$col} = :set_{$col}", array_keys($data)));
+        $fields = implode(', ', array_map(fn ($col) => "{$col} = :set_{$col}", array_keys($data)));
         $sql = "UPDATE {$table} SET {$fields} WHERE {$where}";
 
         $bindings = [];
         foreach ($data as $key => $val) {
-            $bindings['set_' . $key] = $val;
+            $bindings['set_'.$key] = $val;
         }
         foreach ($whereParams as $key => $val) {
             $bindings[$key] = $val;
@@ -114,6 +117,7 @@ class Database
 
         $stmt = self::getConnection()->prepare($sql);
         $stmt->execute($bindings);
+
         return $stmt->rowCount();
     }
 
@@ -122,6 +126,7 @@ class Database
         $sql = "DELETE FROM {$table} WHERE {$where}";
         $stmt = self::getConnection()->prepare($sql);
         $stmt->execute($whereParams);
+
         return $stmt->rowCount();
     }
 
@@ -131,6 +136,7 @@ class Database
             return self::getConnection()->exec($sql);
         }
         $stmt = self::getConnection()->prepare($sql);
+
         return $stmt->execute($bindings);
     }
 

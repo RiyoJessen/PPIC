@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -6,11 +7,13 @@ namespace App\Services;
 class AccessControl
 {
     public const ROLE_PPIC = 'PPIC';
+
     public const ROLE_RD = 'RD';
 
     public static function getCurrentRole(): string
     {
         $role = $_SESSION['user_division'] ?? self::ROLE_PPIC;
+
         return in_array($role, [self::ROLE_PPIC, self::ROLE_RD], true)
             ? $role
             : self::ROLE_PPIC;
@@ -89,7 +92,7 @@ class AccessControl
 
     public static function getDefaultRouteForCurrentRole(): string
     {
-        return match(self::getCurrentRole()) {
+        return match (self::getCurrentRole()) {
             self::ROLE_RD => '/master/boms',
             default => '/'
         };
@@ -97,7 +100,7 @@ class AccessControl
 
     public static function getDivisionLabel(string $role): string
     {
-        return match($role) {
+        return match ($role) {
             self::ROLE_PPIC => 'PPIC (Forecast Sales 12 Bln & MRP)',
             self::ROLE_RD => 'Divisi R&D (Evaluasi Formula BOM & Material)',
             default => $role

@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -10,15 +11,15 @@ class NotificationService
     /**
      * Rekam notifikasi baru ke database untuk target divisi tertentu (atau multiple divisi).
      *
-     * @param string $divisionSource Divisi pembuat/pengirim (PPIC, Warehouse, QC, RD)
-     * @param string $type Tipe aktivitas/event
-     * @param string $title Judul notifikasi
-     * @param string $message Pesan notifikasi
-     * @param string $link Tautan tujuan
-     * @param int|null $userId User ID pembuat
-     * @param string|null $userName Nama user pembuat
-     * @param bool $sendEmail Apakah mengirimkan email alert
-     * @param string|array $targetDivision Divisi penerima ('Warehouse', 'QC', 'PPIC', 'RD', atau array, default: 'ALL')
+     * @param  string  $divisionSource  Divisi pembuat/pengirim (PPIC, Warehouse, QC, RD)
+     * @param  string  $type  Tipe aktivitas/event
+     * @param  string  $title  Judul notifikasi
+     * @param  string  $message  Pesan notifikasi
+     * @param  string  $link  Tautan tujuan
+     * @param  int|null  $userId  User ID pembuat
+     * @param  string|null  $userName  Nama user pembuat
+     * @param  bool  $sendEmail  Apakah mengirimkan email alert
+     * @param  string|array  $targetDivision  Divisi penerima ('Warehouse', 'QC', 'PPIC', 'RD', atau array, default: 'ALL')
      */
     public static function record(
         string $divisionSource,
@@ -66,7 +67,7 @@ class NotificationService
                     $firstId = $id;
                 }
             } catch (\Throwable $e) {
-                error_log("Gagal merekam notifikasi divisi untuk target {$target}: " . $e->getMessage());
+                error_log("Gagal merekam notifikasi divisi untuk target {$target}: ".$e->getMessage());
             }
         }
 
@@ -82,7 +83,7 @@ class NotificationService
                     $link
                 );
             } catch (\Throwable $e) {
-                error_log("Gagal kirim email notifikasi aktivitas divisi: " . $e->getMessage());
+                error_log('Gagal kirim email notifikasi aktivitas divisi: '.$e->getMessage());
             }
         }
 
@@ -129,6 +130,7 @@ class NotificationService
                 FROM division_notifications 
                 WHERE is_read = 0 AND (LOWER(target_division) = LOWER(:div) OR UPPER(target_division) = 'ALL')
             ", ['div' => $division]);
+
             return (int) ($row['unread_count'] ?? 0);
         } catch (\Throwable $e) {
             return 0;
@@ -153,7 +155,7 @@ class NotificationService
                 WHERE is_read = 0 AND (LOWER(target_division) = LOWER(:div) OR UPPER(target_division) = 'ALL')
             ", ['div' => $division]);
         } catch (\Throwable $e) {
-            error_log("Gagal update read status divisi {$division}: " . $e->getMessage());
+            error_log("Gagal update read status divisi {$division}: ".$e->getMessage());
         }
     }
 

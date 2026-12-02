@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 
 class FormulaRequirementCalculatorTest extends TestCase
 {
-    public function testScalesMaterialRequirementsByBatchSize(): void
+    public function test_scales_material_requirements_by_batch_size(): void
     {
         $result = FormulaRequirementCalculator::calculate(50, 100, [
             ['quantity_per_batch' => 20, 'available_stock' => 5],
@@ -20,7 +20,7 @@ class FormulaRequirementCalculatorTest extends TestCase
         self::assertEqualsWithDelta(0, $result['items'][1]['shortage_quantity'], 0.000001);
     }
 
-    public function testRejectsInvalidProductionTargets(): void
+    public function test_rejects_invalid_production_targets(): void
     {
         $this->expectException(InvalidArgumentException::class);
         FormulaRequirementCalculator::calculate(0, 100, []);

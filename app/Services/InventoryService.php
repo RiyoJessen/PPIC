@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -38,13 +39,13 @@ class InventoryService
             ORDER BY m.id ASC
         ", $params);
 
-        $vendorOptions = Database::select("
+        $vendorOptions = Database::select('
             SELECT ms.material_id, s.name AS supplier_name,
                    ms.material_specification, ms.lead_time_days
             FROM material_suppliers ms
             LEFT JOIN suppliers s ON s.id = ms.supplier_id
             ORDER BY ms.material_id ASC, ms.id ASC
-        ");
+        ');
         $vendorsByMaterial = [];
         foreach ($vendorOptions as $vendor) {
             $vendorsByMaterial[(int) $vendor['material_id']][] = $vendor;
@@ -83,12 +84,12 @@ class InventoryService
 
     public static function getBatchesByMaterial(int $materialId): array
     {
-        return Database::select("
+        return Database::select('
             SELECT b.*, w.name as warehouse_name
             FROM inventory_batches b
             JOIN warehouses w ON w.id = b.warehouse_id
             WHERE b.material_id = :material_id
             ORDER BY b.expired_date ASC, b.id ASC
-        ", ['material_id' => $materialId]);
+        ', ['material_id' => $materialId]);
     }
 }

@@ -1,14 +1,15 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-
 use App\Database\Database;
+use App\Services\BomRecommendationService;
 use App\Services\FormulaCatalogService;
 use App\Services\FormulaRequirementCalculator;
 use App\Services\InventoryService;
+use App\Services\NotificationService;
 
 class MasterController extends Controller
 {
@@ -18,19 +19,19 @@ class MasterController extends Controller
             'materials' => self::materials()['materials'],
             'products' => self::products()['products'],
             'boms' => self::boms()['boms'],
-            'sales_forecasts' => Database::select("
+            'sales_forecasts' => Database::select('
                 SELECT sf.*, p.code as product_code, p.name as product_name, p.unit as product_unit
                 FROM sales_forecasts sf
                 JOIN products p ON p.id = sf.product_id
                 ORDER BY sf.forecast_year DESC, p.name ASC
-            "),
-            'sales_histories' => Database::select("
+            '),
+            'sales_histories' => Database::select('
                 SELECT sh.*, p.code as product_code, p.name as product_name, p.unit as product_unit
                 FROM sales_histories sh
                 JOIN products p ON p.id = sh.product_id
                 ORDER BY sh.sale_date DESC, sh.id DESC
                 LIMIT 100
-            "),
+            '),
         ];
     }
 
@@ -38,7 +39,7 @@ class MasterController extends Controller
     {
         $materials = InventoryService::getMaterialStockSummary();
         $vendorRowsCount = array_sum(array_map(
-            static fn(array $material): int => max(1, count($material['vendor_options'] ?? [])),
+            static fn (array $material): int => max(1, count($material['vendor_options'] ?? [])),
             $materials
         ));
 
@@ -51,9 +52,9 @@ class MasterController extends Controller
     public static function materialFormOptions(): array
     {
         return [
-            'categories' => Database::select("SELECT * FROM categories ORDER BY name ASC"),
-            'warehouses' => Database::select("SELECT * FROM warehouses ORDER BY name ASC"),
-            'suppliers' => Database::select("SELECT * FROM suppliers ORDER BY name ASC"),
+            'categories' => Database::select('SELECT * FROM categories ORDER BY name ASC'),
+            'warehouses' => Database::select('SELECT * FROM warehouses ORDER BY name ASC'),
+            'suppliers' => Database::select('SELECT * FROM suppliers ORDER BY name ASC'),
         ];
     }
 
@@ -87,7 +88,7 @@ class MasterController extends Controller
             ORDER BY sm.created_at DESC, sm.id DESC
         ", ['material_id' => $materialId]);
 
-        $products = Database::select("
+        $products = Database::select('
             SELECT p.name as product_name, p.code as product_code,
                    b.version, b.batch_size, b.unit as batch_unit,
                    b.is_active, bi.quantity_per_batch, bi.unit as material_unit
@@ -96,7 +97,7 @@ class MasterController extends Controller
             JOIN products p ON p.id = b.product_id
             WHERE bi.material_id = :material_id
             ORDER BY p.name ASC, b.id DESC
-        ", ['material_id' => $materialId]);
+        ', ['material_id' => $materialId]);
 
         return [
             'material' => $material,
@@ -128,15 +129,15 @@ class MasterController extends Controller
         if ($initialStock > 0) {
             $warehouseId = (int) ($data['warehouse_id'] ?? 0);
             if ($warehouseId <= 0) {
-                $firstWh = Database::selectOne("SELECT id FROM warehouses ORDER BY id ASC LIMIT 1");
+                $firstWh = Database::selectOne('SELECT id FROM warehouses ORDER BY id ASC LIMIT 1');
                 $warehouseId = (int) ($firstWh['id'] ?? 1);
             }
-            $batchNo = 'LOT-INIT-' . date('ymd') . '-' . rand(100, 999);
+            $batchNo = 'LOT-INIT-'.date('ymd').'-'.rand(100, 999);
             $batchId = Database::insert('inventory_batches', [
                 'material_id' => $id,
                 'warehouse_id' => $warehouseId,
                 'batch_number' => $batchNo,
-                'coa_number' => 'INIT-' . date('ymd'),
+                'coa_number' => 'INIT-'.date('ymd'),
                 'expired_date' => date('Y-m-d', strtotime('+365 days')),
                 'initial_qty' => $initialStock,
                 'current_qty' => $initialStock,
@@ -171,12 +172,12 @@ class MasterController extends Controller
         ]);
 
         $userName = $_SESSION['user_name'] ?? 'R&D Specialist';
-        \App\Services\NotificationService::record(
+        NotificationService::record(
             'RD',
             'MATERIAL_CREATED',
             "Master Bahan Baku Baru: {$data['name']}",
-            "Divisi R&D ({$userName}) mendaftarkan master bahan baku baru: {$data['name']} ({$data['code']}). Estimasi harga Rp " . number_format((float)$data['unit_cost'], 0, ',', '.') . "/{$data['unit']}. Siap digunakan sebagai referensi perencanaan material.",
-            "/master/materials",
+            "Divisi R&D ({$userName}) mendaftarkan master bahan baku baru: {$data['name']} ({$data['code']}). Estimasi harga Rp ".number_format((float) $data['unit_cost'], 0, ',', '.')."/{$data['unit']}. Siap digunakan sebagai referensi perencanaan material.",
+            '/master/materials',
             $userId,
             $userName,
             true,
@@ -196,17 +197,17 @@ class MasterController extends Controller
             $notes = trim((string) ($data['notes'] ?? ($type === 'in' ? 'Penambahan stok bahan baku' : 'Pengurangan / pemakaian stok bahan baku')));
 
             if ($materialId <= 0 || $qty <= 0) {
-                throw new \InvalidArgumentException("Bahan baku dan jumlah stok harus lebih dari 0.");
+                throw new \InvalidArgumentException('Bahan baku dan jumlah stok harus lebih dari 0.');
             }
 
-            $mat = Database::selectOne("SELECT * FROM materials WHERE id = :id", ['id' => $materialId]);
-            if (!$mat) {
-                throw new \RuntimeException("Bahan baku tidak ditemukan.");
+            $mat = Database::selectOne('SELECT * FROM materials WHERE id = :id', ['id' => $materialId]);
+            if (! $mat) {
+                throw new \RuntimeException('Bahan baku tidak ditemukan.');
             }
 
             $warehouseId = (int) ($data['warehouse_id'] ?? $mat['warehouse_id'] ?? 0);
             if ($warehouseId <= 0) {
-                $firstWh = Database::selectOne("SELECT id FROM warehouses ORDER BY id ASC LIMIT 1");
+                $firstWh = Database::selectOne('SELECT id FROM warehouses ORDER BY id ASC LIMIT 1');
                 $warehouseId = (int) ($firstWh['id'] ?? 1);
             }
 
@@ -216,10 +217,10 @@ class MasterController extends Controller
             if ($type === 'in') {
                 $batchNo = trim((string) ($data['batch_number'] ?? ''));
                 if ($batchNo === '') {
-                    $batchNo = 'LOT-' . date('ymd') . '-' . rand(100, 999);
+                    $batchNo = 'LOT-'.date('ymd').'-'.rand(100, 999);
                 }
-                $coaNo = trim((string) ($data['coa_number'] ?? '')) ?: ('COA-' . date('ymd') . '-' . rand(10, 99));
-                $expDate = !empty($data['expired_date']) ? $data['expired_date'] : date('Y-m-d', strtotime('+365 days'));
+                $coaNo = trim((string) ($data['coa_number'] ?? '')) ?: ('COA-'.date('ymd').'-'.rand(10, 99));
+                $expDate = ! empty($data['expired_date']) ? $data['expired_date'] : date('Y-m-d', strtotime('+365 days'));
 
                 $batchId = Database::insert('inventory_batches', [
                     'material_id' => $materialId,
@@ -259,7 +260,9 @@ class MasterController extends Controller
                 $remainingToDeduct = $qty;
                 $lastBatchId = null;
                 foreach ($batches as $b) {
-                    if ($remainingToDeduct <= 0) break;
+                    if ($remainingToDeduct <= 0) {
+                        break;
+                    }
                     $deduct = min((float) $b['current_qty'], $remainingToDeduct);
                     $newQty = max(0.0, (float) $b['current_qty'] - $deduct);
                     Database::update('inventory_batches', [
@@ -277,7 +280,7 @@ class MasterController extends Controller
                     'batch_id' => $lastBatchId,
                     'movement_type' => 'out_adjustment',
                     'reference_type' => 'STOCK_UPDATE_OUT',
-                    'reference_number' => 'OUT-' . date('ymd') . '-' . rand(100, 999),
+                    'reference_number' => 'OUT-'.date('ymd').'-'.rand(100, 999),
                     'quantity' => $qty,
                     'unit' => $mat['unit'],
                     'before_stock' => $beforeStock,
@@ -292,7 +295,7 @@ class MasterController extends Controller
                 'user_id' => $userId,
                 'action' => $type === 'in' ? 'MATERIAL_STOCK_IN' : 'MATERIAL_STOCK_OUT',
                 'module' => 'Master Material',
-                'description' => "Update stok {$mat['name']} (" . ($type === 'in' ? '+' : '-') . "{$qty} {$mat['unit']}). Catatan: {$notes}",
+                'description' => "Update stok {$mat['name']} (".($type === 'in' ? '+' : '-')."{$qty} {$mat['unit']}). Catatan: {$notes}",
                 'ip_address' => '127.0.0.1',
                 'created_at' => date('Y-m-d H:i:s'),
             ]);
@@ -314,10 +317,10 @@ class MasterController extends Controller
         if ($code === '' || $name === '' || $unit === '') {
             throw new \InvalidArgumentException('Kode, nama, dan satuan produk wajib diisi.');
         }
-        if (!is_numeric($standardBatchSize) || !is_finite((float) $standardBatchSize) || (float) $standardBatchSize <= 0) {
+        if (! is_numeric($standardBatchSize) || ! is_finite((float) $standardBatchSize) || (float) $standardBatchSize <= 0) {
             throw new \InvalidArgumentException('Batch standar produk harus berupa angka lebih dari nol.');
         }
-        if (!is_numeric($minimumStock) || !is_finite((float) $minimumStock) || (float) $minimumStock < 0) {
+        if (! is_numeric($minimumStock) || ! is_finite((float) $minimumStock) || (float) $minimumStock < 0) {
             throw new \InvalidArgumentException('Stok minimum harus berupa angka nol atau lebih.');
         }
 
@@ -350,6 +353,7 @@ class MasterController extends Controller
             ]);
 
             Database::commit();
+
             return $id;
         } catch (\Throwable $e) {
             Database::rollBack();
@@ -380,12 +384,12 @@ class MasterController extends Controller
         ]);
 
         $userName = $_SESSION['user_name'] ?? 'PPIC Officer';
-        \App\Services\NotificationService::record(
+        NotificationService::record(
             'PPIC',
             'SUPPLIER_CREATED',
             "Supplier Rekanan Baru: {$data['name']}",
             "PPIC ({$userName}) menambahkan supplier sebagai referensi analisis: {$data['name']} ({$data['code']}) dengan Lead Time {$data['lead_time_days']} hari.",
-            "/master/suppliers",
+            '/master/suppliers',
             $userId,
             $userName,
             true,
@@ -405,17 +409,17 @@ class MasterController extends Controller
             $unit = trim($data['unit'] ?? 'Kg');
             $notes = trim($data['notes'] ?? '');
             $product = Database::selectOne('SELECT id FROM products WHERE id = :id', ['id' => $productId]);
-            if (!$product || $version === '' || !is_finite($batchSize) || $batchSize <= 0) {
+            if (! $product || $version === '' || ! is_finite($batchSize) || $batchSize <= 0) {
                 throw new \InvalidArgumentException('Data produk, versi, atau ukuran batch formula tidak valid.');
             }
 
             $rawItems = $data['items'] ?? [];
-            if (!is_array($rawItems) || empty($rawItems)) {
+            if (! is_array($rawItems) || empty($rawItems)) {
                 throw new \InvalidArgumentException('Formula harus memiliki minimal satu bahan baku.');
             }
             $validItems = [];
             foreach ($rawItems as $item) {
-                if (!is_array($item)) {
+                if (! is_array($item)) {
                     throw new \InvalidArgumentException('Format item formula tidak valid.');
                 }
                 $materialId = (int) ($item['material_id'] ?? 0);
@@ -424,11 +428,11 @@ class MasterController extends Controller
                 if ($materialId <= 0 && $isBlankQuantity) {
                     continue;
                 }
-                if ($materialId <= 0 || !is_numeric($quantity) || !is_finite((float) $quantity) || (float) $quantity <= 0) {
+                if ($materialId <= 0 || ! is_numeric($quantity) || ! is_finite((float) $quantity) || (float) $quantity <= 0) {
                     throw new \InvalidArgumentException('Setiap bahan formula harus memiliki material dan jumlah per batch yang valid.');
                 }
                 $material = Database::selectOne('SELECT id, unit FROM materials WHERE id = :id', ['id' => $materialId]);
-                if (!$material) {
+                if (! $material) {
                     throw new \InvalidArgumentException('Formula berisi bahan baku yang tidak terdaftar.');
                 }
                 $validItems[] = [
@@ -474,14 +478,14 @@ class MasterController extends Controller
             Database::commit();
 
             $userName = $_SESSION['user_name'] ?? 'R&D Specialist';
-            $prod = Database::selectOne("SELECT name, code FROM products WHERE id = :id", ['id' => $productId]);
+            $prod = Database::selectOne('SELECT name, code FROM products WHERE id = :id', ['id' => $productId]);
             $prodName = $prod['name'] ?? 'Produk';
-            \App\Services\NotificationService::record(
+            NotificationService::record(
                 'RD',
                 'BOM_CREATED',
                 "Formula BOM Kimia Baru: {$version} ({$prodName})",
-                "Divisi R&D ({$userName}) merancang formula BOM {$version} baru untuk produk {$prodName} (Batch Standar: " . number_format($batchSize, 0, ',', '.') . " {$unit}). PPIC siap menggunakannya pada MPS.",
-                "/master/boms",
+                "Divisi R&D ({$userName}) merancang formula BOM {$version} baru untuk produk {$prodName} (Batch Standar: ".number_format($batchSize, 0, ',', '.')." {$unit}). PPIC siap menggunakannya pada MPS.",
+                '/master/boms',
                 $userId,
                 $userName,
                 true,
@@ -497,7 +501,7 @@ class MasterController extends Controller
 
     public static function products(): array
     {
-        $products = Database::select("
+        $products = Database::select('
             SELECT p.*,
                    (SELECT COUNT(*) FROM boms WHERE product_id = p.id AND is_active = 1) as has_active_bom,
                    (SELECT version FROM boms WHERE product_id = p.id AND is_active = 1 ORDER BY id DESC LIMIT 1) as active_bom_version,
@@ -510,7 +514,7 @@ class MasterController extends Controller
             FROM products p
             LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
             ORDER BY p.id ASC
-        ");
+        ');
 
         return ['products' => $products];
     }
@@ -521,17 +525,17 @@ class MasterController extends Controller
             throw new \InvalidArgumentException('Produk jadi tidak valid.');
         }
 
-        $product = Database::selectOne("
+        $product = Database::selectOne('
             SELECT p.*, COALESCE(psb.current_qty, 0) as finished_good_stock
             FROM products p
             LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
             WHERE p.id = :id
-        ", ['id' => $productId]);
-        if (!$product) {
+        ', ['id' => $productId]);
+        if (! $product) {
             throw new \RuntimeException('Produk jadi tidak ditemukan.');
         }
 
-        $bom = Database::selectOne("
+        $bom = Database::selectOne('
             SELECT b.*, fc.formula_code as source_formula_code,
                    fc.product_name as source_formula_product_name
             FROM boms b
@@ -539,7 +543,7 @@ class MasterController extends Controller
             WHERE b.product_id = :product_id AND b.is_active = 1
             ORDER BY b.id DESC
             LIMIT 1
-        ", ['product_id' => $productId]);
+        ', ['product_id' => $productId]);
 
         $calculation = null;
         if ($bom) {
@@ -606,18 +610,18 @@ class MasterController extends Controller
             throw new \InvalidArgumentException('Produk jadi tidak valid.');
         }
 
-        $product = Database::selectOne("
+        $product = Database::selectOne('
             SELECT p.*, COALESCE(psb.current_qty, 0) as finished_good_stock,
                    psb.updated_at as stock_updated_at
             FROM products p
             LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
             WHERE p.id = :id
-        ", ['id' => $productId]);
-        if (!$product) {
+        ', ['id' => $productId]);
+        if (! $product) {
             throw new \RuntimeException('Produk jadi tidak ditemukan.');
         }
 
-        $formulaRows = Database::select("
+        $formulaRows = Database::select('
             SELECT b.id as bom_id, b.version, b.batch_size, b.unit as batch_unit,
                    b.is_active, b.notes as bom_notes,
                    fc.formula_code as source_formula_code,
@@ -631,13 +635,13 @@ class MasterController extends Controller
             LEFT JOIN materials m ON m.id = bi.material_id
             WHERE b.product_id = :product_id
             ORDER BY b.id DESC, bi.id ASC
-        ", ['product_id' => $productId]);
+        ', ['product_id' => $productId]);
 
         $formulasById = [];
         $rawMaterialsById = [];
         foreach ($formulaRows as $row) {
             $bomId = (int) $row['bom_id'];
-            if (!isset($formulasById[$bomId])) {
+            if (! isset($formulasById[$bomId])) {
                 $formulasById[$bomId] = [
                     'id' => $bomId,
                     'version' => $row['version'],
@@ -663,7 +667,7 @@ class MasterController extends Controller
                 $formulasById[$bomId]['items'][] = $item;
 
                 $materialId = $item['material_id'];
-                if (!isset($rawMaterialsById[$materialId])) {
+                if (! isset($rawMaterialsById[$materialId])) {
                     $rawMaterialsById[$materialId] = [
                         'id' => $materialId,
                         'code' => $item['material_code'],
@@ -680,20 +684,20 @@ class MasterController extends Controller
             }
         }
 
-        $productionHistory = Database::select("
+        $productionHistory = Database::select('
             SELECT ph.*, b.version as formula_version
             FROM product_production_histories ph
             LEFT JOIN boms b ON b.id = ph.bom_id
             WHERE ph.product_id = :product_id
             ORDER BY ph.produced_at DESC, ph.id DESC
-        ", ['product_id' => $productId]);
+        ', ['product_id' => $productId]);
 
-        $stockMovements = Database::select("
+        $stockMovements = Database::select('
             SELECT *
             FROM product_stock_movements
             WHERE product_id = :product_id
             ORDER BY movement_at DESC, id DESC
-        ", ['product_id' => $productId]);
+        ', ['product_id' => $productId]);
 
         return [
             'product' => $product,
@@ -710,7 +714,7 @@ class MasterController extends Controller
         $productId = (int) ($data['product_id'] ?? 0);
         $version = trim((string) ($data['version'] ?? 'manual-v1'));
         $rawItems = $data['items'] ?? null;
-        if ($productId <= 0 || !\is_array($rawItems) || $rawItems === []) {
+        if ($productId <= 0 || ! \is_array($rawItems) || $rawItems === []) {
             throw new \InvalidArgumentException('Pilih produk jadi dan masukkan minimal satu bahan formula.');
         }
         if ($version === '' || \strlen($version) > 20) {
@@ -721,11 +725,11 @@ class MasterController extends Controller
             'SELECT id, code, name, unit, standard_batch_size FROM products WHERE id = :id',
             ['id' => $productId]
         );
-        if (!$product) {
+        if (! $product) {
             throw new \InvalidArgumentException('Produk jadi tidak ditemukan.');
         }
         $batchSize = (float) $product['standard_batch_size'];
-        if (!is_finite($batchSize) || $batchSize <= 0) {
+        if (! is_finite($batchSize) || $batchSize <= 0) {
             throw new \InvalidArgumentException('Ukuran batch standar produk harus lebih dari nol.');
         }
 
@@ -735,14 +739,14 @@ class MasterController extends Controller
         );
         if ($activeBom && (string) ($data['replace_active_bom'] ?? '') !== '1') {
             throw new \InvalidArgumentException(
-                'Produk ini sudah memiliki BOM aktif ' . $activeBom['version']
-                . '. Konfirmasikan penggantian BOM aktif sebelum menyimpan formula manual.'
+                'Produk ini sudah memiliki BOM aktif '.$activeBom['version']
+                .'. Konfirmasikan penggantian BOM aktif sebelum menyimpan formula manual.'
             );
         }
 
         $validItems = [];
         foreach ($rawItems as $item) {
-            if (!\is_array($item)) {
+            if (! \is_array($item)) {
                 throw new \InvalidArgumentException('Format baris bahan formula tidak valid.');
             }
             $materialId = (int) ($item['material_id'] ?? 0);
@@ -751,8 +755,8 @@ class MasterController extends Controller
             if ($materialId <= 0 && $isBlankPercentage) {
                 continue;
             }
-            if ($materialId <= 0 || !is_numeric($percentageValue)
-                || !is_finite((float) $percentageValue) || (float) $percentageValue <= 0
+            if ($materialId <= 0 || ! is_numeric($percentageValue)
+                || ! is_finite((float) $percentageValue) || (float) $percentageValue <= 0
                 || (float) $percentageValue > 100) {
                 throw new \InvalidArgumentException('Setiap baris formula harus memiliki material dan persentase 0-100 yang valid.');
             }
@@ -761,26 +765,26 @@ class MasterController extends Controller
                 'SELECT id, code, unit FROM materials WHERE id = :id AND is_active = 1',
                 ['id' => $materialId]
             );
-            if (!$material) {
+            if (! $material) {
                 throw new \InvalidArgumentException('Pilih material aktif yang terdaftar untuk setiap bahan formula.');
             }
             if (strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
                 throw new \InvalidArgumentException(
-                    'Satuan material ' . $material['code'] . ' (' . $material['unit']
-                    . ') harus sama dengan satuan produk (' . $product['unit'] . ') untuk kalkulasi persentase.'
+                    'Satuan material '.$material['code'].' ('.$material['unit']
+                    .') harus sama dengan satuan produk ('.$product['unit'].') untuk kalkulasi persentase.'
                 );
             }
 
             $percentage = (float) $percentageValue;
             $quantity = $batchSize * ($percentage / 100);
-            if (!is_finite($quantity) || $quantity <= 0) {
-                throw new \InvalidArgumentException('Hasil perhitungan bahan ' . $material['code'] . ' tidak valid.');
+            if (! is_finite($quantity) || $quantity <= 0) {
+                throw new \InvalidArgumentException('Hasil perhitungan bahan '.$material['code'].' tidak valid.');
             }
             $validItems[] = [
                 'material_id' => $materialId,
                 'quantity_per_batch' => $quantity,
                 'unit' => $material['unit'],
-                'notes' => 'Persentase manual: ' . $percentage . '%',
+                'notes' => 'Persentase manual: '.$percentage.'%',
             ];
         }
         if ($validItems === []) {
@@ -819,6 +823,7 @@ class MasterController extends Controller
             ]);
 
             Database::commit();
+
             return $productId;
         } catch (\Throwable $e) {
             Database::rollBack();
@@ -831,24 +836,24 @@ class MasterController extends Controller
         $productId = (int) ($data['product_id'] ?? 0);
         $formulaId = (int) ($data['formula_id'] ?? 0);
         $materialIds = $data['material_ids'] ?? null;
-        if ($productId <= 0 || $formulaId <= 0 || !\is_array($materialIds)) {
+        if ($productId <= 0 || $formulaId <= 0 || ! \is_array($materialIds)) {
             throw new \InvalidArgumentException('Produk, formula, dan pemetaan bahan harus dipilih.');
         }
 
         $formula = FormulaCatalogService::getFormulaDetail($formulaId);
-        if (!$formula) {
+        if (! $formula) {
             throw new \InvalidArgumentException('Varian formula katalog tidak ditemukan.');
         }
         $product = Database::selectOne(
             'SELECT id, code, name, unit, standard_batch_size FROM products WHERE id = :id',
             ['id' => $productId]
         );
-        if (!$product) {
+        if (! $product) {
             throw new \InvalidArgumentException('Produk jadi yang dipilih tidak ditemukan.');
         }
 
         $batchSize = (float) $product['standard_batch_size'];
-        if (!is_finite($batchSize) || $batchSize <= 0) {
+        if (! is_finite($batchSize) || $batchSize <= 0) {
             throw new \InvalidArgumentException('Ukuran batch standar produk harus lebih dari nol.');
         }
         if (\strlen((string) $formula['formula_code']) > 20) {
@@ -868,8 +873,8 @@ class MasterController extends Controller
         }
         if ($activeBom && (string) ($data['replace_active_bom'] ?? '') !== '1') {
             throw new \InvalidArgumentException(
-                'Produk ini sudah memiliki BOM aktif ' . $activeBom['version']
-                . '. Konfirmasikan penggantian BOM aktif sebelum menghubungkan formula baru.'
+                'Produk ini sudah memiliki BOM aktif '.$activeBom['version']
+                .'. Konfirmasikan penggantian BOM aktif sebelum menghubungkan formula baru.'
             );
         }
         if ($existingLinkedBom) {
@@ -886,6 +891,7 @@ class MasterController extends Controller
                     'created_at' => date('Y-m-d H:i:s'),
                 ]);
                 Database::commit();
+
                 return $productId;
             } catch (\Throwable $e) {
                 Database::rollBack();
@@ -900,26 +906,26 @@ class MasterController extends Controller
             $material = $materialId > 0
                 ? Database::selectOne('SELECT id, code, unit FROM materials WHERE id = :id AND is_active = 1', ['id' => $materialId])
                 : null;
-            if (!$material) {
-                throw new \InvalidArgumentException('Pilih material terdaftar untuk bahan ' . $formulaItem['material_code'] . '.');
+            if (! $material) {
+                throw new \InvalidArgumentException('Pilih material terdaftar untuk bahan '.$formulaItem['material_code'].'.');
             }
             if (strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
                 throw new \InvalidArgumentException(
-                    'Satuan material ' . $material['code'] . ' (' . $material['unit']
-                    . ') harus sama dengan satuan produk (' . $product['unit'] . ') untuk kalkulasi persentase.'
+                    'Satuan material '.$material['code'].' ('.$material['unit']
+                    .') harus sama dengan satuan produk ('.$product['unit'].') untuk kalkulasi persentase.'
                 );
             }
 
             $quantity = $batchSize * (float) $formulaItem['fraction'];
-            if (!is_finite($quantity) || $quantity <= 0) {
-                throw new \InvalidArgumentException('Hasil perhitungan bahan ' . $formulaItem['material_code'] . ' tidak valid.');
+            if (! is_finite($quantity) || $quantity <= 0) {
+                throw new \InvalidArgumentException('Hasil perhitungan bahan '.$formulaItem['material_code'].' tidak valid.');
             }
             $validItems[] = [
                 'source_formula_item_id' => $formulaItemId,
                 'material_id' => $materialId,
                 'quantity_per_batch' => $quantity,
                 'unit' => $material['unit'],
-                'notes' => 'Sumber: ' . $formulaItem['material_code'],
+                'notes' => 'Sumber: '.$formulaItem['material_code'],
             ];
         }
         if (\count($validItems) !== \count($formula['items'])) {
@@ -960,6 +966,7 @@ class MasterController extends Controller
             ]);
 
             Database::commit();
+
             return $productId;
         } catch (\Throwable $e) {
             Database::rollBack();
@@ -969,26 +976,26 @@ class MasterController extends Controller
 
     public static function boms(int $selectedProductId = 0): array
     {
-        $boms = Database::select("
+        $boms = Database::select('
             SELECT b.*, p.name as product_name, p.code as product_code
             FROM boms b
             JOIN products p ON p.id = b.product_id
             ORDER BY p.name ASC, b.product_id ASC, b.id DESC
-        ");
+        ');
 
         foreach ($boms as &$b) {
-            $b['items'] = Database::select("
+            $b['items'] = Database::select('
                 SELECT bi.*, m.name as material_name, m.code as material_code,
                        fci.fraction as source_fraction
                 FROM bom_items bi
                 JOIN materials m ON m.id = bi.material_id
                 LEFT JOIN formula_catalog_items fci ON fci.id = bi.source_formula_item_id
                 WHERE bi.bom_id = :bom_id
-            ", ['bom_id' => $b['id']]);
+            ', ['bom_id' => $b['id']]);
         }
 
-        $products = Database::select("SELECT * FROM products ORDER BY name ASC");
-        $materials = Database::select("SELECT * FROM materials ORDER BY name ASC");
+        $products = Database::select('SELECT * FROM products ORDER BY name ASC');
+        $materials = Database::select('SELECT * FROM materials ORDER BY name ASC');
         $formulaCatalog = FormulaCatalogService::getCatalog();
 
         $productByCode = [];
@@ -1000,7 +1007,7 @@ class MasterController extends Controller
 
         $groups = [];
         $ensureGroup = static function (string $key, string $name, string $code, ?array $product = null) use (&$groups): void {
-            if (!isset($groups[$key])) {
+            if (! isset($groups[$key])) {
                 $groups[$key] = [
                     'key' => $key,
                     'product_id' => $product ? (int) $product['id'] : 0,
@@ -1017,8 +1024,8 @@ class MasterController extends Controller
                 $matches = $productsByName[strtolower(trim((string) $formula['product_name']))] ?? [];
                 $targetProduct = count($matches) === 1 ? $matches[0] : null;
                 $key = $targetProduct
-                    ? 'product:' . (int) $targetProduct['id']
-                    : 'catalog:' . strtolower(trim((string) $formula['product_name']));
+                    ? 'product:'.(int) $targetProduct['id']
+                    : 'catalog:'.strtolower(trim((string) $formula['product_name']));
                 $ensureGroup(
                     $key,
                     (string) $formula['product_name'],
@@ -1031,13 +1038,13 @@ class MasterController extends Controller
                 foreach ($assignments as $assignment) {
                     $nomat = trim((string) ($assignment['nomat'] ?? ''));
                     $targetProduct = $nomat !== '' ? ($productByCode[strtolower($nomat)] ?? null) : null;
-                    if (!$targetProduct) {
+                    if (! $targetProduct) {
                         $nameMatches = $productsByName[strtolower(trim((string) $assignment['product_name']))] ?? [];
                         $targetProduct = count($nameMatches) === 1 ? $nameMatches[0] : null;
                     }
                     $key = $targetProduct
-                        ? 'product:' . (int) $targetProduct['id']
-                        : ($nomat !== '' ? 'nomat:' . strtolower($nomat) : 'catalog:' . strtolower(trim((string) $assignment['product_name'])));
+                        ? 'product:'.(int) $targetProduct['id']
+                        : ($nomat !== '' ? 'nomat:'.strtolower($nomat) : 'catalog:'.strtolower(trim((string) $assignment['product_name'])));
                     $ensureGroup(
                         $key,
                         (string) $assignment['product_name'],
@@ -1062,10 +1069,10 @@ class MasterController extends Controller
                         }
                     }
                 }
-                $variantKey = 'catalog:' . (int) $formula['id'];
-                if (!isset($groups[$groupKey]['variants'][$variantKey])) {
+                $variantKey = 'catalog:'.(int) $formula['id'];
+                if (! isset($groups[$groupKey]['variants'][$variantKey])) {
                     $totalQuantity = array_sum(array_map(
-                        static fn(array $item): float => (float) $item['fraction'],
+                        static fn (array $item): float => (float) $item['fraction'],
                         $formula['items']
                     ));
                     $groups[$groupKey]['variants'][$variantKey] = [
@@ -1091,31 +1098,31 @@ class MasterController extends Controller
                                 'notes' => 'Komposisi katalog',
                             ];
                         }, $formula['items']),
-                        'search_text' => (string) $formula['product_name'] . ' ' . (string) $formula['formula_code'],
+                        'search_text' => (string) $formula['product_name'].' '.(string) $formula['formula_code'],
                     ];
                     foreach ($formula['items'] as $item) {
-                        $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' ' . $item['material_code'];
+                        $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' '.$item['material_code'];
                     }
                     foreach ($assignments as $assignment) {
                         $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' '
-                            . ($assignment['product_name'] ?? '') . ' '
-                            . ($assignment['customer_name'] ?? '') . ' '
-                            . ($assignment['nomat'] ?? '');
+                            .($assignment['product_name'] ?? '').' '
+                            .($assignment['customer_name'] ?? '').' '
+                            .($assignment['nomat'] ?? '');
                     }
                 }
             }
         }
 
         foreach ($boms as $bom) {
-            $groupKey = 'product:' . (int) $bom['product_id'];
+            $groupKey = 'product:'.(int) $bom['product_id'];
             $ensureGroup($groupKey, (string) $bom['product_name'], (string) $bom['product_code'], [
                 'id' => (int) $bom['product_id'],
                 'name' => $bom['product_name'],
                 'code' => $bom['product_code'],
             ]);
-            $variantKey = 'bom:' . (int) $bom['id'];
-            $catalogVariantKey = 'catalog:' . (int) ($bom['source_formula_id'] ?? 0);
-            if (!empty($bom['source_formula_id']) && isset($groups[$groupKey]['variants'][$catalogVariantKey])) {
+            $variantKey = 'bom:'.(int) $bom['id'];
+            $catalogVariantKey = 'catalog:'.(int) ($bom['source_formula_id'] ?? 0);
+            if (! empty($bom['source_formula_id']) && isset($groups[$groupKey]['variants'][$catalogVariantKey])) {
                 $variant = &$groups[$groupKey]['variants'][$catalogVariantKey];
                 $variant['bom_id'] = (int) $bom['id'];
                 $variant['version'] = (string) $bom['version'];
@@ -1124,10 +1131,11 @@ class MasterController extends Controller
                 $variant['unit'] = $bom['unit'];
                 $variant['items'] = $bom['items'];
                 unset($variant);
+
                 continue;
             }
             $totalQuantity = array_sum(array_map(
-                static fn(array $item): float => (float) $item['quantity_per_batch'],
+                static fn (array $item): float => (float) $item['quantity_per_batch'],
                 $bom['items']
             ));
             $groups[$groupKey]['variants'][$variantKey] = [
@@ -1143,11 +1151,11 @@ class MasterController extends Controller
                 'total_fraction' => null,
                 'total_quantity' => $totalQuantity,
                 'items' => $bom['items'],
-                'search_text' => $bom['product_name'] . ' ' . $bom['product_code'] . ' ' . $bom['version'],
+                'search_text' => $bom['product_name'].' '.$bom['product_code'].' '.$bom['version'],
             ];
             foreach ($bom['items'] as $item) {
                 $groups[$groupKey]['variants'][$variantKey]['search_text'] .= ' '
-                    . $item['material_name'] . ' ' . $item['material_code'];
+                    .$item['material_name'].' '.$item['material_code'];
             }
         }
 
@@ -1155,14 +1163,15 @@ class MasterController extends Controller
             $group['variants'] = array_values($group['variants']);
             usort($group['variants'], static function (array $left, array $right): int {
                 $statusRank = ['active' => 0, 'draft' => 1, 'unmapped' => 2, 'catalog' => 3];
+
                 return [$statusRank[$left['status']] ?? 4, $left['version']]
                     <=> [$statusRank[$right['status']] ?? 4, $right['version']];
             });
-            $group['search_text'] = strtolower($group['product_name'] . ' ' . $group['product_code'] . ' ' . implode(' ', array_map(
-                static fn(array $variant): string => $variant['search_text'],
+            $group['search_text'] = strtolower($group['product_name'].' '.$group['product_code'].' '.implode(' ', array_map(
+                static fn (array $variant): string => $variant['search_text'],
                 $group['variants']
             )));
-            $group['search_name'] = strtolower($group['product_name'] . ' ' . $group['product_code']);
+            $group['search_name'] = strtolower($group['product_name'].' '.$group['product_code']);
             $group['variant_count'] = count($group['variants']);
             $group['active_variant'] = null;
             foreach ($group['variants'] as $variant) {
@@ -1173,7 +1182,7 @@ class MasterController extends Controller
             }
         }
         unset($group);
-        usort($groups, static fn(array $left, array $right): int => strcasecmp($left['product_name'], $right['product_name']));
+        usort($groups, static fn (array $left, array $right): int => strcasecmp($left['product_name'], $right['product_name']));
 
         return [
             'boms' => $boms,
@@ -1192,17 +1201,17 @@ class MasterController extends Controller
         }
 
         $formula = FormulaCatalogService::getFormulaDetail($formulaId);
-        if (!$formula) {
+        if (! $formula) {
             throw new \RuntimeException('Varian formula tidak ditemukan.');
         }
 
-        $products = Database::select("
+        $products = Database::select('
             SELECT p.*,
                    (SELECT version FROM boms WHERE product_id = p.id AND is_active = 1 ORDER BY id DESC LIMIT 1) as active_bom_version
             FROM products p
             WHERE p.is_active = 1
             ORDER BY p.name ASC
-        ");
+        ');
 
         return [
             'formula' => $formula,
@@ -1226,7 +1235,7 @@ class MasterController extends Controller
                 JOIN products p ON p.id = b.product_id
                 WHERE b.id = :id
             SQL, ['id' => $bomId]);
-            if (!$bom) {
+            if (! $bom) {
                 throw new \RuntimeException('BOM tidak ditemukan.');
             }
             $product = [
@@ -1249,13 +1258,13 @@ class MasterController extends Controller
 
         if ($formulaId > 0) {
             $formula = FormulaCatalogService::getFormulaDetail($formulaId);
-            if (!$formula) {
+            if (! $formula) {
                 throw new \RuntimeException('Formula katalog tidak ditemukan.');
             }
         }
 
         if ($bomId === 0 && $formula) {
-            $items = array_map(static fn(array $item): array => [
+            $items = array_map(static fn (array $item): array => [
                 'material_code' => $item['material_code'],
                 'material_name' => $item['material_code'],
                 'quantity_per_batch' => null,
@@ -1293,7 +1302,7 @@ class MasterController extends Controller
             ];
         }
 
-        if (!$formula && !$bom) {
+        if (! $formula && ! $bom) {
             throw new \InvalidArgumentException('Pilih BOM atau formula yang valid.');
         }
 
@@ -1321,31 +1330,33 @@ class MasterController extends Controller
 
     public static function suppliers(): array
     {
-        $suppliers = Database::select("
+        $suppliers = Database::select('
             SELECT s.*, 
                    (SELECT COUNT(DISTINCT material_id) FROM material_suppliers WHERE supplier_id = s.id) as material_count
             FROM suppliers s
             ORDER BY s.id ASC
-        ");
+        ');
 
         return ['suppliers' => $suppliers];
     }
 
     public static function deleteMaterial(int $id, int $userId): void
     {
-        $mat = Database::selectOne("SELECT name, code FROM materials WHERE id = :id", ['id' => $id]);
-        if (!$mat) throw new \RuntimeException("Bahan baku tidak ditemukan.");
+        $mat = Database::selectOne('SELECT name, code FROM materials WHERE id = :id', ['id' => $id]);
+        if (! $mat) {
+            throw new \RuntimeException('Bahan baku tidak ditemukan.');
+        }
 
-        $bomUsage = Database::selectOne("SELECT COUNT(*) as count FROM bom_items WHERE material_id = :id", ['id' => $id]);
+        $bomUsage = Database::selectOne('SELECT COUNT(*) as count FROM bom_items WHERE material_id = :id', ['id' => $id]);
         if (($bomUsage['count'] ?? 0) > 0) {
             throw new \RuntimeException("Tidak dapat menghapus bahan baku '{$mat['name']}' karena terdaftar dalam formula BOM aktif.");
         }
 
         Database::beginTransaction();
         try {
-            Database::statement("DELETE FROM inventory_batches WHERE material_id = :id", ['id' => $id]);
-            Database::statement("DELETE FROM stock_movements WHERE material_id = :id", ['id' => $id]);
-            Database::statement("DELETE FROM materials WHERE id = :id", ['id' => $id]);
+            Database::statement('DELETE FROM inventory_batches WHERE material_id = :id', ['id' => $id]);
+            Database::statement('DELETE FROM stock_movements WHERE material_id = :id', ['id' => $id]);
+            Database::statement('DELETE FROM materials WHERE id = :id', ['id' => $id]);
 
             Database::insert('audit_logs', [
                 'user_id' => $userId,
@@ -1364,17 +1375,19 @@ class MasterController extends Controller
 
     public static function deleteProduct(int $id, int $userId): void
     {
-        $p = Database::selectOne("SELECT name, code FROM products WHERE id = :id", ['id' => $id]);
-        if (!$p) throw new \RuntimeException("Produk jadi tidak ditemukan.");
+        $p = Database::selectOne('SELECT name, code FROM products WHERE id = :id', ['id' => $id]);
+        if (! $p) {
+            throw new \RuntimeException('Produk jadi tidak ditemukan.');
+        }
 
         Database::beginTransaction();
         try {
-            $boms = Database::select("SELECT id FROM boms WHERE product_id = :id", ['id' => $id]);
+            $boms = Database::select('SELECT id FROM boms WHERE product_id = :id', ['id' => $id]);
             foreach ($boms as $b) {
-                Database::statement("DELETE FROM bom_items WHERE bom_id = :bom_id", ['bom_id' => $b['id']]);
+                Database::statement('DELETE FROM bom_items WHERE bom_id = :bom_id', ['bom_id' => $b['id']]);
             }
-            Database::statement("DELETE FROM boms WHERE product_id = :id", ['id' => $id]);
-            Database::statement("DELETE FROM products WHERE id = :id", ['id' => $id]);
+            Database::statement('DELETE FROM boms WHERE product_id = :id', ['id' => $id]);
+            Database::statement('DELETE FROM products WHERE id = :id', ['id' => $id]);
 
             Database::insert('audit_logs', [
                 'user_id' => $userId,
@@ -1393,13 +1406,15 @@ class MasterController extends Controller
 
     public static function deleteBom(int $id, int $userId): void
     {
-        $b = Database::selectOne("SELECT b.version, p.name as product_name FROM boms b JOIN products p ON p.id = b.product_id WHERE b.id = :id", ['id' => $id]);
-        if (!$b) throw new \RuntimeException("Formula BOM tidak ditemukan.");
+        $b = Database::selectOne('SELECT b.version, p.name as product_name FROM boms b JOIN products p ON p.id = b.product_id WHERE b.id = :id', ['id' => $id]);
+        if (! $b) {
+            throw new \RuntimeException('Formula BOM tidak ditemukan.');
+        }
 
         Database::beginTransaction();
         try {
-            Database::statement("DELETE FROM bom_items WHERE bom_id = :id", ['id' => $id]);
-            Database::statement("DELETE FROM boms WHERE id = :id", ['id' => $id]);
+            Database::statement('DELETE FROM bom_items WHERE bom_id = :id', ['id' => $id]);
+            Database::statement('DELETE FROM boms WHERE id = :id', ['id' => $id]);
 
             Database::insert('audit_logs', [
                 'user_id' => $userId,
@@ -1418,13 +1433,15 @@ class MasterController extends Controller
 
     public static function deleteSupplier(int $id, int $userId): void
     {
-        $s = Database::selectOne("SELECT name, code FROM suppliers WHERE id = :id", ['id' => $id]);
-        if (!$s) throw new \RuntimeException("Supplier tidak ditemukan.");
+        $s = Database::selectOne('SELECT name, code FROM suppliers WHERE id = :id', ['id' => $id]);
+        if (! $s) {
+            throw new \RuntimeException('Supplier tidak ditemukan.');
+        }
 
         Database::beginTransaction();
         try {
-            Database::statement("UPDATE materials SET preferred_supplier_id = NULL WHERE preferred_supplier_id = :id", ['id' => $id]);
-            Database::statement("DELETE FROM suppliers WHERE id = :id", ['id' => $id]);
+            Database::statement('UPDATE materials SET preferred_supplier_id = NULL WHERE preferred_supplier_id = :id', ['id' => $id]);
+            Database::statement('DELETE FROM suppliers WHERE id = :id', ['id' => $id]);
 
             Database::insert('audit_logs', [
                 'user_id' => $userId,
@@ -1443,7 +1460,7 @@ class MasterController extends Controller
 
     public static function aiFormulationAdvisor(?int $productId = null): array
     {
-        $products = Database::select("SELECT id, code, name, category, standard_batch_size, unit FROM products ORDER BY id ASC");
+        $products = Database::select('SELECT id, code, name, category, standard_batch_size, unit FROM products ORDER BY id ASC');
         if (empty($products)) {
             return [
                 'products' => [],
@@ -1463,11 +1480,11 @@ class MasterController extends Controller
             ];
         }
 
-        if (!$productId || $productId <= 0) {
+        if (! $productId || $productId <= 0) {
             $productId = (int) $products[0]['id'];
         }
 
-        $recommendationData = \App\Services\BomRecommendationService::recommendForProduct($productId);
+        $recommendationData = BomRecommendationService::recommendForProduct($productId);
 
         return array_merge([
             'products' => $products,
@@ -1486,7 +1503,7 @@ class MasterController extends Controller
                 'SELECT * FROM boms WHERE id = :id AND product_id = :product_id',
                 ['id' => $sourceBomId, 'product_id' => $productId]
             );
-            if (!$product || !$sourceBom) {
+            if (! $product || ! $sourceBom) {
                 throw new \InvalidArgumentException('Formula alternatif tersimpan tidak valid untuk produk ini.');
             }
 
@@ -1513,12 +1530,12 @@ class MasterController extends Controller
             Database::commit();
 
             $userName = $_SESSION['user_name'] ?? 'R&D Specialist';
-            \App\Services\NotificationService::record(
+            NotificationService::record(
                 'RD',
                 'BOM_AI_APPROVED',
                 "Formula BOM Diaktifkan: {$version}",
                 "Tim R&D ({$userName}) mengaktifkan formula BOM tersimpan {$version} untuk {$prodName}. Pastikan validasi R&D/QC telah dilakukan sebelum produksi.",
-                "/master/boms",
+                '/master/boms',
                 $userId,
                 $userName,
                 true,

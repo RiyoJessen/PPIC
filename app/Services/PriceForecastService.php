@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -41,19 +42,19 @@ class PriceForecastService
         bool $syncMasterCost = true
     ): int {
         if ($materialId <= 0 || $marketPrice <= 0) {
-            throw new \InvalidArgumentException("Bahan baku dan harga pasar harus valid (> 0).");
+            throw new \InvalidArgumentException('Bahan baku dan harga pasar harus valid (> 0).');
         }
 
-        if (!preg_match('/^\d{4}-\d{2}$/', $priceMonth)) {
+        if (! preg_match('/^\d{4}-\d{2}$/', $priceMonth)) {
             $priceMonth = date('Y-m');
         }
 
-        $recordedDate = ($priceMonth === date('Y-m')) ? date('Y-m-d') : ($priceMonth . '-15');
+        $recordedDate = ($priceMonth === date('Y-m')) ? date('Y-m-d') : ($priceMonth.'-15');
         $cleanSource = trim($source) !== '' ? trim($source) : 'Input Harga Pasar Manual';
         $cleanNotes = trim($notes);
 
         $existing = Database::selectOne(
-            "SELECT id FROM material_price_histories WHERE material_id = :mid AND price_month = :pm ORDER BY id DESC LIMIT 1",
+            'SELECT id FROM material_price_histories WHERE material_id = :mid AND price_month = :pm ORDER BY id DESC LIMIT 1',
             ['mid' => $materialId, 'pm' => $priceMonth]
         );
 
@@ -84,7 +85,7 @@ class PriceForecastService
             ], 'id = :id', ['id' => $materialId]);
         }
 
-        $mat = Database::selectOne("SELECT name, code, unit FROM materials WHERE id = :id", ['id' => $materialId]);
+        $mat = Database::selectOne('SELECT name, code, unit FROM materials WHERE id = :id', ['id' => $materialId]);
         $matLabel = $mat ? "{$mat['name']} ({$mat['code']})" : "ID #{$materialId}";
         $formattedPrice = number_format($marketPrice, 0, ',', '.');
 
@@ -92,7 +93,7 @@ class PriceForecastService
             'user_id' => $userId,
             'action' => 'RECORD_MARKET_PRICE',
             'module' => 'AI Price Forecast',
-            'description' => "Mencatat harga pasar {$matLabel} periode {$priceMonth} sebesar Rp {$formattedPrice}/" . ($mat['unit'] ?? 'Kg') . " (Sumber: {$cleanSource}).",
+            'description' => "Mencatat harga pasar {$matLabel} periode {$priceMonth} sebesar Rp {$formattedPrice}/".($mat['unit'] ?? 'Kg')." (Sumber: {$cleanSource}).",
             'ip_address' => '127.0.0.1',
             'created_at' => date('Y-m-d H:i:s'),
         ]);
@@ -107,28 +108,28 @@ class PriceForecastService
     {
         self::seedIfEmpty();
 
-        $material = Database::selectOne("
+        $material = Database::selectOne('
             SELECT m.*, c.name as category_name, s.name as supplier_name
             FROM materials m
             LEFT JOIN categories c ON c.id = m.category_id
             LEFT JOIN suppliers s ON s.id = m.preferred_supplier_id
             WHERE m.id = :id
-        ", ['id' => $materialId]);
+        ', ['id' => $materialId]);
 
-        if (!$material) {
-            throw new \RuntimeException("Bahan baku tidak ditemukan.");
+        if (! $material) {
+            throw new \RuntimeException('Bahan baku tidak ditemukan.');
         }
 
-        $history = Database::select("
+        $history = Database::select('
             SELECT * FROM material_price_histories
             WHERE material_id = :mid
             ORDER BY price_month ASC
             LIMIT 12
-        ", ['mid' => $materialId]);
+        ', ['mid' => $materialId]);
 
         // Fallback jika belum ada histori sama sekali
         $currentPrice = (float) ($material['unit_cost'] ?? 0);
-        if (!empty($history)) {
+        if (! empty($history)) {
             $lastRow = end($history);
             $currentPrice = (float) $lastRow['market_price'];
             $lastMonthStr = (string) $lastRow['price_month'];
@@ -143,12 +144,12 @@ class PriceForecastService
             ]];
         }
 
-        $nextMonthTs = strtotime($lastMonthStr . '-01 +1 month');
+        $nextMonthTs = strtotime($lastMonthStr.'-01 +1 month');
         $nextMonthYm = date('Y-m', $nextMonthTs);
         $nextMonthLabel = self::formatMonthFull($nextMonthYm);
         $nextMonthShort = self::formatMonthShort($nextMonthYm);
 
-        $prices = array_map(fn($h) => (float) $h['market_price'], $history);
+        $prices = array_map(fn ($h) => (float) $h['market_price'], $history);
         $n = count($prices);
 
         // 1. Regresi Linear (OLS) atas indeks waktu 0..(n-1)
@@ -200,7 +201,7 @@ class PriceForecastService
             $forecastPrice = round($forecastPrice / 10) * 10;
 
             // 4. Volatilitas (Standar Deviasi % perubahan bulanan) -> Rentang Estimasi & Keyakinan
-            $meanPct = !empty($pctChanges) ? array_sum($pctChanges) / count($pctChanges) : 0.0;
+            $meanPct = ! empty($pctChanges) ? array_sum($pctChanges) / count($pctChanges) : 0.0;
             $variance = 0.0;
             foreach ($pctChanges as $pc) {
                 $variance += pow($pc - $meanPct, 2);
@@ -268,7 +269,7 @@ class PriceForecastService
             $chartLabels[] = self::formatMonthShort((string) $h['price_month']);
             $chartHistorical[] = (float) $h['market_price'];
         }
-        $chartLabels[] = $nextMonthShort . ' (Ramalan)';
+        $chartLabels[] = $nextMonthShort.' (Ramalan)';
 
         $result = [
             'material_id' => $materialId,
@@ -305,7 +306,7 @@ class PriceForecastService
 
         // Narasi analisis pasar (Gemini API Live jika aktif & diminta, atau Heuristik Industri Kimia)
         $apiKey = AppConfig::getGeminiApiKey();
-        if ($useGemini && !empty($apiKey)) {
+        if ($useGemini && ! empty($apiKey)) {
             $aiInfo = self::callGeminiPriceNarrative($result, $apiKey);
         } else {
             $aiInfo = self::generateLocalPriceNarrative($result);
@@ -360,6 +361,7 @@ class PriceForecastService
         }
 
         $count = count($forecasts);
+
         return [
             'items' => $forecasts,
             'summary' => [
@@ -381,10 +383,10 @@ class PriceForecastService
     {
         $mat = $pf['material'];
         $model = AppConfig::getGeminiModel();
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key=" . urlencode($apiKey);
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key=".urlencode($apiKey);
 
         $historyText = implode(', ', array_map(
-            fn($h) => "{$h['price_month']}: Rp " . number_format((float) $h['market_price'], 0, ',', '.'),
+            fn ($h) => "{$h['price_month']}: Rp ".number_format((float) $h['market_price'], 0, ',', '.'),
             $pf['history']
         ));
 
@@ -436,7 +438,7 @@ PROMPT;
             if ($text) {
                 return [
                     'narrative' => trim($text),
-                    'source' => 'Gemini API Live (' . $model . ')',
+                    'source' => 'Gemini API Live ('.$model.')',
                     'drivers' => $local['drivers'],
                 ];
             }
@@ -475,24 +477,24 @@ PROMPT;
         $drivers = $driversMap[$code] ?? ['Tren harga historis 6 bulan terakhir', 'Dinamika pasokan & biaya logistik kimia industri'];
 
         if ($pf['trend_direction'] === 'naik') {
-            $sign = '+' . number_format($pct, 2, ',', '.');
+            $sign = '+'.number_format($pct, 2, ',', '.');
             $deltaText = $pf['budget_delta'] > 0
-                ? ' Jika kuantitas rekomendasi Q dibeli pada bulan ini (lock harga), perusahaan berpotensi menghemat anggaran sekitar **Rp ' . number_format($pf['budget_delta'], 0, ',', '.') . '**.'
+                ? ' Jika kuantitas rekomendasi Q dibeli pada bulan ini (lock harga), perusahaan berpotensi menghemat anggaran sekitar **Rp '.number_format($pf['budget_delta'], 0, ',', '.').'**.'
                 : '';
             $narrative = "Berdasarkan regresi tren historis dan momentum pasar 6 bulan terakhir, harga pasar **{$name}** pada **{$nextMonth}** diproyeksikan naik **{$sign}%** dari Rp {$cur}/{$unit} menjadi **Rp {$fcast}/{$unit}** (rentang estimasi Rp {$low} – Rp {$high}/{$unit}). Tekanan kenaikan terutama dipengaruhi oleh {$drivers[0]}.\n\n"
-                . "Rekomendasi PPIC: pertimbangkan meninjau waktu kebutuhan dan harga acuan dari {$supplier} sebelum perubahan harga bulan depan.{$deltaText}";
+                ."Rekomendasi PPIC: pertimbangkan meninjau waktu kebutuhan dan harga acuan dari {$supplier} sebelum perubahan harga bulan depan.{$deltaText}";
         } elseif ($pf['trend_direction'] === 'turun') {
             $pctStr = number_format($pct, 2, ',', '.');
             $saveWait = abs($pf['budget_delta']);
             $waitText = $saveWait > 0
-                ? ' Pembelian bertahap berpotensi menghemat sekitar **Rp ' . number_format($saveWait, 0, ',', '.') . '** pada porsi kebutuhan non-darurat.'
+                ? ' Pembelian bertahap berpotensi menghemat sekitar **Rp '.number_format($saveWait, 0, ',', '.').'** pada porsi kebutuhan non-darurat.'
                 : '';
             $narrative = "Model proyeksi menunjukkan tren harga pasar **{$name}** pada **{$nextMonth}** berpotensi melandai **{$pctStr}%** dari Rp {$cur}/{$unit} menuju **Rp {$fcast}/{$unit}** (rentang Rp {$low} – Rp {$high}/{$unit}). Penurunan ini sejalan dengan {$drivers[0]}.\n\n"
-                . "Rekomendasi PPIC: hindari kebutuhan berlebih pada harga tinggi; gunakan proyeksi ini sebagai bahan pertimbangan waktu pemenuhan kebutuhan bersama {$supplier}.{$waitText}";
+                ."Rekomendasi PPIC: hindari kebutuhan berlebih pada harga tinggi; gunakan proyeksi ini sebagai bahan pertimbangan waktu pemenuhan kebutuhan bersama {$supplier}.{$waitText}";
         } else {
-            $pctStr = ($pct >= 0 ? '+' : '') . number_format($pct, 2, ',', '.');
+            $pctStr = ($pct >= 0 ? '+' : '').number_format($pct, 2, ',', '.');
             $narrative = "Harga pasar **{$name}** pada **{$nextMonth}** diproyeksikan bergerak **stabil** ({$pctStr}%) di kisaran **Rp {$fcast}/{$unit}** (rentang Rp {$low} – Rp {$high}/{$unit}, dibanding bulan ini Rp {$cur}/{$unit}). Kondisi ini didukung oleh {$drivers[0]}.\n\n"
-                . "Rekomendasi PPIC: belum ada urgensi perubahan waktu pemenuhan. Pantau kebutuhan, minimum stok, dan harga acuan {$supplier}.";
+                ."Rekomendasi PPIC: belum ada urgensi perubahan waktu pemenuhan. Pantau kebutuhan, minimum stok, dan harga acuan {$supplier}.";
         }
 
         return [
@@ -504,17 +506,19 @@ PROMPT;
 
     public static function formatMonthShort(string $ym): string
     {
-        if (!preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
+        if (! preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
             return $ym;
         }
-        return (self::MONTHS_ID[$m[2]] ?? $m[2]) . ' ' . $m[1];
+
+        return (self::MONTHS_ID[$m[2]] ?? $m[2]).' '.$m[1];
     }
 
     public static function formatMonthFull(string $ym): string
     {
-        if (!preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
+        if (! preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
             return $ym;
         }
-        return (self::MONTHS_FULL_ID[$m[2]] ?? $m[2]) . ' ' . $m[1];
+
+        return (self::MONTHS_FULL_ID[$m[2]] ?? $m[2]).' '.$m[1];
     }
 }

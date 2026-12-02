@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -13,9 +14,9 @@ class SalesForecastService
      */
     public static function generateForecast12Months(int $productId, int $targetYear, int $userId): array
     {
-        $product = Database::selectOne("SELECT * FROM products WHERE id = :id", ['id' => $productId]);
-        if (!$product) {
-            throw new \RuntimeException("Produk tidak ditemukan.");
+        $product = Database::selectOne('SELECT * FROM products WHERE id = :id', ['id' => $productId]);
+        if (! $product) {
+            throw new \RuntimeException('Produk tidak ditemukan.');
         }
 
         // Ambil agregasi penjualan per bulan (YYYY-MM) dari sales_histories (fulfilled & confirmed_so)
@@ -32,7 +33,7 @@ class SalesForecastService
         }
 
         $n = count($rows);
-        $ys = array_map(fn($r) => (float) $r['qty'], $rows);
+        $ys = array_map(fn ($r) => (float) $r['qty'], $rows);
         $meanY = array_sum($ys) / $n;
 
         // Hitung OLS Linear Trend (slope & intercept)
@@ -71,7 +72,7 @@ class SalesForecastService
         }
         $seasonalIndex = [];
         for ($m = 1; $m <= 12; $m++) {
-            if (!empty($monthBuckets[$m]) && $meanY > 0) {
+            if (! empty($monthBuckets[$m]) && $meanY > 0) {
                 $mAvg = array_sum($monthBuckets[$m]) / count($monthBuckets[$m]);
                 // Blend 60% musiman aktual + 40% baseline 1.0 agar halus
                 $rawIdx = $mAvg / $meanY;
@@ -88,15 +89,15 @@ class SalesForecastService
             $xFuture = (float) ($n + $m);
             $trendBase = max($meanY * 0.35, $intercept + ($slope * $xFuture));
             $projected = round(max(0.0, $trendBase * $seasonalIndex[$m]), 0);
-            $months['m' . $m] = $projected;
+            $months['m'.$m] = $projected;
             $total += $projected;
         }
 
         $methodLabel = $n >= 3 ? 'auto_trend' : 'auto_average';
-        $note = "Dihitung otomatis dari {$n} bulan riwayat penjualan aktual (rata-rata " . number_format($meanY, 0, ',', '.') . " {$product['unit']}/bln).";
+        $note = "Dihitung otomatis dari {$n} bulan riwayat penjualan aktual (rata-rata ".number_format($meanY, 0, ',', '.')." {$product['unit']}/bln).";
 
         $existing = Database::selectOne(
-            "SELECT id FROM sales_forecasts WHERE product_id = :pid AND forecast_year = :yr",
+            'SELECT id FROM sales_forecasts WHERE product_id = :pid AND forecast_year = :yr',
             ['pid' => $productId, 'yr' => $targetYear]
         );
 
@@ -122,7 +123,7 @@ class SalesForecastService
             'user_id' => $userId,
             'action' => 'GENERATE_SALES_FORECAST',
             'module' => 'Forecast Sales',
-            'description' => "Generate Forecast Sales 12 Bulan ({$targetYear}) otomatis untuk {$product['name']}: total " . number_format($total, 0, ',', '.') . " {$product['unit']}.",
+            'description' => "Generate Forecast Sales 12 Bulan ({$targetYear}) otomatis untuk {$product['name']}: total ".number_format($total, 0, ',', '.')." {$product['unit']}.",
             'ip_address' => '127.0.0.1',
             'created_at' => date('Y-m-d H:i:s'),
         ]);
@@ -136,7 +137,7 @@ class SalesForecastService
      */
     public static function importSalesCsv(string $csvContent, int $userId): int
     {
-        $lines = explode("\n", str_replace("\r", "", trim($csvContent)));
+        $lines = explode("\n", str_replace("\r", '', trim($csvContent)));
         if (count($lines) < 2) {
             return 0;
         }
@@ -146,12 +147,16 @@ class SalesForecastService
 
         Database::beginTransaction();
         try {
-            $seqBase = (int) (Database::selectOne("SELECT COUNT(*) as c FROM sales_histories")['c'] ?? 0);
+            $seqBase = (int) (Database::selectOne('SELECT COUNT(*) as c FROM sales_histories')['c'] ?? 0);
 
             foreach ($lines as $line) {
-                if (trim($line) === '') continue;
+                if (trim($line) === '') {
+                    continue;
+                }
                 $row = str_getcsv($line);
-                if (count($row) < 3) continue;
+                if (count($row) < 3) {
+                    continue;
+                }
 
                 $prodCode = trim((string) ($row[0] ?? ''));
                 $saleMonth = trim((string) ($row[1] ?? ''));
@@ -160,8 +165,10 @@ class SalesForecastService
                 $customer = trim((string) ($row[4] ?? '')) ?: 'Pelanggan Aktual';
                 $notes = trim((string) ($row[5] ?? 'Impor CSV Riwayat Penjualan'));
 
-                if ($prodCode === '' || $qty <= 0) continue;
-                if (!preg_match('/^\d{4}-\d{2}$/', $saleMonth)) {
+                if ($prodCode === '' || $qty <= 0) {
+                    continue;
+                }
+                if (! preg_match('/^\d{4}-\d{2}$/', $saleMonth)) {
                     // Coba parsing tanggal YYYY-MM-DD
                     if (preg_match('/^(\d{4}-\d{2})-\d{2}$/', $saleMonth, $mm)) {
                         $saleMonth = $mm[1];
@@ -171,8 +178,8 @@ class SalesForecastService
                 }
 
                 // Cari produk berdasarkan kode; jika belum ada, buat otomatis agar impor lancar
-                $product = Database::selectOne("SELECT id FROM products WHERE code = :code", ['code' => $prodCode]);
-                if (!$product) {
+                $product = Database::selectOne('SELECT id FROM products WHERE code = :code', ['code' => $prodCode]);
+                if (! $product) {
                     $prodId = Database::insert('products', [
                         'code' => $prodCode,
                         'name' => $prodCode,
@@ -187,8 +194,8 @@ class SalesForecastService
                 }
 
                 $seqBase++;
-                $docNumber = 'SLS-' . str_replace('-', '', $saleMonth) . '-' . str_pad((string) $seqBase, 4, '0', STR_PAD_LEFT);
-                $saleDate = $saleMonth . '-15';
+                $docNumber = 'SLS-'.str_replace('-', '', $saleMonth).'-'.str_pad((string) $seqBase, 4, '0', STR_PAD_LEFT);
+                $saleDate = $saleMonth.'-15';
 
                 Database::insert('sales_histories', [
                     'doc_number' => $docNumber,
@@ -218,6 +225,7 @@ class SalesForecastService
             ]);
 
             Database::commit();
+
             return $count;
         } catch (\Throwable $e) {
             Database::rollBack();
@@ -230,7 +238,7 @@ class SalesForecastService
      */
     public static function evaluateForecastToRawMaterials(int $year): array
     {
-        $forecasts = Database::select("
+        $forecasts = Database::select('
             SELECT sf.*, p.code as product_code, p.name as product_name, p.unit as product_unit,
                    p.standard_batch_size, COALESCE(psb.current_qty, 0) as finished_good_stock
             FROM sales_forecasts sf
@@ -238,7 +246,7 @@ class SalesForecastService
             LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
             WHERE sf.forecast_year = :yr
             ORDER BY sf.id DESC
-        ", ['yr' => $year]);
+        ', ['yr' => $year]);
 
         $stockSummary = InventoryService::getMaterialStockSummary();
         $stockById = [];
@@ -251,7 +259,7 @@ class SalesForecastService
             $pid = (int) $fc['product_id'];
             $forecastDemand = 0.0;
             for ($month = 1; $month <= 12; $month++) {
-                $forecastDemand += max(0.0, (float) ($fc['m' . $month] ?? 0));
+                $forecastDemand += max(0.0, (float) ($fc['m'.$month] ?? 0));
             }
             if ($forecastDemand <= 0) {
                 $forecastDemand = max(0.0, (float) ($fc['total_12m_qty'] ?? 0));
@@ -259,9 +267,9 @@ class SalesForecastService
             $finishedGoodStock = max(0.0, (float) $fc['finished_good_stock']);
             $netProduction = max(0.0, $forecastDemand - $finishedGoodStock);
 
-            $bom = Database::selectOne("
+            $bom = Database::selectOne('
                 SELECT * FROM boms WHERE product_id = :pid AND is_active = 1 ORDER BY id DESC LIMIT 1
-            ", ['pid' => $pid]);
+            ', ['pid' => $pid]);
 
             $allBoms = Database::select(
                 'SELECT * FROM boms WHERE product_id = :pid ORDER BY id DESC',
@@ -286,7 +294,7 @@ class SalesForecastService
                     <=> [$b['shortage_count'], -$b['covered_item_count'], $b['estimated_replenishment_cost']];
             });
 
-            $hasFormula = $activeEvaluation !== null && !empty($activeEvaluation['rm_requirements']);
+            $hasFormula = $activeEvaluation !== null && ! empty($activeEvaluation['rm_requirements']);
             $shortageCount = $activeEvaluation['shortage_count'] ?? 0;
 
             $results[] = [
@@ -298,7 +306,7 @@ class SalesForecastService
                 'required_batches' => $activeEvaluation['required_batches'] ?? 0,
                 'has_formula' => $hasFormula,
                 'bom' => $activeEvaluation['bom'] ?? null,
-                'rm_status' => !$hasFormula
+                'rm_status' => ! $hasFormula
                     ? 'no_formula'
                     : ($netProduction <= 0
                         ? 'not_required'
@@ -314,13 +322,13 @@ class SalesForecastService
 
     private static function evaluateBomForProduction(array $bom, float $netProduction, array $forecast, array $stockById): array
     {
-        $bomItems = Database::select("
+        $bomItems = Database::select('
             SELECT bi.*, m.code as material_code, m.name as material_name, m.unit as material_unit,
                    m.unit_cost, m.lead_time_days
             FROM bom_items bi
             JOIN materials m ON m.id = bi.material_id
             WHERE bi.bom_id = :bid
-        ", ['bid' => $bom['id']]);
+        ', ['bid' => $bom['id']]);
 
         $batchSize = max(1.0, (float) ($bom['batch_size'] ?: $forecast['standard_batch_size'] ?: 1000));
         $requiredBatches = $netProduction > 0 ? (int) ceil($netProduction / $batchSize) : 0;

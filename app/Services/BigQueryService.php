@@ -3,18 +3,22 @@
 namespace App\Services;
 
 use App\Config\AppConfig;
-use Google\Cloud\BigQuery\BigQueryClient;
 use Google\Auth\HttpHandler\HttpHandlerFactory;
+use Google\Cloud\BigQuery\BigQueryClient;
 use GuzzleHttp\Client;
 
 class BigQueryService
 {
     protected BigQueryClient $client;
+
     protected string $projectId;
+
     protected string $dataset;
 
     const BQ_TABLE = '`lautan-luas-big-data-project1.shared_view.VW_COPA_DIST_LTL`';
+
     public const SALES_HISTORY_START_DATE = '2025-09-01';
+
     public const SALES_HISTORY_END_DATE = '2026-09-30';
 
     public function __construct()
@@ -34,23 +38,22 @@ class BigQueryService
         );
 
         // Ubah path relatif menjadi path absolut dari root project
-        if (!str_starts_with($keyFile, '/') && !preg_match('/^[A-Za-z]:[\\\\\/]/', $keyFile)) {
-            $keyFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR .
+        if (! str_starts_with($keyFile, '/') && ! preg_match('/^[A-Za-z]:[\\\\\/]/', $keyFile)) {
+            $keyFile = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.
                 str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $keyFile);
         }
 
-        if (!file_exists($keyFile)) {
+        if (! file_exists($keyFile)) {
             throw new \RuntimeException(
-                'File kredensial BigQuery tidak ditemukan: ' . $keyFile
+                'File kredensial BigQuery tidak ditemukan: '.$keyFile
             );
         }
 
+        $caBundle = dirname(__DIR__, 2).'/storage/app/certs/cacert.pem';
 
-        $caBundle = dirname(__DIR__, 2) . '/storage/app/certs/cacert.pem';
-
-        if (!is_file($caBundle)) {
+        if (! is_file($caBundle)) {
             throw new \RuntimeException(
-                'File CA Bundle tidak ditemukan: ' . $caBundle
+                'File CA Bundle tidak ditemukan: '.$caBundle
             );
         }
 
@@ -71,7 +74,6 @@ class BigQueryService
             'authHttpHandler' => $httpHandler,
         ]);
 
-     
     }
 
     // =========================================================
@@ -83,16 +85,16 @@ class BigQueryService
         $queryJobConfig->useLegacySql(false);
         $queryJobConfig->useQueryCache(true);
 
-        if (!empty($params)) {
+        if (! empty($params)) {
             $queryJobConfig->parameters($params);
         }
 
         $queryResults = $this->client->runQuery($queryJobConfig, [
             'maxResults' => 10000,
-            'timeoutMs'  => 120000,
+            'timeoutMs' => 120000,
         ]);
 
-        $rows    = [];
+        $rows = [];
         $skipped = 0;
 
         foreach ($queryResults as $row) {
@@ -111,13 +113,14 @@ class BigQueryService
                         }
                     } catch (\Throwable $cellErr) {
                         $safeRow[$key] = null;
-                        error_log("BigQuery cell parse error [{$key}]: " . $cellErr->getMessage());
+                        error_log("BigQuery cell parse error [{$key}]: ".$cellErr->getMessage());
                     }
                 }
                 $rows[] = $safeRow;
             } catch (\Throwable $e) {
                 $skipped++;
-                error_log("BigQuery row skipped: " . $e->getMessage());
+                error_log('BigQuery row skipped: '.$e->getMessage());
+
                 continue;
             }
         }
@@ -131,7 +134,7 @@ class BigQueryService
         $limit = max(1, min($limit, 100));
         $offset = max(0, $offset);
 
-        $sql = "
+        $sql = '
             SELECT
                 CAST(PRODUCT_NUMBER AS STRING) AS PRODUCT_NUMBER,
                 CAST(PRODUCT_NAME AS STRING) AS PRODUCT_NAME,
@@ -143,7 +146,7 @@ class BigQueryService
                 CAST(QTY_DELIVERED_KG AS STRING) AS QTY_DELIVERED_KG,
                 CAST(NET_REVENUE AS STRING) AS NET_REVENUE,
                 COUNT(*) OVER() AS total_count
-            FROM " . self::BQ_TABLE . "
+            FROM '.self::BQ_TABLE."
             {$whereClause}
             ORDER BY
                 DATA_DATE DESC,
@@ -166,7 +169,7 @@ class BigQueryService
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
         $rows = $this->query(
-            'SELECT COUNT(*) AS total FROM ' . self::BQ_TABLE . ' ' . $whereClause,
+            'SELECT COUNT(*) AS total FROM '.self::BQ_TABLE.' '.$whereClause,
             $params
         );
 
@@ -181,37 +184,37 @@ class BigQueryService
             'period_end' => $filters['end_date'],
         ];
 
-        if (!empty($filters['search'])) {
-            $conditions[] = "(
+        if (! empty($filters['search'])) {
+            $conditions[] = '(
                 STRPOS(LOWER(CAST(PRODUCT_NUMBER AS STRING)), LOWER(@search)) > 0
                 OR STRPOS(LOWER(CAST(PRODUCT_NAME AS STRING)), LOWER(@search)) > 0
-            )";
+            )';
             $params['search'] = $filters['search'];
         }
 
-        return ['WHERE ' . implode(' AND ', $conditions), $params];
+        return ['WHERE '.implode(' AND ', $conditions), $params];
     }
 
     private function buildPeriodClause(array &$params): string
-{
-    $startYear  = $_SESSION['period_start_year'] ?? null;;
-    $startMonth = $_SESSION['period_start_month'] ?? null;
-    $endYear    = $_SESSION['period_end_year'] ?? null;
-    $endMonth   = $_SESSION['period_end_month'] ?? null;
+    {
+        $startYear = $_SESSION['period_start_year'] ?? null;
+        $startMonth = $_SESSION['period_start_month'] ?? null;
+        $endYear = $_SESSION['period_end_year'] ?? null;
+        $endMonth = $_SESSION['period_end_month'] ?? null;
 
-    if (!$startYear || !$startMonth || !$endYear || !$endMonth) {
-        return '';
+        if (! $startYear || ! $startMonth || ! $endYear || ! $endMonth) {
+            return '';
+        }
+
+        // PERIOD_YM is stored as STRING '202502' — compare directly as strings.
+        // Lexicographic order works correctly for YYYYMM format.
+        $startYM = sprintf('%04d%02d', $startYear, $startMonth);
+        $endYM = sprintf('%04d%02d', $endYear, $endMonth);
+
+        // Use literal values in the query — NOT named parameters with type structs.
+        // Named parameters with ['value'=>..., 'type'=>...] cause the STRUCT cast error.
+        return "PERIOD_YM >= '{$startYM}' AND PERIOD_YM <= '{$endYM}'";
     }
-
-    // PERIOD_YM is stored as STRING '202502' — compare directly as strings.
-    // Lexicographic order works correctly for YYYYMM format.
-    $startYM = sprintf('%04d%02d', $startYear, $startMonth);
-    $endYM   = sprintf('%04d%02d', $endYear,   $endMonth);
-
-    // Use literal values in the query — NOT named parameters with type structs.
-    // Named parameters with ['value'=>..., 'type'=>...] cause the STRUCT cast error.
-    return "PERIOD_YM >= '{$startYM}' AND PERIOD_YM <= '{$endYM}'";
-}
 
     // =========================================================
     // GET SALES DATA
@@ -222,7 +225,7 @@ class BigQueryService
     // =========================================================
     public function getSalesData(array $filters = [], int $limit = 0, int $offset = 0): array
     {
-        $where  = [];
+        $where = [];
         $params = [];
 
         // ── Session-based period range (primary filter) ──
@@ -232,35 +235,35 @@ class BigQueryService
         }
 
         // ── Optional explicit filters (can further narrow period range) ──
-        if (!empty($filters['year'])) {
-            $where[]        = 'FISCAL_YEAR = @year';
+        if (! empty($filters['year'])) {
+            $where[] = 'FISCAL_YEAR = @year';
             $params['year'] = ['value' => (string) $filters['year'], 'type' => 'STRING'];
         }
-        if (!empty($filters['month'])) {
-            $where[]         = 'PERIOD_MONTH = @month';
+        if (! empty($filters['month'])) {
+            $where[] = 'PERIOD_MONTH = @month';
             $params['month'] = ['value' => str_pad((string) $filters['month'], 2, '0', STR_PAD_LEFT), 'type' => 'STRING'];
         }
-        if (!empty($filters['dc_id'])) {
-            $where[]         = 'DIST_CHAN_CODE = @dc_id';
+        if (! empty($filters['dc_id'])) {
+            $where[] = 'DIST_CHAN_CODE = @dc_id';
             $params['dc_id'] = ['value' => (string) $filters['dc_id'], 'type' => 'STRING'];
         }
-        if (!empty($filters['company_code'])) {
-            $where[]                = 'COMPANY_CODE = @company_code';
+        if (! empty($filters['company_code'])) {
+            $where[] = 'COMPANY_CODE = @company_code';
             $params['company_code'] = ['value' => (string) $filters['company_code'], 'type' => 'STRING'];
         }
-        if (!empty($filters['customer_id'])) {
-            $where[]               = 'CUSTOMER = @customer_id';
+        if (! empty($filters['customer_id'])) {
+            $where[] = 'CUSTOMER = @customer_id';
             $params['customer_id'] = ['value' => (string) $filters['customer_id'], 'type' => 'STRING'];
         }
-        if (!empty($filters['supplier_id'])) {
-            $where[]               = 'SUPPLIER = @supplier_id';
+        if (! empty($filters['supplier_id'])) {
+            $where[] = 'SUPPLIER = @supplier_id';
             $params['supplier_id'] = ['value' => (string) $filters['supplier_id'], 'type' => 'STRING'];
         }
         if (empty($filters['all_value_types'])) {
-            $where[] = "VALUE_TYPE = 10";
+            $where[] = 'VALUE_TYPE = 10';
         }
 
-        $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
+        $whereClause = ! empty($where) ? 'WHERE '.implode(' AND ', $where) : '';
 
         // ── Dynamic LIMIT: derived from period span if no explicit limit ──
         // This prevents accidentally pulling millions of rows if no session is set
@@ -318,7 +321,7 @@ class BigQueryService
                 IFNULL(FORMAT('%.4f', SAFE_CAST(REPRESENTATION_SP    AS FLOAT64)), '0') AS representation_sp,
                 IFNULL(FORMAT('%.4f', SAFE_CAST(SALES_PROMOTION_EXP  AS FLOAT64)), '0') AS sales_promotion_exp
 
-            FROM " . self::BQ_TABLE . "
+            FROM ".self::BQ_TABLE."
             {$whereClause}
             ORDER BY CAST(FISCAL_YEAR AS INT64) DESC, CAST(PERIOD_MONTH AS INT64) DESC, CUSTOMER
             LIMIT {$effectiveLimit}
@@ -337,18 +340,18 @@ class BigQueryService
     // =========================================================
     private function calculateDynamicLimit(): int
     {
-        $startYear  = $_SESSION['period_start_year'];
+        $startYear = $_SESSION['period_start_year'];
         $startMonth = $_SESSION['period_start_month'];
-        $endYear    = $_SESSION['period_end_year'];
-        $endMonth   = $_SESSION['period_end_month'];
+        $endYear = $_SESSION['period_end_year'];
+        $endMonth = $_SESSION['period_end_month'];
 
-        if (!$startYear || !$startMonth || !$endYear || !$endMonth) {
+        if (! $startYear || ! $startMonth || ! $endYear || ! $endMonth) {
             return 10000; // Default safe limit when no period is set
         }
 
-        $spanMonths  = ($endYear - $startYear) * 12 + ($endMonth - $startMonth) + 1;
+        $spanMonths = ($endYear - $startYear) * 12 + ($endMonth - $startMonth) + 1;
         $rowsPerMonth = 7656;
-        $estimated   = $spanMonths * $rowsPerMonth;
+        $estimated = $spanMonths * $rowsPerMonth;
         $withHeadroom = (int) round($estimated * 1.20); // 20% buffer
 
         return min($withHeadroom, 500000);
@@ -360,19 +363,21 @@ class BigQueryService
     public function getAllSalesData(array $filters = []): array
     {
         $BATCH_SIZE = 2000;
-        $offset     = 0;
-        $allRows    = [];
-        $maxRows    = $this->calculateDynamicLimit();
+        $offset = 0;
+        $allRows = [];
+        $maxRows = $this->calculateDynamicLimit();
 
         do {
             try {
                 $batch = $this->getSalesData($filters, $BATCH_SIZE, $offset);
             } catch (\Throwable $e) {
-                error_log("BigQuery batch error at offset {$offset}: " . $e->getMessage());
+                error_log("BigQuery batch error at offset {$offset}: ".$e->getMessage());
                 break; // <-- was: $offset += $BATCH_SIZE; continue; — $batch never set, causes crash
             }
 
-            if (empty($batch)) break;
+            if (empty($batch)) {
+                break;
+            }
 
             $allRows = array_merge($allRows, $batch);
             $offset += $BATCH_SIZE;
@@ -392,7 +397,7 @@ class BigQueryService
     // =========================================================
     public function countSalesData(array $filters = []): int
     {
-        $where  = [];
+        $where = [];
         $params = [];
 
         // Include period clause in count too
@@ -401,29 +406,29 @@ class BigQueryService
             $where[] = $periodClause;
         }
 
-        if (!empty($filters['year'])) {
-            $where[]        = 'FISCAL_YEAR = @year';
+        if (! empty($filters['year'])) {
+            $where[] = 'FISCAL_YEAR = @year';
             $params['year'] = ['value' => (string) $filters['year'], 'type' => 'STRING'];
         }
-        if (!empty($filters['month'])) {
-            $where[]         = 'PERIOD_MONTH = @month';
+        if (! empty($filters['month'])) {
+            $where[] = 'PERIOD_MONTH = @month';
             $params['month'] = ['value' => str_pad((string) $filters['month'], 2, '0', STR_PAD_LEFT), 'type' => 'STRING'];
         }
-        if (!empty($filters['dc_id'])) {
-            $where[]         = 'DIST_CHAN_CODE = @dc_id';
+        if (! empty($filters['dc_id'])) {
+            $where[] = 'DIST_CHAN_CODE = @dc_id';
             $params['dc_id'] = ['value' => (string) $filters['dc_id'], 'type' => 'STRING'];
         }
-        if (!empty($filters['company_code'])) {
-            $where[]                = 'COMPANY_CODE = @company_code';
+        if (! empty($filters['company_code'])) {
+            $where[] = 'COMPANY_CODE = @company_code';
             $params['company_code'] = ['value' => (string) $filters['company_code'], 'type' => 'STRING'];
         }
         if (empty($filters['all_value_types'])) {
-            $where[] = "VALUE_TYPE = 10";
+            $where[] = 'VALUE_TYPE = 10';
         }
 
-        $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
-        $sql         = "SELECT COUNT(*) as total FROM " . self::BQ_TABLE . " {$whereClause}";
-        $rows        = $this->query($sql, $params);
+        $whereClause = ! empty($where) ? 'WHERE '.implode(' AND ', $where) : '';
+        $sql = 'SELECT COUNT(*) as total FROM '.self::BQ_TABLE." {$whereClause}";
+        $rows = $this->query($sql, $params);
 
         return (int) ($rows[0]['total'] ?? 0);
     }
@@ -433,7 +438,7 @@ class BigQueryService
     // =========================================================
     public function getAvailableYears(): array
     {
-        $where  = [];
+        $where = [];
         $params = [];
 
         $periodClause = $this->buildPeriodClause($params);
@@ -443,16 +448,17 @@ class BigQueryService
         $where[] = 'FISCAL_YEAR IS NOT NULL';
         $where[] = 'VALUE_TYPE = 10';
 
-        $whereClause = 'WHERE ' . implode(' AND ', $where);
+        $whereClause = 'WHERE '.implode(' AND ', $where);
 
-        $sql = "
+        $sql = '
             SELECT DISTINCT CAST(FISCAL_YEAR AS STRING) AS year
-            FROM " . self::BQ_TABLE . "
+            FROM '.self::BQ_TABLE."
             {$whereClause}
             ORDER BY year DESC
         ";
 
         $rows = $this->query($sql, $params);
+
         return array_column($rows, 'year');
     }
 
@@ -461,7 +467,7 @@ class BigQueryService
     // =========================================================
     public function getAvailableMonths(string $year): array
     {
-        $where  = ['FISCAL_YEAR = @year', 'VALUE_TYPE = 10'];
+        $where = ['FISCAL_YEAR = @year', 'VALUE_TYPE = 10'];
         $params = ['year' => ['value' => $year, 'type' => 'STRING']];
 
         $periodClause = $this->buildPeriodClause($params);
@@ -469,16 +475,17 @@ class BigQueryService
             $where[] = $periodClause;
         }
 
-        $whereClause = 'WHERE ' . implode(' AND ', $where);
+        $whereClause = 'WHERE '.implode(' AND ', $where);
 
-        $sql = "
+        $sql = '
             SELECT DISTINCT CAST(PERIOD_MONTH AS STRING) AS month_num
-            FROM " . self::BQ_TABLE . "
+            FROM '.self::BQ_TABLE."
             {$whereClause}
             ORDER BY month_num
         ";
 
         $rows = $this->query($sql, $params);
+
         return array_column($rows, 'month_num');
     }
 
@@ -491,38 +498,38 @@ class BigQueryService
     // =========================================================
     public function estimateMemoryUsage(): array
     {
-        $startYear  = $_SESSION['period_start_year'];
+        $startYear = $_SESSION['period_start_year'];
         $startMonth = $_SESSION['period_start_month'];
-        $endYear    = $_SESSION['period_end_year'];
-        $endMonth   = $_SESSION['period_end_month'];
+        $endYear = $_SESSION['period_end_year'];
+        $endMonth = $_SESSION['period_end_month'];
 
-        if (!$startYear || !$startMonth || !$endYear || !$endMonth) {
+        if (! $startYear || ! $startMonth || ! $endYear || ! $endMonth) {
             return [
-                'span_months'    => 0,
+                'span_months' => 0,
                 'estimated_rows' => 0,
-                'estimated_mb'   => 0,
-                'php_limit_mb'   => 1024,
-                'pct_of_limit'   => 0,
+                'estimated_mb' => 0,
+                'php_limit_mb' => 1024,
+                'pct_of_limit' => 0,
             ];
         }
 
-        $spanMonths    = ($endYear - $startYear) * 12 + ($endMonth - $startMonth) + 1;
-        $rowsPerMonth  = 7656;
-        $bytesPerRow   = 1400;  // average after PHP transform
+        $spanMonths = ($endYear - $startYear) * 12 + ($endMonth - $startMonth) + 1;
+        $rowsPerMonth = 7656;
+        $bytesPerRow = 1400;  // average after PHP transform
         $estimatedRows = $spanMonths * $rowsPerMonth;
-        $estimatedMB   = ($estimatedRows * $bytesPerRow) / (1024 * 1024);
-        $phpLimitMB    = (int) ini_get('memory_limit'); // will be overridden by ini_set in controller
-        $phpLimitMB    = $phpLimitMB > 0 ? $phpLimitMB : 1024;
+        $estimatedMB = ($estimatedRows * $bytesPerRow) / (1024 * 1024);
+        $phpLimitMB = (int) ini_get('memory_limit'); // will be overridden by ini_set in controller
+        $phpLimitMB = $phpLimitMB > 0 ? $phpLimitMB : 1024;
 
         return [
-            'period_start'    => sprintf('%04d-%02d', $startYear, $startMonth),
-            'period_end'      => sprintf('%04d-%02d', $endYear, $endMonth),
-            'span_months'     => $spanMonths,
-            'estimated_rows'  => $estimatedRows,
-            'dynamic_limit'   => $this->calculateDynamicLimit(),
-            'estimated_mb'    => round($estimatedMB, 1),
-            'php_limit_mb'    => $phpLimitMB,
-            'pct_of_limit'    => $phpLimitMB > 0 ? round(($estimatedMB / $phpLimitMB) * 100, 1) : 0,
+            'period_start' => sprintf('%04d-%02d', $startYear, $startMonth),
+            'period_end' => sprintf('%04d-%02d', $endYear, $endMonth),
+            'span_months' => $spanMonths,
+            'estimated_rows' => $estimatedRows,
+            'dynamic_limit' => $this->calculateDynamicLimit(),
+            'estimated_mb' => round($estimatedMB, 1),
+            'php_limit_mb' => $phpLimitMB,
+            'pct_of_limit' => $phpLimitMB > 0 ? round(($estimatedMB / $phpLimitMB) * 100, 1) : 0,
         ];
     }
 
@@ -531,7 +538,7 @@ class BigQueryService
     // =========================================================
     public function getFbl5nGl(array $filters = [], int $limit = 100, int $offset = 0): array
     {
-        $where  = [];
+        $where = [];
         $params = [];
 
         $periodClause = $this->buildPeriodClause($params);
@@ -539,25 +546,25 @@ class BigQueryService
             $where[] = $periodClause;
         }
 
-        if (!empty($filters['year'])) {
-            $where[]        = 'FISCAL_YEAR = @year';
+        if (! empty($filters['year'])) {
+            $where[] = 'FISCAL_YEAR = @year';
             $params['year'] = ['value' => (string) $filters['year'], 'type' => 'STRING'];
         }
-        if (!empty($filters['month'])) {
-            $where[]         = 'PERIOD_MONTH = @month';
+        if (! empty($filters['month'])) {
+            $where[] = 'PERIOD_MONTH = @month';
             $params['month'] = ['value' => str_pad((string) $filters['month'], 2, '0', STR_PAD_LEFT), 'type' => 'STRING'];
         }
-        if (!empty($filters['comp_code'])) {
-            $where[]             = 'COMPANY_CODE = @comp_code';
+        if (! empty($filters['comp_code'])) {
+            $where[] = 'COMPANY_CODE = @comp_code';
             $params['comp_code'] = ['value' => (string) $filters['comp_code'], 'type' => 'STRING'];
         }
-        if (!empty($filters['customer_id'])) {
-            $where[]               = 'CUSTOMER = @customer_id';
+        if (! empty($filters['customer_id'])) {
+            $where[] = 'CUSTOMER = @customer_id';
             $params['customer_id'] = ['value' => (string) $filters['customer_id'], 'type' => 'STRING'];
         }
 
-        $whereClause  = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
-        $limitClause  = "LIMIT {$limit}";
+        $whereClause = ! empty($where) ? 'WHERE '.implode(' AND ', $where) : '';
+        $limitClause = "LIMIT {$limit}";
         $offsetClause = $offset > 0 ? "OFFSET {$offset}" : '';
 
         $sql = "
@@ -578,7 +585,7 @@ class BigQueryService
                 IFNULL(CAST(DATA_DATE      AS STRING), '') AS DueDateReal,
                 IFNULL(CAST(DATA_DATE      AS STRING), '') AS BaselineDate,
                 IFNULL(CAST(VALUE_TYPE     AS STRING), '') AS DT
-            FROM " . self::BQ_TABLE . "
+            FROM ".self::BQ_TABLE."
             {$whereClause}
             ORDER BY DATA_DATE DESC
             {$limitClause}

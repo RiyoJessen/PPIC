@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -37,10 +38,10 @@ class GeminiService
     {
         $mat = $rec['material'];
         $model = AppConfig::getGeminiModel();
-        $minimumStock = !empty($mat['minimum_stock_note'])
+        $minimumStock = ! empty($mat['minimum_stock_note'])
             ? $mat['minimum_stock_note']
             : number_format((float) $mat['minimum_stock'], 0, ',', '.');
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key=" . urlencode($apiKey);
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key=".urlencode($apiKey);
 
         $prompt = <<<PROMPT
 Anda adalah asisten kecerdasan buatan PPIC untuk PT DUNIA KIMIA JAYA GRESIK.
@@ -71,14 +72,14 @@ PROMPT;
             'contents' => [
                 [
                     'parts' => [
-                        ['text' => $prompt]
-                    ]
-                ]
+                        ['text' => $prompt],
+                    ],
+                ],
             ],
             'generationConfig' => [
                 'temperature' => 0.4,
                 'maxOutputTokens' => 600,
-            ]
+            ],
         ];
 
         $ch = curl_init($url);
@@ -100,7 +101,7 @@ PROMPT;
             if ($text) {
                 return [
                     'narrative' => trim($text),
-                    'source' => 'Gemini API Live (' . $model . ')',
+                    'source' => 'Gemini API Live ('.$model.')',
                     'trend_direction' => ($rec['final_recommended_qty'] > 0) ? 'naik' : 'stabil',
                 ];
             }
@@ -108,6 +109,7 @@ PROMPT;
 
         $fallback = self::generateLocalSimulation($rec);
         $fallback['source'] = 'Simulasi Cerdas PPIC (Gemini Offline / Fallback)';
+
         return $fallback;
     }
 
@@ -116,7 +118,7 @@ PROMPT;
         $mat = $rec['material'];
         $name = $mat['name'];
         $avail = number_format((float) $mat['available_stock'], 0, ',', '.');
-        $minimum = !empty($mat['minimum_stock_note'])
+        $minimum = ! empty($mat['minimum_stock_note'])
             ? $mat['minimum_stock_note']
             : number_format((float) $mat['minimum_stock'], 0, ',', '.');
         $phys = number_format((float) $mat['physical_stock'], 0, ',', '.');
@@ -128,17 +130,17 @@ PROMPT;
 
         if ($mat['stock_status'] === 'Kritis') {
             $narrative = "Persediaan {$name} saat ini berada dalam status **Kritis**. Saldo stok fisik tercatat {$phys} {$unit}, dengan stok teralokasi sebesar {$alloc} {$unit}, sehingga persediaan bebas yang siap pakai hanya tersisa {$avail} {$unit}. Stok berada di bawah minimum stok ({$minimum} {$unit}).\n\n"
-                . "Dengan lead time acuan {$supplier} sekitar {$leadTime} hari kerja, keterlambatan menindaklanjuti kebutuhan material berpotensi menghambat pemenuhan target quotation/SO PT Dunia Kimia Jaya Gresik.\n\n"
-                . "Sistem merekomendasikan jumlah tambahan **{$q} {$unit}** berdasarkan rencana kebutuhan, stok bebas, dan minimum stok untuk bahan pertimbangan PPIC.";
+                ."Dengan lead time acuan {$supplier} sekitar {$leadTime} hari kerja, keterlambatan menindaklanjuti kebutuhan material berpotensi menghambat pemenuhan target quotation/SO PT Dunia Kimia Jaya Gresik.\n\n"
+                ."Sistem merekomendasikan jumlah tambahan **{$q} {$unit}** berdasarkan rencana kebutuhan, stok bebas, dan minimum stok untuk bahan pertimbangan PPIC.";
             $trend = 'naik';
         } elseif ($mat['stock_status'] === 'Waspada') {
             $narrative = "Kondisi stok {$name} teridentifikasi dalam kategori **Waspada**. Stok bebas tersedia ({$avail} {$unit}) telah mencapai atau berada di bawah minimum stok ({$minimum} {$unit}).\n\n"
-                . "Dengan rata-rata pemakaian harian serta lead time pemesanan {$leadTime} hari ke {$supplier}, persediaan diperkirakan memasuki zona merah dalam kurun waktu 5–7 hari mendatang apabila terdapat penambahan permintaan sales baru.\n\n"
-                . "Sistem merekomendasikan kebutuhan tambahan indikatif sebesar **{$q} {$unit}** untuk menjaga kesinambungan persediaan tanpa menyebabkan penumpukan stok berlebih di gudang.";
+                ."Dengan rata-rata pemakaian harian serta lead time pemesanan {$leadTime} hari ke {$supplier}, persediaan diperkirakan memasuki zona merah dalam kurun waktu 5–7 hari mendatang apabila terdapat penambahan permintaan sales baru.\n\n"
+                ."Sistem merekomendasikan kebutuhan tambahan indikatif sebesar **{$q} {$unit}** untuk menjaga kesinambungan persediaan tanpa menyebabkan penumpukan stok berlebih di gudang.";
             $trend = 'stabil';
         } else {
             $narrative = "Persediaan {$name} saat ini berada dalam zona **Aman** ({$avail} {$unit} tersedia; minimum stok {$minimum} {$unit}). Ketersediaan raw material terpantau mencukupi dan kapasitas gudang tetap optimal.\n\n"
-                . "Tidak diperlukan tindakan pembelian darurat saat ini. Tim PPIC cukup memonitor tren pemakaian serta proyeksi forecast sales bulanan secara berkala.";
+                .'Tidak diperlukan tindakan pembelian darurat saat ini. Tim PPIC cukup memonitor tren pemakaian serta proyeksi forecast sales bulanan secara berkala.';
             $trend = 'stabil';
         }
 

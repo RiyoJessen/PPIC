@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -33,7 +34,9 @@ class RawMaterialWorkbookImportService
         foreach ($leadRows as $leadRow) {
             $code = trim((string) $leadRow['code']);
             $specification = trim((string) $leadRow['material']);
-            if ($code === '' || $specification === '') continue;
+            if ($code === '' || $specification === '') {
+                continue;
+            }
             $materialSpecifications[$code][$specification] = true;
         }
 
@@ -42,16 +45,20 @@ class RawMaterialWorkbookImportService
             foreach ($leadRows as $row) {
                 $code = trim((string) $row['code']);
                 $name = trim((string) $row['name']);
-                if ($code === '' || $name === '') continue;
-                if (isset($seenMaterialCodes[$code])) continue;
+                if ($code === '' || $name === '') {
+                    continue;
+                }
+                if (isset($seenMaterialCodes[$code])) {
+                    continue;
+                }
                 $seenMaterialCodes[$code] = true;
 
                 $categoryId = null;
                 $categoryName = trim((string) ($row['category'] ?? ''));
                 if ($categoryName !== '') {
-                    if (!isset($categoryCache[$categoryName])) {
+                    if (! isset($categoryCache[$categoryName])) {
                         $category = Database::selectOne('SELECT id FROM categories WHERE name = :name', ['name' => $categoryName]);
-                        if (!$category) {
+                        if (! $category) {
                             $categoryId = Database::insert('categories', [
                                 'code' => self::makeCode($categoryName),
                                 'name' => $categoryName,
@@ -91,11 +98,11 @@ class RawMaterialWorkbookImportService
                 $minimum = (float) $row['minimum'];
                 $leadTime = (int) $row['lead_time'];
                 $specifications = array_keys($materialSpecifications[$code] ?? []);
-                $materialName = !empty($specifications)
+                $materialName = ! empty($specifications)
                     ? implode(' / ', array_unique($specifications))
                     : trim((string) $row['material']);
                 $existing = Database::selectOne('SELECT id FROM materials WHERE code = :code', ['code' => $code]);
-                $minimumStock = !empty($row['minimum_note']) ? null : $minimum;
+                $minimumStock = ! empty($row['minimum_note']) ? null : $minimum;
                 $values = [
                     'name' => $name,
                     'material_name' => $materialName,
@@ -124,7 +131,9 @@ class RawMaterialWorkbookImportService
             foreach ($leadRows as $row) {
                 $code = trim((string) ($row['code'] ?? ''));
                 $materialId = $materialIds[$code] ?? 0;
-                if ($materialId <= 0) continue;
+                if ($materialId <= 0) {
+                    continue;
+                }
 
                 $vendorName = trim((string) ($row['vendor'] ?? ''));
                 $supplierId = null;
@@ -159,7 +168,7 @@ class RawMaterialWorkbookImportService
 
             $usageRows = $usagePath ? self::readUsageWorkbook($usagePath) : [];
             $usageCount = 0;
-            if (!empty($usageRows)) {
+            if (! empty($usageRows)) {
                 Database::statement(
                     "DELETE FROM stock_movements WHERE reference_type = 'MB51_IMPORT'"
                 );
@@ -169,24 +178,28 @@ class RawMaterialWorkbookImportService
                         'SELECT id, unit FROM materials WHERE code = :code',
                         ['code' => (string) $usage['code']]
                     );
-                    if (!$material) continue;
+                    if (! $material) {
+                        continue;
+                    }
 
                     $qty = abs((float) $usage['quantity']);
-                    if ($qty <= 0) continue;
+                    if ($qty <= 0) {
+                        continue;
+                    }
                     Database::insert('stock_movements', [
                         'material_id' => (int) $material['id'],
                         'warehouse_id' => $warehouseId,
                         'batch_id' => null,
                         'movement_type' => 'out_production',
                         'reference_type' => 'MB51_IMPORT',
-                        'reference_number' => (string) ($usage['document'] ?: ('MB51-' . $usage['code'])),
+                        'reference_number' => (string) ($usage['document'] ?: ('MB51-'.$usage['code'])),
                         'quantity' => $qty,
                         'unit' => (string) ($material['unit'] ?: 'Kg'),
                         'before_stock' => 0,
                         'after_stock' => 0,
                         'notes' => 'Pemakaian aktual hasil impor workbook MB51',
                         'user_id' => $userId,
-                        'created_at' => (string) $usage['date'] . ' 08:00:00',
+                        'created_at' => (string) $usage['date'].' 08:00:00',
                     ]);
                     $usageCount++;
                 }
@@ -218,7 +231,9 @@ class RawMaterialWorkbookImportService
     {
         $sheets = self::readXlsxSheets($path);
         $sheet = $sheets['Lead Time RM'] ?? reset($sheets);
-        if (!is_array($sheet)) return [];
+        if (! is_array($sheet)) {
+            return [];
+        }
 
         $rows = [];
         $category = '';
@@ -232,10 +247,15 @@ class RawMaterialWorkbookImportService
 
             if ($code !== '' && $name === '' && $materialName === '' && $vendor === '' && $leadText === '' && $minimumText === '') {
                 $category = $code;
+
                 continue;
             }
-            if ($code === '' || $name === '') continue;
-            if (!preg_match('/^\d+$/', $code)) continue;
+            if ($code === '' || $name === '') {
+                continue;
+            }
+            if (! preg_match('/^\d+$/', $code)) {
+                continue;
+            }
 
             preg_match('/\d+/', $leadText, $leadMatch);
             $leadTime = isset($leadMatch[0]) ? (int) $leadMatch[0] : 0;
@@ -257,6 +277,7 @@ class RawMaterialWorkbookImportService
                 'category' => $category,
             ];
         }
+
         return $rows;
     }
 
@@ -271,15 +292,23 @@ class RawMaterialWorkbookImportService
                 $postingDate = trim((string) ($row['Posting Date'] ?? ''));
                 $document = trim((string) ($row['Material Document'] ?? ''));
                 $qtyText = trim((string) ($row['Qty in Un. of Entry'] ?? ''));
-                if ($postingDate === '' || $qtyText === '') continue;
+                if ($postingDate === '' || $qtyText === '') {
+                    continue;
+                }
 
                 $qtyText = str_replace([',', ' '], ['', ''], $qtyText);
-                if (!is_numeric($qtyText)) continue;
+                if (! is_numeric($qtyText)) {
+                    continue;
+                }
                 $qty = (float) $qtyText;
-                if ($qty >= 0) continue;
+                if ($qty >= 0) {
+                    continue;
+                }
 
                 $date = self::normalizeDate($postingDate);
-                if ($date === null) continue;
+                if ($date === null) {
+                    continue;
+                }
                 $rows[] = [
                     'code' => $code,
                     'date' => $date,
@@ -288,14 +317,19 @@ class RawMaterialWorkbookImportService
                 ];
             }
         }
+
         return $rows;
     }
 
     private static function readXlsxSheets(string $path): array
     {
-        if (!is_file($path)) throw new RuntimeException('File workbook tidak ditemukan.');
-        $zip = new ZipArchive();
-        if ($zip->open($path) !== true) throw new RuntimeException('File workbook bukan XLSX yang dapat dibaca.');
+        if (! is_file($path)) {
+            throw new RuntimeException('File workbook tidak ditemukan.');
+        }
+        $zip = new ZipArchive;
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException('File workbook bukan XLSX yang dapat dibaca.');
+        }
 
         $sharedStrings = [];
         $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
@@ -304,8 +338,14 @@ class RawMaterialWorkbookImportService
             if ($shared) {
                 foreach ($shared->si as $si) {
                     $text = '';
-                    foreach ($si->t as $t) $text .= (string) $t;
-                    if (isset($si->r)) foreach ($si->r as $run) $text .= (string) $run->t;
+                    foreach ($si->t as $t) {
+                        $text .= (string) $t;
+                    }
+                    if (isset($si->r)) {
+                        foreach ($si->r as $run) {
+                            $text .= (string) $run->t;
+                        }
+                    }
                     $sharedStrings[] = $text;
                 }
             }
@@ -331,22 +371,31 @@ class RawMaterialWorkbookImportService
             $sheetName = (string) $sheet['name'];
             $relId = (string) $sheet->attributes('r', true)['id'];
             $target = $relationshipTargets[$relId] ?? '';
-            if ($target === '' && $relId !== '') $target = 'xl/worksheets/sheet1.xml';
-            if (!str_starts_with($target, 'xl/')) $target = 'xl/' . $target;
+            if ($target === '' && $relId !== '') {
+                $target = 'xl/worksheets/sheet1.xml';
+            }
+            if (! str_starts_with($target, 'xl/')) {
+                $target = 'xl/'.$target;
+            }
 
             $sheetXml = $zip->getFromName($target);
-            if ($sheetXml === false) continue;
+            if ($sheetXml === false) {
+                continue;
+            }
             $sheets[$sheetName] = self::parseWorksheetXml($sheetXml, $sharedStrings);
         }
 
         $zip->close();
+
         return $sheets;
     }
 
     private static function parseWorksheetXml(string $xml, array $sharedStrings): array
     {
         $sheet = simplexml_load_string($xml);
-        if (!$sheet || !isset($sheet->sheetData)) return [];
+        if (! $sheet || ! isset($sheet->sheetData)) {
+            return [];
+        }
 
         $matrix = [];
         foreach ($sheet->sheetData->row as $row) {
@@ -370,18 +419,24 @@ class RawMaterialWorkbookImportService
             $rowNumber = (int) ($row['r'] ?? 0);
             $matrix[$rowNumber > 0 ? $rowNumber - 1 : count($matrix)] = $values;
         }
-        if (empty($matrix)) return [];
+        if (empty($matrix)) {
+            return [];
+        }
 
         if (isset($sheet->mergeCells)) {
             foreach ($sheet->mergeCells->mergeCell as $mergeCell) {
                 $range = (string) $mergeCell['ref'];
-                if (!preg_match('/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/', $range, $parts)) continue;
+                if (! preg_match('/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/', $range, $parts)) {
+                    continue;
+                }
                 $startCol = self::columnIndex($parts[1]);
                 $startRow = (int) $parts[2] - 1;
                 $endCol = self::columnIndex($parts[3]);
                 $endRow = (int) $parts[4] - 1;
                 $value = $matrix[$startRow][$startCol] ?? '';
-                if ($value === '') continue;
+                if ($value === '') {
+                    continue;
+                }
                 for ($rowIndex = $startRow; $rowIndex <= $endRow; $rowIndex++) {
                     for ($colIndex = $startCol; $colIndex <= $endCol; $colIndex++) {
                         $matrix[$rowIndex][$colIndex] = $value;
@@ -393,18 +448,23 @@ class RawMaterialWorkbookImportService
         $headers = [];
         foreach ($matrix[0] ?? [] as $col => $header) {
             $header = trim((string) $header);
-            if ($header !== '') $headers[$col] = $header;
+            if ($header !== '') {
+                $headers[$col] = $header;
+            }
         }
 
         $result = [];
         foreach ($matrix as $rowIndex => $values) {
-            if ($rowIndex === 0) continue;
+            if ($rowIndex === 0) {
+                continue;
+            }
             $row = [];
             foreach ($headers as $col => $header) {
                 $row[$header] = isset($values[$col]) ? (string) $values[$col] : '';
             }
             $result[] = $row;
         }
+
         return $result;
     }
 
@@ -414,6 +474,7 @@ class RawMaterialWorkbookImportService
         foreach (str_split($letters) as $letter) {
             $index = $index * 26 + (ord($letter) - 64);
         }
+
         return $index - 1;
     }
 
@@ -423,6 +484,7 @@ class RawMaterialWorkbookImportService
         if (is_numeric($date) && (float) $date > 20000) {
             $serial = (int) round((float) $date);
             $base = new \DateTimeImmutable('1899-12-30');
+
             return $base->modify("+{$serial} days")->format('Y-m-d');
         }
         foreach (['Y-m-d', 'd/m/Y', 'm/d/Y'] as $format) {
@@ -434,6 +496,7 @@ class RawMaterialWorkbookImportService
         if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})/', $date, $m)) {
             return sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
         }
+
         return null;
     }
 
@@ -441,6 +504,7 @@ class RawMaterialWorkbookImportService
     {
         $code = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '-', trim($name)));
         $code = trim((string) $code, '-');
+
         return substr($code !== '' ? $code : 'CATEGORY', 0, 50);
     }
 }

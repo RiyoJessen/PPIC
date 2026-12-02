@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers;
@@ -8,6 +9,7 @@ use App\Services\BigQueryService;
 class SalesHistoryController extends Controller
 {
     private const PER_PAGE = 50;
+
     private const COUNT_FIRST_PAGE_THRESHOLD = 1000;
 
     public static function index(
@@ -39,7 +41,7 @@ class SalesHistoryController extends Controller
             'search' => $search,
         ];
 
-        $service = new BigQueryService();
+        $service = new BigQueryService;
         $page = max(1, $page ?? 1);
         if ($page > self::COUNT_FIRST_PAGE_THRESHOLD) {
             $total = $service->countSalesHistory($filters);
@@ -55,7 +57,7 @@ class SalesHistoryController extends Controller
                 ($page - 1) * self::PER_PAGE
             );
 
-            if (!empty($rows)) {
+            if (! empty($rows)) {
                 $total = (int) ($rows[0]['total_count'] ?? 0);
             } elseif ($page === 1) {
                 $total = 0;
@@ -96,10 +98,10 @@ class SalesHistoryController extends Controller
 
         $parts = [];
         if (
-            !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts)
-            || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
         ) {
-            throw new \InvalidArgumentException($label . ' tidak valid.');
+            throw new \InvalidArgumentException($label.' tidak valid.');
         }
 
         return max(

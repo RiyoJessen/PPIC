@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -10,7 +11,7 @@ class BomRecommendationService
     public static function recommendForProduct(int $productId): array
     {
         $product = Database::selectOne('SELECT * FROM products WHERE id = :id', ['id' => $productId]);
-        if (!$product) {
+        if (! $product) {
             throw new \RuntimeException('Produk tidak ditemukan.');
         }
 
@@ -35,12 +36,12 @@ class BomRecommendationService
             ? self::getBomItemsWithStock($activeBom, $stockById)
             : [];
         $standardTotalCost = array_sum(array_map(
-            static fn(array $item): float => (float) $item['item_cost'],
+            static fn (array $item): float => (float) $item['item_cost'],
             $standardItems
         ));
         $depletedItems = array_values(array_filter(
             $standardItems,
-            static fn(array $item): bool => $item['is_shortage']
+            static fn (array $item): bool => $item['is_shortage']
         ));
 
         $options = [];
@@ -51,18 +52,18 @@ class BomRecommendationService
 
             $items = self::getBomItemsWithStock($candidate, $stockById);
             $cost = array_sum(array_map(
-                static fn(array $item): float => (float) $item['item_cost'],
+                static fn (array $item): float => (float) $item['item_cost'],
                 $items
             ));
             $shortageCount = count(array_filter(
                 $items,
-                static fn(array $item): bool => $item['is_shortage']
+                static fn (array $item): bool => $item['is_shortage']
             ));
 
             $options[] = [
                 'bom_id' => (int) $candidate['id'],
-                'code' => 'BOM-' . (int) $candidate['id'],
-                'title' => 'Formula tersimpan ' . ($candidate['version'] ?: 'tanpa versi'),
+                'code' => 'BOM-'.(int) $candidate['id'],
+                'title' => 'Formula tersimpan '.($candidate['version'] ?: 'tanpa versi'),
                 'version_code' => (string) $candidate['version'],
                 'strategy' => 'Versi BOM yang sudah tersimpan; rekomendasi ini tidak mengubah komposisi.',
                 'reaction_parameters' => 'Ikuti parameter proses yang disahkan oleh tim R&D.',
@@ -93,9 +94,9 @@ class BomRecommendationService
                 <=> [$b['shortage_count'], $b['estimated_cost']];
         });
 
-        if (!$activeBom && empty($boms)) {
+        if (! $activeBom && empty($boms)) {
             $narrative = 'Belum ada formula BOM tersimpan untuk produk ini. Sistem tidak membuat komposisi kimia baru; tim R&D perlu memasukkan dan memvalidasi formula berdasarkan spesifikasi produk dan hasil pengujian.';
-        } elseif (!$activeBom) {
+        } elseif (! $activeBom) {
             $narrative = 'Belum ada formula BOM aktif. Sistem menemukan formula versi tersimpan sebagai bahan evaluasi, tetapi tim R&D perlu memeriksa dan mengaktifkan versi yang sesuai sebelum perhitungan produksi.';
         } elseif (empty($options)) {
             $narrative = 'Formula BOM aktif tersedia. Belum ada versi formula alternatif tersimpan untuk dibandingkan; masukkan versi tervalidasi melalui modul BOM bila ada alternatif yang disetujui R&D.';
@@ -103,7 +104,7 @@ class BomRecommendationService
             $best = $options[0];
             $fit = $best['shortage_count'] === 0
                 ? 'stok cukup untuk 1 batch'
-                : $best['shortage_count'] . ' bahan masih kurang untuk 1 batch';
+                : $best['shortage_count'].' bahan masih kurang untuk 1 batch';
             $narrative = "Formula aktif {$activeBom['version']} dipertahankan sebagai formula standar. Versi alternatif tersimpan yang paling sesuai dengan stok saat ini adalah {$best['version_code']} ({$fit}); sistem hanya membandingkan formula yang sudah tersimpan dan tidak memvalidasi reaksi atau mutu produk.";
         }
 
@@ -114,7 +115,7 @@ class BomRecommendationService
             'standard_items' => $standardItems,
             'standard_total_cost' => $standardTotalCost,
             'depleted_items' => $depletedItems,
-            'has_shortage' => !empty($depletedItems),
+            'has_shortage' => ! empty($depletedItems),
             'ai_analysis' => [
                 'narrative' => $narrative,
                 'source' => 'Rekomendasi kecocokan stok dan biaya formula tersimpan',
@@ -125,12 +126,12 @@ class BomRecommendationService
 
     private static function getBomItemsWithStock(array $bom, array $stockById): array
     {
-        $items = Database::select("
+        $items = Database::select('
             SELECT bi.*, m.name as material_name, m.code as material_code, m.unit_cost
             FROM bom_items bi
             JOIN materials m ON m.id = bi.material_id
             WHERE bi.bom_id = :bom_id
-        ", ['bom_id' => $bom['id']]);
+        ', ['bom_id' => $bom['id']]);
 
         foreach ($items as &$item) {
             $stock = $stockById[(int) $item['material_id']] ?? [];

@@ -1,9 +1,8 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers;
-
-use App\Http\Controllers\Controller;
 
 use App\Config\AppConfig;
 use App\Database\Database;
@@ -18,13 +17,13 @@ class AiForecastingController extends Controller
     {
         $materials = InventoryService::getMaterialStockSummary();
 
-        $logs = Database::select("
+        $logs = Database::select('
             SELECT al.*, m.name as material_name, m.code as material_code, m.unit as material_unit
             FROM ai_forecast_logs al
             JOIN materials m ON m.id = al.material_id
             ORDER BY al.id DESC
             LIMIT 15
-        ");
+        ');
 
         if (empty($materials)) {
             return [
@@ -35,7 +34,7 @@ class AiForecastingController extends Controller
                 'price_forecasts' => [],
                 'price_summary' => null,
                 'logs' => $logs,
-                'has_api_key' => !empty(AppConfig::getGeminiApiKey()),
+                'has_api_key' => ! empty(AppConfig::getGeminiApiKey()),
                 'model_name' => AppConfig::getGeminiModel(),
                 'lookback_days' => $lookbackDays,
             ];
@@ -51,7 +50,7 @@ class AiForecastingController extends Controller
         // Selected material analysis
         $activeAnalysis = null;
         $targetId = $selectedMaterialId;
-        if (!$targetId) {
+        if (! $targetId) {
             // Find first critical item or first item
             $firstCrit = null;
             foreach ($materials as $m) {
@@ -77,7 +76,7 @@ class AiForecastingController extends Controller
             'price_forecasts' => $priceForecastAll['items'],
             'price_summary' => $priceForecastAll['summary'],
             'logs' => $logs,
-            'has_api_key' => !empty(AppConfig::getGeminiApiKey()),
+            'has_api_key' => ! empty(AppConfig::getGeminiApiKey()),
             'model_name' => AppConfig::getGeminiModel(),
             'lookback_days' => $lookbackDays,
         ];
@@ -91,6 +90,7 @@ class AiForecastingController extends Controller
     public static function forecastPrice(int $materialId): array
     {
         $rec = MaterialPlanningService::calculateRecommendation($materialId, 30, 90);
+
         return PriceForecastService::forecastMaterialPrice($materialId, (float) ($rec['final_recommended_qty'] ?? 0), true);
     }
 
@@ -101,7 +101,7 @@ class AiForecastingController extends Controller
         $marketPrice = (float) ($post['market_price'] ?? 0);
         $source = trim((string) ($post['source'] ?? 'Input Harga Pasar Manual'));
         $notes = trim((string) ($post['notes'] ?? ''));
-        $syncMaster = !empty($post['sync_master_cost']);
+        $syncMaster = ! empty($post['sync_master_cost']);
 
         PriceForecastService::recordMarketPrice(
             $materialId,
@@ -113,5 +113,4 @@ class AiForecastingController extends Controller
             $syncMaster
         );
     }
-
 }

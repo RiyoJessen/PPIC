@@ -2,12 +2,13 @@
 $record = $record ?? [];
 $isForecast = ($source ?? '') === 'forecast';
 $pageTitle = $isForecast ? 'Detail Forecast Sales' : 'Detail Dokumen Sales';
+$backYear = (int) substr((string) ($record['period'] ?? $record['sale_month'] ?? date('Y-m')), 0, 4);
 $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 @endphp
 @include('layouts.header')
 
 <div class="container-fluid py-4 forecast-detail-page <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
-    <a href="/forecast-sales?section=needs" class="btn btn-outline-secondary btn-sm mb-3">
+    <a href="/forecast-sales?section=needs&amp;year=<?= $backYear ?>" class="btn btn-outline-secondary btn-sm mb-3">
         <i class="fas fa-arrow-left me-1"></i> Kembali ke Sales &amp; Forecast
     </a>
 
@@ -60,12 +61,13 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         <section class="forecast-detail-card p-4 p-md-4 mb-3">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div>
-                    <div class="forecast-detail-kicker mb-1">Nomor material</div>
-                    <div class="forecast-detail-code forecast-view-only"><?= $escape($record['product_code'] ?? '') ?></div>
+                    <div class="forecast-detail-kicker mb-1">Nomor Produk</div>
+                    <div class="forecast-detail-code"><?= $escape($record['product_code'] ?? '') ?></div>
+                    <div class="small text-muted"><?= $escape($record['product_name'] ?? '') ?></div>
                     <?php if ($editing): ?>
-                        <label class="small text-muted">Nomor material</label>
-                        <select name="product_id" class="form-select mb-2" required><?php foreach (($products ?? []) as $product): ?><option value="<?= (int) $product['id'] ?>" <?= (int) $product['id'] === $productId ? 'selected' : '' ?>><?= $escape($product['code'] . ' - ' . $product['name']) ?></option><?php endforeach; ?></select>
+                        <input type="hidden" name="product_id" value="<?= $productId ?>">
                         <label class="small text-muted">Periode</label><input type="month" name="period" class="form-control" value="<?= $escape($periodValue) ?>" required>
+                        <div class="form-text">Nilai disimpan untuk bulan yang dipilih; data bulan lain tetap.</div>
                     <?php endif; ?>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                         <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><?= $escape($periodLabel) ?></span>

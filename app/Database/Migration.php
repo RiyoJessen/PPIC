@@ -1,10 +1,10 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Database;
 
 use App\Config\AppConfig;
-use RuntimeException;
 
 class Migration
 {
@@ -21,7 +21,7 @@ class Migration
 
     private static function runSqlite(): void
     {
-        $schema = <<<SQL
+        $schema = <<<'SQL'
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -323,7 +323,7 @@ SQL;
     private static function runMysql(): void
     {
         // Similar schema adapted for MySQL with engine InnoDB
-        $schema = <<<SQL
+        $schema = <<<'SQL'
         CREATE TABLE IF NOT EXISTS users (
             id INT AUTO_INCREMENT PRIMARY KEY,
             name VARCHAR(150) NOT NULL,
@@ -649,15 +649,16 @@ SQL;
                     Database::statement("ALTER TABLE materials ADD COLUMN {$name} {$definition}");
                 }
             }
+
             return;
         }
 
         $columns = Database::select('PRAGMA table_info(materials)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['material_name'])) {
+        if (! isset($existing['material_name'])) {
             Database::statement('ALTER TABLE materials ADD COLUMN material_name TEXT');
         }
-        if (!isset($existing['minimum_stock_note'])) {
+        if (! isset($existing['minimum_stock_note'])) {
             Database::statement('ALTER TABLE materials ADD COLUMN minimum_stock_note TEXT');
         }
     }
@@ -675,12 +676,13 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) === 0) {
                 Database::statement("ALTER TABLE products ADD COLUMN data_source VARCHAR(20) NOT NULL DEFAULT 'ACTUAL'");
             }
+
             return;
         }
 
         $columns = Database::select('PRAGMA table_info(products)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['data_source'])) {
+        if (! isset($existing['data_source'])) {
             Database::statement("ALTER TABLE products ADD COLUMN data_source TEXT NOT NULL DEFAULT 'ACTUAL'");
         }
     }
@@ -698,12 +700,13 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) === 0) {
                 Database::statement('ALTER TABLE products ADD COLUMN min_stock DECIMAL(12,2) NOT NULL DEFAULT 0');
             }
+
             return;
         }
 
         $columns = Database::select('PRAGMA table_info(products)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['min_stock'])) {
+        if (! isset($existing['min_stock'])) {
             Database::statement('ALTER TABLE products ADD COLUMN min_stock REAL NOT NULL DEFAULT 0');
         }
     }
@@ -748,6 +751,7 @@ SQL;
                     FOREIGN KEY (production_history_id) REFERENCES product_production_histories(id) ON DELETE SET NULL
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
+
             return;
         }
 
@@ -767,10 +771,10 @@ SQL;
                 FOREIGN KEY (bom_id) REFERENCES boms(id) ON DELETE SET NULL
             )
         ");
-        Database::statement("
+        Database::statement('
             CREATE INDEX IF NOT EXISTS idx_product_production_product_date
             ON product_production_histories (product_id, produced_at)
-        ");
+        ');
         Database::statement("
             CREATE TABLE IF NOT EXISTS product_stock_movements (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -790,10 +794,10 @@ SQL;
                 FOREIGN KEY (production_history_id) REFERENCES product_production_histories(id) ON DELETE SET NULL
             )
         ");
-        Database::statement("
+        Database::statement('
             CREATE INDEX IF NOT EXISTS idx_product_stock_movement_product_date
             ON product_stock_movements (product_id, movement_at)
-        ");
+        ');
     }
 
     private static function ensureSalesForecastMethodColumn(): void
@@ -809,12 +813,13 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) === 0) {
                 Database::statement("ALTER TABLE sales_forecasts ADD COLUMN method VARCHAR(30) NOT NULL DEFAULT 'manual'");
             }
+
             return;
         }
 
         $columns = Database::select('PRAGMA table_info(sales_forecasts)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['method'])) {
+        if (! isset($existing['method'])) {
             Database::statement("ALTER TABLE sales_forecasts ADD COLUMN method TEXT NOT NULL DEFAULT 'manual'");
         }
     }
@@ -826,12 +831,13 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) === 0) {
                 Database::statement('ALTER TABLE sales_forecasts ADD COLUMN uploader_name VARCHAR(120) NULL');
             }
+
             return;
         }
 
         $columns = Database::select('PRAGMA table_info(sales_forecasts)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['uploader_name'])) {
+        if (! isset($existing['uploader_name'])) {
             Database::statement('ALTER TABLE sales_forecasts ADD COLUMN uploader_name TEXT');
         }
     }
@@ -843,11 +849,12 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) === 0) {
                 Database::statement('ALTER TABLE sales_forecasts ADD COLUMN updated_by_name VARCHAR(120) NULL');
             }
+
             return;
         }
         $columns = Database::select('PRAGMA table_info(sales_forecasts)');
         $existing = array_fill_keys(array_column($columns, 'name'), true);
-        if (!isset($existing['updated_by_name'])) {
+        if (! isset($existing['updated_by_name'])) {
             Database::statement('ALTER TABLE sales_forecasts ADD COLUMN updated_by_name TEXT');
         }
     }
@@ -862,18 +869,19 @@ SQL;
         if (AppConfig::getDbDriver() === 'mysql') {
             foreach ($columnsByTable as $table => $columns) {
                 foreach ($columns as $name => $definition) {
-                    $existing = Database::selectOne("
+                    $existing = Database::selectOne('
                         SELECT COUNT(*) AS column_count
                         FROM information_schema.COLUMNS
                         WHERE TABLE_SCHEMA = DATABASE()
                           AND TABLE_NAME = :table_name
                           AND COLUMN_NAME = :column_name
-                    ", ['table_name' => $table, 'column_name' => $name]);
+                    ', ['table_name' => $table, 'column_name' => $name]);
                     if ((int) ($existing['column_count'] ?? 0) === 0) {
                         Database::statement("ALTER TABLE {$table} ADD COLUMN {$name} {$definition}");
                     }
                 }
             }
+
             return;
         }
 
@@ -883,7 +891,7 @@ SQL;
                 true
             );
             foreach ($columns as $name => $definition) {
-                if (!isset($existingColumns[$name])) {
+                if (! isset($existingColumns[$name])) {
                     Database::statement("ALTER TABLE {$table} ADD COLUMN {$name} INTEGER");
                 }
             }
@@ -893,7 +901,7 @@ SQL;
     private static function ensureMaterialSuppliersTable(): void
     {
         if (AppConfig::getDbDriver() === 'mysql') {
-            Database::statement("
+            Database::statement('
                 CREATE TABLE IF NOT EXISTS material_suppliers (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     material_id INT NOT NULL,
@@ -905,11 +913,12 @@ SQL;
                     FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE CASCADE,
                     FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            ");
+            ');
+
             return;
         }
 
-        Database::statement("
+        Database::statement('
             CREATE TABLE IF NOT EXISTS material_suppliers (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 material_id INTEGER NOT NULL,
@@ -919,7 +928,7 @@ SQL;
                 FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE CASCADE,
                 FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
             )
-        ");
+        ');
     }
 
     private static function removeLegacyMaterialThresholdColumns(): void
@@ -937,18 +946,18 @@ SQL;
             $columns = Database::select('PRAGMA table_info(materials)');
             $columns = array_values(array_filter(
                 $columns,
-                static fn(array $column): bool => in_array($column['name'] ?? '', ['safety_stock', 'reorder_point'], true)
+                static fn (array $column): bool => in_array($column['name'] ?? '', ['safety_stock', 'reorder_point'], true)
             ));
         }
 
         $existing = array_fill_keys(array_column($columns, 'name'), true);
         if (isset($existing['reorder_point'])) {
-            Database::statement("
+            Database::statement('
                 UPDATE materials
                 SET min_stock = reorder_point
                 WHERE COALESCE(min_stock, 0) = 0
                   AND COALESCE(reorder_point, 0) > 0
-            ");
+            ');
         }
 
         foreach (['safety_stock', 'reorder_point'] as $column) {
@@ -1018,6 +1027,7 @@ SQL;
             if ((int) ($column['column_count'] ?? 0) > 0) {
                 Database::statement('ALTER TABLE ai_forecast_logs DROP COLUMN is_applied_to_pr');
             }
+
             return;
         }
 
@@ -1029,5 +1039,4 @@ SQL;
             }
         }
     }
-
 }

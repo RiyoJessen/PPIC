@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (!Schema::hasTable('sales_histories')) {
+        if (! Schema::hasTable('sales_histories')) {
             Schema::create('sales_histories', function (Blueprint $table) {
                 $table->id();
                 $table->string('doc_number', 80)->unique();
@@ -28,14 +28,14 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('sales_forecasts')) {
+        if (! Schema::hasTable('sales_forecasts')) {
             Schema::create('sales_forecasts', function (Blueprint $table) {
                 $table->id();
                 $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
                 $table->integer('forecast_year');
                 $table->string('method', 30)->default('manual');
                 for ($m = 1; $m <= 12; $m++) {
-                    $table->decimal('m' . $m, 12, 2)->default(0);
+                    $table->decimal('m'.$m, 12, 2)->default(0);
                 }
                 $table->decimal('total_12m_qty', 14, 2)->default(0);
                 $table->text('notes')->nullable();

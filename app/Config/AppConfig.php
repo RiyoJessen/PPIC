@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Config;
@@ -9,7 +10,7 @@ class AppConfig
 
     public static function loadEnv(string $path): void
     {
-        if (!file_exists($path)) {
+        if (! file_exists($path)) {
             return;
         }
 
@@ -53,6 +54,7 @@ class AppConfig
     public static function getGeminiApiKey(): ?string
     {
         $key = (string) self::get('GEMINI_API_KEY', '');
+
         return $key !== '' ? $key : null;
     }
 

@@ -1,8 +1,10 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\AppConfig;
 use App\Database\Database;
 use RuntimeException;
 
@@ -18,9 +20,9 @@ class MaterialPlanningService
 
     public static function getHistoricalConsumptionStats(int $materialId, int $lookbackDays = 90): array
     {
-        $driver = \App\Config\AppConfig::getDbDriver();
+        $driver = AppConfig::getDbDriver();
         $dateCond = ($driver === 'mysql')
-            ? "created_at >= DATE_SUB(NOW(), INTERVAL :days DAY)"
+            ? 'created_at >= DATE_SUB(NOW(), INTERVAL :days DAY)'
             : "created_at >= datetime('now', '-' || :days || ' days')";
 
         $monthFormat = ($driver === 'mysql') ? "DATE_FORMAT(created_at, '%Y-%m')" : "strftime('%Y-%m', created_at)";

@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 
 class FormulaCatalogDataTest extends TestCase
 {
-    public function testWorkbookFormulaVariantsAndProductAssignmentsAreComplete(): void
+    public function test_workbook_formula_variants_and_product_assignments_are_complete(): void
     {
-        $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR
-            . 'data' . DIRECTORY_SEPARATOR . 'vaslina_formulas.json';
+        $path = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'database'.DIRECTORY_SEPARATOR
+            .'data'.DIRECTORY_SEPARATOR.'vaslina_formulas.json';
         $contents = file_get_contents($path);
         self::assertNotFalse($contents);
         $data = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);

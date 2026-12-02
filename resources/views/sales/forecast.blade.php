@@ -78,7 +78,12 @@ $selectedForecastMonth = isset($period_start, $period_end)
     <div class="card-header bg-white py-3">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
             <span class="fw-bold"><i class="fas fa-calendar-days text-primary me-2"></i>Periode Forecast</span>
-            <span class="badge rounded-pill bg-primary-subtle text-primary"><?= (int)$year ?></span>
+            <form method="GET" action="/forecast-sales" class="d-flex align-items-center gap-2">
+                <input type="hidden" name="section" value="needs">
+                <label for="forecastYear" class="small text-muted mb-0">Tahun</label>
+                <input id="forecastYear" type="number" name="year" min="2000" max="2100" value="<?= (int)$year ?>" class="form-control form-control-sm" style="width: 100px" required>
+                <button type="submit" class="btn btn-outline-primary btn-sm">Tampilkan</button>
+            </form>
         </div>
         <nav class="d-flex flex-nowrap gap-2 overflow-auto pb-1" aria-label="Pilih bulan forecast">
             <?php if (empty($available_forecast_months)): ?>
@@ -193,12 +198,12 @@ $selectedForecastMonth = isset($period_start, $period_end)
             <thead class="table-light">
                 <tr>
                     <th class="text-center">No.</th>
-                    <th>Nomor Material</th>
-                    <th>Nama Material</th>
-                    <th class="text-end">Forecast</th>
+                    <th>Nomor Produk</th>
+                    <th>Nama Produk</th>
+                    <th class="text-end">Forecast (Kg)</th>
                     <th class="text-center">Aksi</th>
                 </tr>
-            </thead>
+            </thead>    
             <tbody>
                 <?php if (empty($combined_rows)): ?>
                     <tr><td colspan="5" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan filter.</td></tr>
@@ -214,7 +219,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                                 <?php endif; ?>
                             </td>
                             <td class="text-end font-monospace fw-bold text-nowrap">
-                                <?= number_format((float)$row['quantity'], 0, ',', '.') ?> <?= htmlspecialchars($row['product_unit']) ?>
+                                <?= number_format((float)$row['quantity'], 0, ',', '.') ?>
                             </td>
                             <td class="text-center">
                                 <div class="d-flex justify-content-center align-items-center gap-1">
