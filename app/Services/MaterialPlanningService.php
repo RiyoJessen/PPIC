@@ -8,6 +8,14 @@ use RuntimeException;
 
 class MaterialPlanningService
 {
+    public static function calculateReplenishmentQuantity(
+        float $periodDemand,
+        float $minimumStock,
+        float $availableStock
+    ): float {
+        return max(0.0, $periodDemand + max(0.0, $minimumStock) - max(0.0, $availableStock));
+    }
+
     public static function getHistoricalConsumptionStats(int $materialId, int $lookbackDays = 90): array
     {
         $driver = \App\Config\AppConfig::getDbDriver();
@@ -57,8 +65,6 @@ class MaterialPlanningService
 
         $availableStock = (float) $summary['available_stock'];
         $minimumStock = (float) ($summary['minimum_stock'] ?? 0);
-        $moq = (float) $summary['moq'];
-        $orderMultiple = (float) $summary['order_multiple'] ?: 1.0;
         $leadTime = (int) $summary['lead_time_days'];
         $history = self::getHistoricalConsumptionStats($materialId, $lookbackDays);
 
@@ -74,13 +80,7 @@ class MaterialPlanningService
 
         $periodDemand = $dailyUsage * $periodDays;
         $rawQty = max(0.0, $periodDemand - $availableStock);
-        $recommendedQty = 0.0;
-        if ($rawQty > 0) {
-            $recommendedQty = max($rawQty, $moq);
-            if ($orderMultiple > 1) {
-                $recommendedQty = ceil($recommendedQty / $orderMultiple) * $orderMultiple;
-            }
-        }
+        $recommendedQty = self::calculateReplenishmentQuantity($periodDemand, $minimumStock, $availableStock);
 
         return [
             'material' => $summary,

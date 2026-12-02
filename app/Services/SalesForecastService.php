@@ -316,7 +316,7 @@ class SalesForecastService
     {
         $bomItems = Database::select("
             SELECT bi.*, m.code as material_code, m.name as material_name, m.unit as material_unit,
-                   m.unit_cost, m.moq, m.order_multiple, m.lead_time_days
+                   m.unit_cost, m.lead_time_days
             FROM bom_items bi
             JOIN materials m ON m.id = bi.material_id
             WHERE bi.bom_id = :bid
@@ -324,7 +324,6 @@ class SalesForecastService
 
         $batchSize = max(1.0, (float) ($bom['batch_size'] ?: $forecast['standard_batch_size'] ?: 1000));
         $requiredBatches = $netProduction > 0 ? (int) ceil($netProduction / $batchSize) : 0;
-        $scrapFactor = 1 + (max(0.0, (float) ($bom['scrap_pct'] ?? 0)) / 100.0);
         $requirements = [];
         $shortageCount = 0;
         $coveredItemCount = 0;
@@ -334,7 +333,7 @@ class SalesForecastService
             $materialId = (int) $item['material_id'];
             $stock = $stockById[$materialId] ?? [];
             $available = max(0.0, (float) ($stock['available_stock'] ?? 0));
-            $needed = round((float) $item['quantity_per_batch'] * $requiredBatches * $scrapFactor, 2);
+            $needed = round((float) $item['quantity_per_batch'] * $requiredBatches, 2);
             $shortage = max(0.0, round($needed - $available, 2));
             if ($shortage > 0) {
                 $shortageCount++;
@@ -342,13 +341,8 @@ class SalesForecastService
                 $coveredItemCount++;
             }
 
-            $moq = max(0.0, (float) ($stock['moq'] ?? $item['moq'] ?? 0));
-            $multiple = max(1.0, (float) ($stock['order_multiple'] ?? $item['order_multiple'] ?? 1));
-            $buyQty = 0.0;
-            if ($shortage > 0) {
-                $buyQty = max($shortage, $moq);
-                $buyQty = ceil($buyQty / $multiple) * $multiple;
-            }
+            $minimumStock = max(0.0, (float) ($stock['minimum_stock'] ?? $item['min_stock'] ?? 0));
+            $buyQty = MaterialPlanningService::calculateReplenishmentQuantity($needed, $minimumStock, $available);
             $unitCost = (float) ($stock['unit_cost'] ?? $item['unit_cost'] ?? 0);
             $estimatedReplenishmentCost += $buyQty * $unitCost;
 

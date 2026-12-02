@@ -94,14 +94,11 @@ $pageTitle = 'AI Forecasting & Analisis Google Gemini';
                     <?php endif; ?>
 
                     <div class="row g-2 text-muted small">
-                        <div class="col-sm-4">
+                        <div class="col-sm-6">
                             <i class="fas fa-industry text-primary me-1"></i> Supplier: <strong><?= htmlspecialchars($mat['supplier_name'] ?? '-') ?></strong>
                         </div>
-                        <div class="col-sm-4">
+                        <div class="col-sm-6">
                             <i class="fas fa-shipping-fast text-secondary me-1"></i> Lead Time: <strong><?= $mat['supplier_lead_time'] ?> Hari</strong>
-                        </div>
-                        <div class="col-sm-4">
-                            <i class="fas fa-boxes text-secondary me-1"></i> MOQ: <strong><?= number_format((float)$mat['moq'], 0) ?> <?= $mat['unit'] ?></strong>
                         </div>
                     </div>
                 </div>

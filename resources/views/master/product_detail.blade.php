@@ -51,15 +51,15 @@ $movementLabels = [
 
     <section class="material-detail-summary product-detail-summary">
         <div>
-            <span>Stok aktual saat ini</span>
-            <strong><?= number_format((float) $product['finished_good_stock'], 2, ',', '.') ?> <?= htmlspecialchars($product['unit']) ?></strong>
+            <span>Stok aktual saat ini (Kg)</span>
+            <strong><?= number_format((float) $product['finished_good_stock'], 2, ',', '.') ?></strong>
             <small>Saldo persediaan · data <?= htmlspecialchars($sourceLabel) ?></small>
         </div>
         <div>
-            <span>Minimum produksi per batch</span>
+            <span>Minimum produksi per batch (Kg)</span>
             <strong>
                 <?php if ((float) ($product['standard_batch_size'] ?? 0) > 0): ?>
-                    <?= number_format((float) $product['standard_batch_size'], 2, ',', '.') ?> <?= htmlspecialchars($product['unit']) ?>
+                    <?= number_format((float) $product['standard_batch_size'], 2, ',', '.') ?>
                 <?php else: ?>
                     Belum ditentukan
                 <?php endif; ?>

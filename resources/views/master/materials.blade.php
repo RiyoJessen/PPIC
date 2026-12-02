@@ -9,7 +9,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
     <div>
         <h3 class="fw-bold mb-1 text-dark">Master Data &amp; Stok Bahan Baku (Raw Material)</h3>
         <p class="text-muted small mb-0">
-            Pengelolaan terpadu spesifikasi bahan baku, saldo stok tersedia, minimum stok, lead time, MOQ, dan harga acuan.
+            Pengelolaan terpadu spesifikasi bahan baku, saldo stok tersedia, minimum stok, lead time, dan harga acuan.
         </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -42,13 +42,12 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
             <thead class="table-light small">
                 <tr>
                     <th>Kode</th>
-                    <th>Nama Bahan Baku</th>
-                    <th>Material / Spesifikasi</th>
-                    <th class="text-end">Stok Tersedia</th>
+                    <th>Produk</th>
+                    <th>Material</th>
+                    <th class="text-end">Stok Tersedia (Kg)</th>
                     <th class="text-center">Status</th>
-                    <th class="text-end">Minimum Stok</th>
+                    <th class="text-end">Minimum Stok (Kg)</th>
                     <th class="text-center">Lead Time</th>
-                    <th class="text-end">MOQ</th>
                     <th class="text-end">Harga Satuan</th>
                     <th>Vendor</th>
                     <th class="text-center">Aksi</th>
@@ -57,7 +56,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
             <tbody class="small">
                 <?php if (empty($materials)): ?>
                     <tr>
-                        <td colspan="11" class="text-center text-muted py-4">Belum ada master bahan baku terdaftar.</td>
+                        <td colspan="10" class="text-center text-muted py-4">Belum ada master bahan baku terdaftar.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($materials as $m): ?>
@@ -86,7 +85,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                                 <div class="small fw-semibold text-dark"><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div>
                             </td>
                             <td class="text-end font-monospace fw-bold <?= $m['stock_status'] === 'Kritis' ? 'text-danger' : ($m['stock_status'] === 'Waspada' ? 'text-warning-emphasis' : 'text-success') ?>">
-                                <?= number_format((float)$m['available_stock'], 0, ',', '.') ?> <small class="fw-normal text-muted"><?= htmlspecialchars($m['unit']) ?></small>
+                                <?= number_format((float)$m['available_stock'], 0, ',', '.') ?>
                             </td>
                             <td class="text-center">
                                 <span class="badge badge-<?= strtolower($m['stock_status']) ?> px-2 py-1 rounded-pill">
@@ -95,7 +94,6 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                             </td>
                             <td class="text-end font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : number_format((float)$m['minimum_stock'], 0, ',', '.') ?></td>
                             <td class="text-center"><span class="badge bg-light text-dark border"><?= (int)$vendor['lead_time_days'] ?> Hari</span></td>
-                            <td class="text-end font-monospace"><?= number_format((float)$m['moq'], 0, ',', '.') ?></td>
                             <td class="text-end font-monospace fw-bold text-dark">Rp <?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
                             <td>
                                 <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
@@ -105,9 +103,6 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                                     <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="btn btn-outline-primary" title="Detail bahan baku">
                                         <i class="fas fa-eye"></i> Detail
                                     </a>
-                                    <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#updateStockModal" onclick="openUpdateStockModal(<?= (int)$m['id'] ?>, 'in')" title="Update Stok Bahan Baku">
-                                        <i class="fas fa-plus-minus"></i> Stok
-                                    </button>
                                     <a href="/master/materials/delete?id=<?= (int)$m['id'] ?>" class="btn btn-outline-danger" onclick="return confirm('Yakin ingin menghapus bahan baku <?= htmlspecialchars($m['name']) ?>?')" title="Hapus Bahan Baku">
                                         <i class="fas fa-trash-alt"></i>
                                     </a>
@@ -117,7 +112,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                         <?php endforeach; ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
-                <tr id="rawMasterNoResults" hidden><td colspan="11" class="text-center text-muted py-4">Tidak ada Raw Material yang cocok dengan pencarian atau filter.</td></tr>
+                <tr id="rawMasterNoResults" hidden><td colspan="10" class="text-center text-muted py-4">Tidak ada Raw Material yang cocok dengan pencarian atau filter.</td></tr>
             </tbody>
         </table>
     </div>
@@ -191,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <label for="materialCsvFile" class="form-label small fw-semibold">Pilih File Excel (.xlsx) atau CSV</label>
                     <input type="file" id="materialCsvFile" name="csv_file" class="form-control form-control-sm" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                        <small class="text-muted">Kolom wajib: <code>code, name</code>. Kolom lain: <code>unit, min_stock, lead_time_days, moq, unit_cost</code></small>
+                        <small class="text-muted">Kolom wajib: <code>code, name</code>. Kolom lain: <code>unit, min_stock, lead_time_days, unit_cost</code></small>
                         <a href="/master/materials/download-template" class="small text-decoration-none fw-semibold">
                             <i class="fas fa-download me-1"></i> Unduh Template CSV
                         </a>
@@ -282,13 +277,13 @@ document.addEventListener('DOMContentLoaded', () => {
                             <input type="text" name="code" class="form-control form-control-sm font-monospace" placeholder="BB-011" required>
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label small fw-semibold">Nama Bahan Baku</label>
+                            <label class="form-label small fw-semibold">Produk</label>
                             <input type="text" name="name" class="form-control form-control-sm" placeholder="Contoh: Natrium Silikat 48%" required>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Material / Spesifikasi</label>
+                        <label class="form-label small fw-semibold">Material</label>
                         <input type="text" name="material_name" class="form-control form-control-sm" placeholder="Contoh: D80 KIXXOL / D20 ESSOL">
                     </div>
 
@@ -316,17 +311,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-3">
+                        <div class="col-md-6">
                             <label class="form-label small fw-semibold">Minimum Stok</label>
                             <input type="number" step="0.01" min="0" name="min_stock" class="form-control form-control-sm" placeholder="Contoh: 40000" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-6">
                             <label class="form-label small fw-semibold">Lead Time (Hari)</label>
                             <input type="number" name="lead_time_days" class="form-control form-control-sm" value="5" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">MOQ</label>
-                            <input type="number" step="0.01" name="moq" class="form-control form-control-sm" value="1000" required>
                         </div>
                     </div>
 

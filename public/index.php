@@ -755,10 +755,10 @@ try {
     if ($uri === '/master/materials/download-template' || $uri === '/settings/download-template') {
         header('Content-Type: text/csv');
         header('Content-Disposition: attachment; filename="template_bahan_baku_dkj.csv"');
-        echo "code,name,unit,min_stock,lead_time_days,moq,unit_cost\n";
-        echo "BB-101,Bauksit Halus Teknis,Kg,25000,5,5000,4500\n";
-        echo "BB-102,Asam Klorida 32% Bulk,Kg,20000,3,8000,1800\n";
-        echo "BB-103,Kostik Cair 48%,Kg,16000,4,5000,6300\n";
+        echo "code,name,unit,min_stock,lead_time_days,unit_cost\n";
+        echo "BB-101,Bauksit Halus Teknis,Kg,25000,5,4500\n";
+        echo "BB-102,Asam Klorida 32% Bulk,Kg,20000,3,1800\n";
+        echo "BB-103,Kostik Cair 48%,Kg,16000,4,6300\n";
         exit;
     }
 

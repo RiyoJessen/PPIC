@@ -116,8 +116,6 @@ class MasterController extends Controller
             'unit' => trim($data['unit']),
             'min_stock' => (float) ($data['min_stock'] ?? 0),
             'lead_time_days' => (int) ($data['lead_time_days'] ?? 7),
-            'moq' => (float) ($data['moq'] ?? 0),
-            'order_multiple' => (float) ($data['order_multiple'] ?? 1),
             'unit_cost' => (float) ($data['unit_cost'] ?? 0),
             'preferred_supplier_id' => (int) $data['preferred_supplier_id'] ?: null,
             'warehouse_id' => (int) $data['warehouse_id'] ?: null,
@@ -405,14 +403,10 @@ class MasterController extends Controller
             $version = trim($data['version'] ?? 'v1.0');
             $batchSize = (float) ($data['batch_size'] ?? 1000);
             $unit = trim($data['unit'] ?? 'Kg');
-            $yieldPct = (float) ($data['yield_pct'] ?? 98.0);
-            $scrapPct = (float) ($data['scrap_pct'] ?? 2.0);
             $notes = trim($data['notes'] ?? '');
             $product = Database::selectOne('SELECT id FROM products WHERE id = :id', ['id' => $productId]);
-            if (!$product || $version === '' || !is_finite($batchSize) || $batchSize <= 0
-                || !is_finite($yieldPct) || $yieldPct <= 0 || $yieldPct > 100
-                || !is_finite($scrapPct) || $scrapPct < 0) {
-                throw new \InvalidArgumentException('Data produk, versi, ukuran batch, yield, atau scrap formula tidak valid.');
+            if (!$product || $version === '' || !is_finite($batchSize) || $batchSize <= 0) {
+                throw new \InvalidArgumentException('Data produk, versi, atau ukuran batch formula tidak valid.');
             }
 
             $rawItems = $data['items'] ?? [];
@@ -454,8 +448,6 @@ class MasterController extends Controller
                 'version' => $version,
                 'batch_size' => $batchSize,
                 'unit' => $unit,
-                'yield_pct' => $yieldPct,
-                'scrap_pct' => $scrapPct,
                 'is_active' => 1,
                 'notes' => $notes,
             ]);
@@ -588,17 +580,15 @@ class MasterController extends Controller
 
             $targetOutput = (float) $product['standard_batch_size'];
             if ($targetOutput <= 0) {
-                $targetOutput = (float) $bom['batch_size'] * ((float) $bom['yield_pct'] / 100);
+                $targetOutput = (float) $bom['batch_size'];
             }
             $calculation = FormulaRequirementCalculator::calculate(
                 $targetOutput,
                 (float) $bom['batch_size'],
-                (float) $bom['yield_pct'],
                 $items
             );
             $bom['items'] = $calculation['items'];
             $bom['total_formula_percentage'] = $totalPercentage;
-            $bom['expected_batch_output'] = $calculation['expected_batch_output'];
             $bom['default_target_output'] = $targetOutput;
         }
 
@@ -805,8 +795,6 @@ class MasterController extends Controller
                 'version' => $version,
                 'batch_size' => $batchSize,
                 'unit' => $product['unit'],
-                'yield_pct' => 100,
-                'scrap_pct' => 0,
                 'is_active' => 1,
                 'notes' => 'Formula dimasukkan manual dari halaman Finish Good; persentase tidak dinormalisasi.',
             ]);
@@ -946,8 +934,6 @@ class MasterController extends Controller
                 'version' => $formula['formula_code'],
                 'batch_size' => $batchSize,
                 'unit' => $product['unit'],
-                'yield_pct' => 100,
-                'scrap_pct' => 0,
                 'is_active' => 1,
                 'source_formula_id' => $formulaId,
                 'notes' => 'Terhubung dari katalog formula Vaslina; komposisi asli tidak dinormalisasi.',
@@ -1094,8 +1080,6 @@ class MasterController extends Controller
                             : ($targetProduct ? 'unmapped' : 'catalog'),
                         'batch_size' => $matchedBom['batch_size'] ?? null,
                         'unit' => $matchedBom['unit'] ?? ($targetProduct['unit'] ?? ''),
-                        'yield_pct' => $matchedBom['yield_pct'] ?? null,
-                        'scrap_pct' => $matchedBom['scrap_pct'] ?? null,
                         'total_fraction' => $totalQuantity,
                         'items' => $matchedBom['items'] ?? array_map(static function (array $item): array {
                             return [
@@ -1138,8 +1122,6 @@ class MasterController extends Controller
                 $variant['status'] = (int) $bom['is_active'] === 1 ? 'active' : 'draft';
                 $variant['batch_size'] = $bom['batch_size'];
                 $variant['unit'] = $bom['unit'];
-                $variant['yield_pct'] = $bom['yield_pct'];
-                $variant['scrap_pct'] = $bom['scrap_pct'];
                 $variant['items'] = $bom['items'];
                 unset($variant);
                 continue;
@@ -1158,8 +1140,6 @@ class MasterController extends Controller
                 'status' => (int) $bom['is_active'] === 1 ? 'active' : 'draft',
                 'batch_size' => $bom['batch_size'],
                 'unit' => $bom['unit'],
-                'yield_pct' => $bom['yield_pct'],
-                'scrap_pct' => $bom['scrap_pct'],
                 'total_fraction' => null,
                 'total_quantity' => $totalQuantity,
                 'items' => $bom['items'],

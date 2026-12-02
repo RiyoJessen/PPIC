@@ -251,7 +251,7 @@ $catalogFormulaActive = $bom && !empty($bom['source_formula_id']);
             <div class="material-detail-section-heading">
                 <div>
                     <h2>Hitung kebutuhan material</h2>
-                    <p>Masukkan target hasil jadi; kebutuhan bahan diskalakan menurut batch BOM dan yield.</p>
+                    <p>Masukkan target hasil jadi; kebutuhan bahan diskalakan menurut basis batch BOM.</p>
                 </div>
             </div>
             <div class="row g-3 align-items-end mb-3">
@@ -266,7 +266,6 @@ $catalogFormulaActive = $bom && !empty($bom['source_formula_id']);
                             step="0.01"
                             value="<?= htmlspecialchars(number_format($defaultOutput, 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>"
                             data-batch-size="<?= htmlspecialchars((string) $bom['batch_size'], ENT_QUOTES, 'UTF-8') ?>"
-                            data-yield="<?= htmlspecialchars((string) $bom['yield_pct'], ENT_QUOTES, 'UTF-8') ?>"
                             required
                         >
                         <span class="input-group-text"><?= htmlspecialchars($product['unit']) ?></span>
@@ -274,9 +273,7 @@ $catalogFormulaActive = $bom && !empty($bom['source_formula_id']);
                 </div>
                 <div class="col-md-8">
                     <div class="product-formula-basis">
-                        Batch BOM <?= number_format((float) $bom['batch_size'], 2, ',', '.') ?> <?= htmlspecialchars($bom['unit']) ?>
-                        · Yield <?= number_format((float) $bom['yield_pct'], 2, ',', '.') ?>%
-                        · Estimasi hasil per batch <?= number_format((float) $bom['expected_batch_output'], 2, ',', '.') ?> <?= htmlspecialchars($product['unit']) ?>
+                        Basis batch BOM <?= number_format((float) $bom['batch_size'], 2, ',', '.') ?> <?= htmlspecialchars($bom['unit']) ?>
                     </div>
                 </div>
             </div>
@@ -438,16 +435,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateRequirements() {
         const target = Number(targetInput.value);
         const batchSize = Number(targetInput.dataset.batchSize);
-        const yieldPercentage = Number(targetInput.dataset.yield);
-        if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(batchSize) || batchSize <= 0
-            || !Number.isFinite(yieldPercentage) || yieldPercentage <= 0) {
+    if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(batchSize) || batchSize <= 0) {
             table.querySelectorAll('[data-required-quantity], [data-shortage-quantity]').forEach(cell => {
                 cell.textContent = '-';
             });
             return;
         }
 
-        const scale = target / (batchSize * yieldPercentage / 100);
+    const scale = target / batchSize;
         table.querySelectorAll('[data-requirement-row]').forEach(row => {
             const perBatch = Number(row.dataset.quantityPerBatch);
             const available = Number(row.dataset.availableStock);

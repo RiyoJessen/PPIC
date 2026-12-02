@@ -492,7 +492,7 @@ PROMPT;
         } else {
             $pctStr = ($pct >= 0 ? '+' : '') . number_format($pct, 2, ',', '.');
             $narrative = "Harga pasar **{$name}** pada **{$nextMonth}** diproyeksikan bergerak **stabil** ({$pctStr}%) di kisaran **Rp {$fcast}/{$unit}** (rentang Rp {$low} – Rp {$high}/{$unit}, dibanding bulan ini Rp {$cur}/{$unit}). Kondisi ini didukung oleh {$drivers[0]}.\n\n"
-                . "Rekomendasi PPIC: belum ada urgensi perubahan waktu pemenuhan. Pantau kebutuhan, minimum stok, MOQ, dan harga acuan {$supplier}.";
+                . "Rekomendasi PPIC: belum ada urgensi perubahan waktu pemenuhan. Pantau kebutuhan, minimum stok, dan harga acuan {$supplier}.";
         }
 
         return [

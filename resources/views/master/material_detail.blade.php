@@ -22,12 +22,12 @@ $statusClass = strtolower($material['stock_status']);
 
     <section class="material-detail-summary">
         <div>
-            <span>Stok tersedia</span>
-            <strong><?= number_format((float) $material['available_stock'], 0, ',', '.') ?> <?= htmlspecialchars($material['unit']) ?></strong>
+            <span>Stok tersedia (Kg)</span>
+            <strong><?= number_format((float) $material['available_stock'], 0, ',', '.') ?></strong>
         </div>
         <div>
-            <span>Minimum stok</span>
-            <strong><?= !empty($material['minimum_stock_note']) ? htmlspecialchars($material['minimum_stock_note']) : number_format((float) $material['minimum_stock'], 0, ',', '.') . ' ' . htmlspecialchars($material['unit']) ?></strong>
+            <span>Minimum stok (Kg)</span>
+            <strong><?= !empty($material['minimum_stock_note']) ? htmlspecialchars($material['minimum_stock_note']) : number_format((float) $material['minimum_stock'], 0, ',', '.') ?></strong>
         </div>
     </section>
 
@@ -44,7 +44,7 @@ $statusClass = strtolower($material['stock_status']);
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Material / Spesifikasi</th>
+                            <th>Material</th>
                             <th>Vendor</th>
                             <th class="text-center">Lead Time</th>
                         </tr>

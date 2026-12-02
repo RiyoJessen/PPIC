@@ -10,20 +10,14 @@ class FormulaRequirementCalculator
     public static function calculate(
         float $targetOutput,
         float $batchSize,
-        float $yieldPercentage,
         array $items
     ): array {
         if (!is_finite($targetOutput) || $targetOutput <= 0
-            || !is_finite($batchSize) || $batchSize <= 0
-            || !is_finite($yieldPercentage) || $yieldPercentage <= 0 || $yieldPercentage > 100) {
-            throw new InvalidArgumentException('Target produksi, basis batch, atau yield formula tidak valid.');
+            || !is_finite($batchSize) || $batchSize <= 0) {
+            throw new InvalidArgumentException('Target produksi atau basis batch tidak valid.');
         }
 
-        $expectedBatchOutput = $batchSize * ($yieldPercentage / 100);
-        if (!is_finite($expectedBatchOutput) || $expectedBatchOutput <= 0) {
-            throw new InvalidArgumentException('Hasil batch yang diharapkan tidak valid.');
-        }
-        $scale = $targetOutput / $expectedBatchOutput;
+        $scale = $targetOutput / $batchSize;
         foreach ($items as &$item) {
             if (!\is_array($item)) {
                 throw new InvalidArgumentException('Daftar material formula tidak valid.');
@@ -45,7 +39,6 @@ class FormulaRequirementCalculator
         unset($item);
 
         return [
-            'expected_batch_output' => $expectedBatchOutput,
             'scale' => $scale,
             'items' => $items,
         ];

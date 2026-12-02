@@ -104,8 +104,6 @@ class RawMaterialWorkbookImportService
                     'unit' => 'Kg',
                     'min_stock' => $minimumStock,
                     'lead_time_days' => $leadTime,
-                    'moq' => 0,
-                    'order_multiple' => 1,
                     'preferred_supplier_id' => $supplierId,
                     'warehouse_id' => $warehouseId,
                     'is_active' => 1,

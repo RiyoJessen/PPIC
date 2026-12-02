@@ -38,8 +38,8 @@ $statusLabel = $bom
             <strong><?= htmlspecialchars($bomCode) ?></strong>
         </div>
         <div>
-            <span>Basis batch</span>
-            <strong><?= $hasBom ? number_format($basis, 2, ',', '.') . ' ' . htmlspecialchars($bom['unit']) : 'Belum ditetapkan' ?></strong>
+            <span>Basis batch (Kg)</span>
+            <strong><?= $hasBom ? number_format($basis, 2, ',', '.') : 'Belum ditetapkan' ?></strong>
         </div>
         <div>
             <span>Total komposisi</span>
@@ -55,13 +55,11 @@ $statusLabel = $bom
         <section class="material-detail-section">
             <div class="material-detail-section-heading">
                 <div>
-                    <h2>Parameter produksi</h2>
-                    <p>Basis dan parameter yang digunakan saat menghitung kebutuhan produksi.</p>
+                    <h2>Informasi BOM</h2>
+                    <p>Status dan sumber formula yang digunakan.</p>
                 </div>
             </div>
-            <section class="material-detail-summary formula-variant-parameters">
-                <div><span>Yield</span><strong><?= number_format((float) $bom['yield_pct'], 2, ',', '.') ?>%</strong></div>
-                <div><span>Scrap</span><strong><?= number_format((float) $bom['scrap_pct'], 2, ',', '.') ?>%</strong></div>
+            <section class="material-detail-summary">
                 <div><span>Status</span><strong><?= htmlspecialchars($statusLabel) ?></strong></div>
                 <div><span>Sumber formula</span><strong><?= $formula ? htmlspecialchars($formula['formula_code']) : 'Input manual' ?></strong></div>
             </section>
@@ -82,7 +80,7 @@ $statusLabel = $bom
                     <thead>
                         <tr>
                             <th>Bahan baku</th>
-                            <th class="text-end">Jumlah per batch</th>
+                            <th class="text-end">Jumlah per batch (Kg)</th>
                             <th class="text-end">Persentase sumber</th>
                             <th>Proporsi komposisi</th>
                         </tr>
@@ -103,7 +101,7 @@ $statusLabel = $bom
                                 </td>
                                 <td class="text-end font-monospace">
                                     <?= $item['quantity_per_batch'] !== null
-                                        ? number_format((float) $item['quantity_per_batch'], 2, ',', '.') . ' ' . htmlspecialchars($item['unit'])
+                                        ? number_format((float) $item['quantity_per_batch'], 2, ',', '.')
                                         : '—' ?>
                                 </td>
                                 <td class="text-end font-monospace">
@@ -126,7 +124,7 @@ $statusLabel = $bom
                         <tr>
                             <th>Total</th>
                             <th class="text-end font-monospace">
-                                <?= $hasBom ? number_format((float) $total_batch_quantity, 2, ',', '.') . ' ' . htmlspecialchars($bom['unit']) : '—' ?>
+                                <?= $hasBom ? number_format((float) $total_batch_quantity, 2, ',', '.') : '—' ?>
                             </th>
                             <th class="text-end font-monospace"><?= number_format($displayPercentage, 4, ',', '.') ?>%</th>
                             <th>

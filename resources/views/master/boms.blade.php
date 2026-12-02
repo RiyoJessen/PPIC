@@ -67,7 +67,7 @@ foreach ($formula_groups as $formulaGroup) {
                         <?php if ($group['active_variant']): ?>
                             <span class="formula-status-badge is-active">BOM aktif · <?= htmlspecialchars($group['active_variant']['version']) ?></span>
                             <?php if ($group['active_variant']['batch_size'] !== null): ?>
-                                <small>Basis <?= number_format((float) $group['active_variant']['batch_size'], 0, ',', '.') ?> <?= htmlspecialchars($group['active_variant']['unit']) ?></small>
+                                <small>Basis <?= number_format((float) $group['active_variant']['batch_size'], 0, ',', '.') ?></small>
                             <?php endif; ?>
                         <?php else: ?>
                             <span class="formula-status-badge is-draft">Belum ada BOM aktif</span>
@@ -80,8 +80,7 @@ foreach ($formula_groups as $formulaGroup) {
                             <tr>
                                 <th>Varian formula</th>
                                 <th>Komposisi</th>
-                                <th class="text-end">Basis batch</th>
-                                <th class="text-center">Yield / Scrap</th>
+                                <th class="text-end">Basis batch (Kg)</th>
                                 <th class="text-center">Status</th>
                                 <th></th>
                             </tr>
@@ -101,26 +100,12 @@ foreach ($formula_groups as $formulaGroup) {
                                     'unmapped' => 'is-unmapped',
                                     'catalog' => 'is-catalog',
                                 ];
-                                $totalPct = $variant['total_fraction'] !== null ? (float) $variant['total_fraction'] * 100 : null;
-                                $compositionTotal = $variant['total_quantity'] ?? array_sum(array_map(
-                                    static fn(array $item): float => (float) ($item['quantity_per_batch'] ?? 0),
-                                    $variant['items']
-                                ));
                                 ?>
                                 <tr class="unified-variant-row" data-variant-status="<?= htmlspecialchars($variant['status']) ?>" data-variant-search="<?= htmlspecialchars(strtolower($variant['search_text'] . ' ' . $group['product_name'] . ' ' . $group['product_code']), ENT_QUOTES, 'UTF-8') ?>">
                                     <td><span class="formula-version-badge"><?= htmlspecialchars($variant['version']) ?></span></td>
-                                    <td>
-                                        <?php if ($totalPct !== null): ?>
-                                            <?= count($variant['items']) ?> bahan · <?= number_format($totalPct, 4, ',', '.') ?>%
-                                        <?php else: ?>
-                                            <?= count($variant['items']) ?> bahan · <?= number_format((float) $compositionTotal, 2, ',', '.') ?> <?= htmlspecialchars($variant['unit']) ?>
-                                        <?php endif; ?>
-                                    </td>
+                                    <td><?= count($variant['items']) ?> bahan</td>
                                     <td class="text-end font-monospace">
-                                        <?= $variant['batch_size'] !== null ? number_format((float) $variant['batch_size'], 0, ',', '.') . ' ' . htmlspecialchars($variant['unit']) : '—' ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <?= $variant['yield_pct'] !== null ? number_format((float) $variant['yield_pct'], 0, ',', '.') . '% / ' . number_format((float) $variant['scrap_pct'], 0, ',', '.') . '%' : '—' ?>
+                                        <?= $variant['batch_size'] !== null ? number_format((float) $variant['batch_size'], 0, ',', '.') : '—' ?>
                                     </td>
                                     <td class="text-center"><span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-draft' ?>"><?= $statusLabels[$variant['status']] ?? 'Katalog' ?></span></td>
                                     <td class="text-end">
@@ -268,17 +253,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <div class="row g-2 mb-3">
-                        <div class="col-4">
+                        <div class="col-12">
                             <label class="form-label small fw-semibold">Satuan Hasil</label>
                             <input type="text" name="unit" class="form-control form-control-sm" value="Kg" required>
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small fw-semibold">Target Yield (%)</label>
-                            <input type="number" step="0.1" name="yield_pct" class="form-control form-control-sm" value="98.0" required>
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small fw-semibold">Toleransi Scrap / Susut (%)</label>
-                            <input type="number" step="0.1" name="scrap_pct" class="form-control form-control-sm" value="2.0" required>
                         </div>
                     </div>
 

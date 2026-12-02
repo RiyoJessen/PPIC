@@ -151,7 +151,7 @@ class SettingsController extends Controller
         $headerIndexes = array_flip($header);
         $hasNamedHeader = isset($headerIndexes['code']) && isset($headerIndexes['name']);
         if (!$hasNamedHeader && count($header) < 3) {
-            throw new \InvalidArgumentException('Format CSV tidak dikenali. Gunakan template dengan kolom code, name, unit, min_stock, lead_time_days, moq, unit_cost.');
+            throw new \InvalidArgumentException('Format CSV tidak dikenali. Gunakan template dengan kolom code, name, unit, min_stock, lead_time_days, unit_cost.');
         }
         $count = 0;
 
@@ -173,7 +173,6 @@ class SettingsController extends Controller
                     $unit = trim((string) $value('unit', 'Kg'));
                     $min = (float) $value('min_stock', $value('minimum_stock', 0));
                     $lead = (int) $value('lead_time_days', $value('lead_time', 7));
-                    $moq = (float) $value('moq', 0);
                     $cost = (float) $value('unit_cost', 0);
                 } else {
                     $code = trim($row[0] ?? '');
@@ -182,8 +181,8 @@ class SettingsController extends Controller
                     $min = (float) ($row[3] ?? 0);
                     $legacyLayout = count($row) >= 9;
                     $lead = (int) ($row[$legacyLayout ? 6 : 4] ?? 7);
-                    $moq = (float) ($row[$legacyLayout ? 7 : 5] ?? 0);
-                    $cost = (float) ($row[$legacyLayout ? 8 : 6] ?? 0);
+                    $costIndex = $legacyLayout ? 8 : (count($row) >= 7 ? 6 : 5);
+                    $cost = (float) ($row[$costIndex] ?? 0);
                 }
 
                 if ($code === '' || $name === '') continue;
@@ -196,7 +195,6 @@ class SettingsController extends Controller
                         'unit' => $unit,
                         'min_stock' => $min,
                         'lead_time_days' => $lead,
-                        'moq' => $moq,
                         'unit_cost' => $cost,
                     ], 'id = :id', ['id' => $existing['id']]);
                 } else {
@@ -207,8 +205,6 @@ class SettingsController extends Controller
                         'unit' => $unit,
                         'min_stock' => $min,
                         'lead_time_days' => $lead,
-                        'moq' => $moq,
-                        'order_multiple' => 1,
                         'unit_cost' => $cost,
                         'warehouse_id' => 1,
                         'is_active' => 1,
@@ -242,7 +238,7 @@ class SettingsController extends Controller
             throw new \RuntimeException('Tidak dapat menyiapkan data workbook untuk diimpor.');
         }
 
-        $columns = ['code', 'name', 'unit', 'min_stock', 'lead_time_days', 'moq', 'unit_cost'];
+        $columns = ['code', 'name', 'unit', 'min_stock', 'lead_time_days', 'unit_cost'];
         fputcsv($csv, $columns, ',', '"', '');
         $importedRows = 0;
 
@@ -281,7 +277,7 @@ class SettingsController extends Controller
 
         if ($importedRows === 0) {
             fclose($csv);
-            throw new \InvalidArgumentException('Workbook tidak memiliki baris dengan header code dan name. Gunakan kolom code, name, unit, min_stock, lead_time_days, moq, unit_cost.');
+            throw new \InvalidArgumentException('Workbook tidak memiliki baris dengan header code dan name. Gunakan kolom code, name, unit, min_stock, lead_time_days, unit_cost.');
         }
 
         rewind($csv);

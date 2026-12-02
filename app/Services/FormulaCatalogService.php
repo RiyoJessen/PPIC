@@ -209,8 +209,6 @@ class FormulaCatalogService
                         'version' => (string) $formula['formula_code'],
                         'batch_size' => $batchSize,
                         'unit' => (string) $product['unit'],
-                        'yield_pct' => 100,
-                        'scrap_pct' => 0,
                         'is_active' => $activeBom ? 0 : 1,
                         'source_formula_id' => (int) $formula['id'],
                         'notes' => 'BOM otomatis dari katalog formula Vaslina berdasarkan Nomat; komposisi sumber tidak dinormalisasi.',

@@ -129,7 +129,7 @@ PROMPT;
         if ($mat['stock_status'] === 'Kritis') {
             $narrative = "Persediaan {$name} saat ini berada dalam status **Kritis**. Saldo stok fisik tercatat {$phys} {$unit}, dengan stok teralokasi sebesar {$alloc} {$unit}, sehingga persediaan bebas yang siap pakai hanya tersisa {$avail} {$unit}. Stok berada di bawah minimum stok ({$minimum} {$unit}).\n\n"
                 . "Dengan lead time acuan {$supplier} sekitar {$leadTime} hari kerja, keterlambatan menindaklanjuti kebutuhan material berpotensi menghambat pemenuhan target quotation/SO PT Dunia Kimia Jaya Gresik.\n\n"
-                . "Sistem merekomendasikan jumlah tambahan **{$q} {$unit}** berdasarkan rencana kebutuhan, stok bebas, dan MOQ untuk bahan pertimbangan PPIC.";
+                . "Sistem merekomendasikan jumlah tambahan **{$q} {$unit}** berdasarkan rencana kebutuhan, stok bebas, dan minimum stok untuk bahan pertimbangan PPIC.";
             $trend = 'naik';
         } elseif ($mat['stock_status'] === 'Waspada') {
             $narrative = "Kondisi stok {$name} teridentifikasi dalam kategori **Waspada**. Stok bebas tersedia ({$avail} {$unit}) telah mencapai atau berada di bawah minimum stok ({$minimum} {$unit}).\n\n"
