@@ -56,7 +56,7 @@ $formatQuantity = static function (float $quantity): string {
                                 <th>Posisi Gudang</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody>a
                             <?php foreach ($equivalent_materials as $equivalent): ?>
                                 <tr>
                                     <td>

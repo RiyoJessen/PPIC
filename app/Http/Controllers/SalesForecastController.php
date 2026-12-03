@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Database\Database;
+use App\Services\AccessControl;
 use App\Services\SalesForecastService;
 
 class SalesForecastController extends Controller
@@ -44,7 +45,7 @@ class SalesForecastController extends Controller
             $months[$column] = (float) ($target[$column] ?? 0);
         }
         $months[$newMonth] = (float) $quantity;
-        $updatedByName = (string) (Database::selectOne('SELECT name FROM users WHERE id = :id', ['id' => $userId])['name'] ?? 'User');
+        $updatedByName = AccessControl::getCurrentRole();
         $updatedAt = date('Y-m-d H:i:s');
         $notes = trim((string) ($post['notes'] ?? ''));
         $payload = array_merge($months, [
@@ -96,17 +97,43 @@ class SalesForecastController extends Controller
                     ->format('d-m-Y H:i');
             }
             $forecastQuantity = (float) ($record['forecast_quantity'] ?? 0);
-            $realization = Database::selectOne(
-                "SELECT COALESCE(SUM(quantity), 0) AS quantity
-                 FROM sales_histories
-                 WHERE product_id = :product_id AND sale_month = :period
-                   AND status IN ('confirmed_so', 'fulfilled')",
-                ['product_id' => (int) $record['product_id'], 'period' => $period]
+            $forecastMonthData = [];
+            $forecastMonths = [];
+            $forecastRows = Database::select(
+                'SELECT forecast_year, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12
+                 FROM sales_forecasts
+                 WHERE product_id = :product_id',
+                ['product_id' => (int) $record['product_id']]
             );
-            $realizationQuantity = (float) ($realization['quantity'] ?? 0);
+            foreach ($forecastRows as $forecastRow) {
+                for ($month = 1; $month <= 12; $month++) {
+                    $monthPeriod = sprintf('%04d-%02d', (int) $forecastRow['forecast_year'], $month);
+                    $monthQuantity = (float) ($forecastRow['m'.$month] ?? 0);
+                    $forecastMonthData[$monthPeriod] = $monthQuantity;
+                    if ($monthQuantity > 0) {
+                        $forecastMonths[] = $monthPeriod;
+                    }
+                }
+            }
+
+            $realizationMonthData = [];
+            $realizationRows = Database::select(
+                "SELECT sale_month, COALESCE(SUM(quantity), 0) AS quantity
+                 FROM sales_histories
+                 WHERE product_id = :product_id AND status IN ('confirmed_so', 'fulfilled')
+                 GROUP BY sale_month",
+                ['product_id' => (int) $record['product_id']]
+            );
+            foreach ($realizationRows as $realizationRow) {
+                $realizationMonthData[(string) $realizationRow['sale_month']] = (float) $realizationRow['quantity'];
+            }
+            $realizationQuantity = $realizationMonthData[$period] ?? 0.0;
 
             return [
                 'source' => 'forecast',
+                'forecast_months' => array_values(array_unique($forecastMonths)),
+                'forecast_month_data' => $forecastMonthData,
+                'realization_month_data' => $realizationMonthData,
                 'evaluation' => array_merge([
                     'forecast_quantity' => $forecastQuantity,
                     'realization_quantity' => $realizationQuantity,

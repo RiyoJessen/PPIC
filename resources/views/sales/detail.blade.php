@@ -27,6 +27,12 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         $productId = (int) ($record['product_id'] ?? 0);
         $forecastId = (int) ($_GET['id'] ?? 0);
         $periodValue = (string) ($record['period'] ?? '');
+        $monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $selectedMonthIndex = (int) substr($periodValue, 5, 2) - 1;
+        $calendarYear = (int) substr($periodValue, 0, 4);
+        $currentMonth = date('Y-m');
+        $forecastMonths = array_fill_keys($forecast_months ?? [], true);
         ?>
         <style>
             .forecast-detail-card { border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; }
@@ -49,6 +55,36 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             .forecast-detail-page .material-detail-section-heading h2 { font-size: 1.3rem; }
             .forecast-detail-page .material-detail-section-heading p { font-size: 1rem; }
             .forecast-edit-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+            .forecast-period-editor { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; gap: 2rem; max-width: 820px; padding: 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 12px 30px rgba(15, 23, 42, .08); }
+            .forecast-period-picker { min-width: 0; }
+            .forecast-period-picker > label { display: block; margin-bottom: .45rem; color: #64748b; font-size: .82rem; font-weight: 600; }
+            .forecast-period-trigger { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .65rem .8rem; border: 1px solid #b8c9ff; border-radius: .75rem; background: #fff; color: #17233c; text-align: left; box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+            .forecast-period-trigger > i:first-child { color: #2563eb; }
+            .forecast-period-trigger > span { flex: 1; font-weight: 600; }
+            .forecast-period-trigger > i:last-child { color: #748096; font-size: .8rem; }
+            .forecast-period-picker.is-collapsed .forecast-month-panel { display: none; }
+            .forecast-period-picker.is-collapsed .forecast-period-trigger > i:last-child { transform: rotate(180deg); }
+            .forecast-month-panel { margin-top: .6rem; padding: .8rem; border: 1px solid #e8edf5; border-radius: 1rem; background: #fff; box-shadow: 0 12px 24px rgba(15, 23, 42, .1); }
+            .forecast-month-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: .65rem; }
+            .forecast-month-year strong { color: #17233c; font-size: 1.1rem; }
+            .forecast-year-button { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border: 1px solid #e5eaf2; border-radius: .65rem; background: #fff; color: #475569; }
+            .forecast-year-button:hover { border-color: #9db5ff; color: #2563eb; }
+            .forecast-month-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+            .forecast-month-button { position: relative; min-height: 2.55rem; padding: .4rem .25rem; border: 1px solid #e5eaf2; border-radius: .65rem; background: #fff; color: #25324a; font-size: .85rem; }
+            .forecast-month-button:hover { border-color: #9db5ff; background: #f7f9ff; }
+            .forecast-month-button.is-current { border-color: #6d93ff; color: #2454de; }
+            .forecast-month-button.is-selected { border-color: #2563eb; background: #2f65e8; color: #fff; font-weight: 700; }
+            .forecast-month-button.has-data::after { position: absolute; top: .28rem; right: .3rem; width: .38rem; height: .38rem; border-radius: 50%; background: #16a34a; content: ''; }
+            .forecast-month-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-top: .7rem; margin-top: .7rem; border-top: 1px solid #eef1f6; color: #64748b; font-size: .75rem; }
+            .forecast-month-data-key { display: inline-flex; align-items: center; gap: .4rem; }
+            .forecast-month-data-key::before { width: .42rem; height: .42rem; border-radius: 50%; background: #16a34a; content: ''; }
+            .forecast-current-month { padding: .35rem .7rem; border: 0; border-radius: 999px; background: #eef3ff; color: #2454de; font-size: .75rem; font-weight: 600; }
+            .forecast-period-legend { padding-top: 2rem; color: #64748b; font-size: .82rem; }
+            .forecast-period-legend strong { display: block; margin-bottom: .55rem; color: #25324a; }
+            .forecast-period-legend p { margin: .55rem 0 0; line-height: 1.55; }
+            .forecast-legend-row { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; }
+            .forecast-legend-selected { width: .85rem; height: .85rem; border-radius: .25rem; background: #2f65e8; }
+            .forecast-legend-current { width: .85rem; height: .85rem; border: 1px solid #6d93ff; border-radius: .25rem; }
             .forecast-edit-only { display: none !important; }
             .forecast-detail-page.is-editing .forecast-edit-only { display: block !important; }
             .forecast-detail-page.is-editing .forecast-view-only { display: none !important; }
@@ -57,6 +93,8 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 .forecast-info-panel { grid-template-columns: 1fr; }
                 .forecast-detail-header-actions { align-items: flex-start; }
                 .forecast-edit-toolbar { align-items: flex-start; }
+                .forecast-period-editor { grid-template-columns: 1fr; gap: .5rem; }
+                .forecast-period-legend { padding-top: .5rem; }
             }
             @media (max-width: 479.98px) { .forecast-detail-page .forecast-detail-summary { grid-template-columns: 1fr; } }
         </style>
@@ -74,9 +112,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 <h1><?= $escape($record['product_name'] ?? '') ?></h1>
                 <div class="forecast-detail-header-meta">
                     <?php if ($editing): ?>
-                        <label class="forecast-detail-kicker" for="forecastPeriod">Periode</label>
-                        <input id="forecastPeriod" type="month" name="period" class="form-control form-control-sm" value="<?= $escape($periodValue) ?>" required>
-                        <span class="form-text">Nilai disimpan untuk bulan yang dipilih; data bulan lain tetap.</span>
+                        <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><span id="forecastHeaderPeriod"><?= $escape($monthNames[$selectedMonthIndex] . ' ' . $calendarYear) ?></span></span>
                     <?php else: ?>
                         <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><?= $escape($periodLabel) ?></span>
                         <span class="forecast-detail-pill border text-dark"><i class="far fa-file-alt"></i><?= $escape($record['method'] ?? '') ?></span>
@@ -95,6 +131,58 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         </header>
 
         <?php if ($editing): ?>
+            <section class="forecast-detail-card forecast-period-editor" aria-label="Pilih periode forecast">
+                <div class="forecast-period-picker" id="forecastMonthPicker">
+                    <label for="forecastPeriodTrigger">Periode forecast</label>
+                    <input type="hidden" id="forecastPeriod" name="period" value="<?= $escape($periodValue) ?>">
+                    <button id="forecastPeriodTrigger" class="forecast-period-trigger" type="button" aria-haspopup="true" aria-expanded="true">
+                        <i class="far fa-calendar"></i>
+                        <span id="forecastPeriodLabel"><?= $escape($monthNames[$selectedMonthIndex] . ' ' . $calendarYear) ?></span>
+                        <i class="fas fa-chevron-up"></i>
+                    </button>
+                    <div class="forecast-month-panel">
+                        <div class="forecast-month-year">
+                            <button id="forecastPreviousYear" class="forecast-year-button" type="button" aria-label="Tahun sebelumnya"><i class="fas fa-chevron-left"></i></button>
+                            <strong id="forecastCalendarYear"><?= $calendarYear ?></strong>
+                            <button id="forecastNextYear" class="forecast-year-button" type="button" aria-label="Tahun berikutnya"><i class="fas fa-chevron-right"></i></button>
+                        </div>
+                        <div class="forecast-month-grid" id="forecastMonthGrid" role="group" aria-label="Pilih bulan">
+                            <?php foreach ($monthLabels as $monthIndex => $monthLabel): ?>
+                                <?php
+                                $monthPeriod = sprintf('%04d-%02d', $calendarYear, $monthIndex + 1);
+                                $monthClasses = ['forecast-month-button'];
+                                if ($monthPeriod === $periodValue) {
+                                    $monthClasses[] = 'is-selected';
+                                }
+                                if ($monthPeriod === $currentMonth) {
+                                    $monthClasses[] = 'is-current';
+                                }
+                                if (isset($forecastMonths[$monthPeriod])) {
+                                    $monthClasses[] = 'has-data';
+                                }
+                                ?>
+                                <button class="<?= implode(' ', $monthClasses) ?>" type="button" data-month="<?= sprintf('%02d', $monthIndex + 1) ?>" aria-pressed="<?= $monthPeriod === $periodValue ? 'true' : 'false' ?>" aria-label="<?= $escape($monthNames[$monthIndex] . ' ' . $calendarYear) ?><?= isset($forecastMonths[$monthPeriod]) ? ', sudah ada data forecast' : '' ?>">
+                                    <?= $escape($monthLabel) ?>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="forecast-month-footer">
+                            <span class="forecast-month-data-key">Sudah ada data</span>
+                            <button id="forecastCurrentMonth" class="forecast-current-month" type="button">Bulan ini</button>
+                        </div>
+                    </div>
+                </div>
+                <aside class="forecast-period-legend" aria-label="Keterangan kalender">
+                    <strong>Keterangan</strong>
+                    <div class="forecast-legend-row"><span class="forecast-legend-selected"></span>Bulan terpilih</div>
+                    <div class="forecast-legend-row"><span class="forecast-legend-current"></span>Bulan ini</div>
+                    <div class="forecast-legend-row"><span class="forecast-month-data-key"></span>Bulan yang sudah punya data</div>
+                    <p>Gunakan panah untuk mengganti tahun. Pilih bulan untuk memperbarui nilai forecast bulan tersebut.</p>
+                </aside>
+            </section>
+        <?php endif; ?>
+
+        <?php if ($editing): ?>
             <div class="forecast-detail-card forecast-edit-toolbar">
                 <div><strong><i class="fas fa-pen text-primary me-2"></i>Mode Edit</strong><div class="small text-muted">Kolom evaluasi dihitung otomatis. Simpan untuk menerapkan perubahan.</div></div>
                 <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="/forecast-sales/detail?source=forecast&amp;id=<?= $forecastId ?>&amp;period=<?= urlencode($periodValue) ?>">Batal</a><button class="btn btn-success" type="submit"><i class="fas fa-check me-1"></i>Simpan Perubahan</button></div>
@@ -110,8 +198,8 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             </div>
             <div>
                 <span>Realisasi</span>
-                <strong><?= number_format($realizationValue, 0, ',', '.') ?> <?= $unit ?></strong>
-                <div class="forecast-detail-bar"><span class="bg-secondary" style="width: <?= $realizationWidth ?>%"></span></div>
+                <strong id="realizationQuantity"><?= number_format($realizationValue, 0, ',', '.') ?> <?= $unit ?></strong>
+                <div class="forecast-detail-bar"><span id="realizationBar" class="bg-secondary" style="width: <?= $realizationWidth ?>%"></span></div>
             </div>
             <div>
                 <span>Selisih</span>
@@ -166,15 +254,32 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         (() => {
             const input = document.getElementById('forecastQuantity');
             if (!input) return;
-            const actual = <?= json_encode($realizationValue) ?>;
             const unit = <?= json_encode($unit) ?>;
+            const forecastMonthData = <?= json_encode($forecast_month_data ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const realizationMonthData = <?= json_encode($realization_month_data ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const currentMonth = <?= json_encode($currentMonth) ?>;
+            const monthNames = <?= json_encode($monthNames, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const periodInput = document.getElementById('forecastPeriod');
+            const periodLabel = document.getElementById('forecastPeriodLabel');
+            const headerPeriod = document.getElementById('forecastHeaderPeriod');
+            const calendarYearLabel = document.getElementById('forecastCalendarYear');
+            const monthButtons = Array.from(document.querySelectorAll('#forecastMonthGrid [data-month]'));
+            const monthPicker = document.getElementById('forecastMonthPicker');
+            const periodTrigger = document.getElementById('forecastPeriodTrigger');
             const badge = document.getElementById('evaluationBadge');
             const diff = document.getElementById('differenceValue');
             const error = document.getElementById('errorValue');
             const bar = document.getElementById('forecastBar');
+            const realizationDisplay = document.getElementById('realizationQuantity');
+            const realizationBar = document.getElementById('realizationBar');
             const insight = document.querySelector('.forecast-insight .text-secondary');
             const fmt = value => Number(value).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-            input.addEventListener('input', () => {
+            const draftForecastValues = { ...forecastMonthData, [periodInput.value]: Number(input.value) };
+            let selectedPeriod = periodInput.value;
+            let calendarYear = Number(selectedPeriod.slice(0, 4));
+            let actual = Number(realizationMonthData[selectedPeriod] || 0);
+
+            const updateEvaluation = () => {
                 const forecast = Math.max(0, Number(input.value) || 0);
                 const delta = forecast - actual;
                 const denominator = Math.max(forecast, actual);
@@ -189,8 +294,71 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 error.className = `fs-4 fw-bold text-${tone}`;
                 error.textContent = fmt(pct) + '%';
                 bar.style.width = (denominator > 0 ? forecast / denominator * 100 : 0) + '%';
+                realizationBar.style.width = (denominator > 0 ? actual / denominator * 100 : 0) + '%';
                 insight.textContent = text;
+            };
+
+            const renderCalendar = () => {
+                calendarYearLabel.textContent = calendarYear;
+                monthButtons.forEach(button => {
+                    const month = `${calendarYear}-${button.dataset.month}`;
+                    const hasData = Number(forecastMonthData[month] || 0) > 0;
+                    button.classList.toggle('is-selected', month === selectedPeriod);
+                    button.classList.toggle('is-current', month === currentMonth);
+                    button.classList.toggle('has-data', hasData);
+                    button.setAttribute('aria-pressed', month === selectedPeriod ? 'true' : 'false');
+                    const monthIndex = Number(button.dataset.month) - 1;
+                    button.setAttribute('aria-label', `${monthNames[monthIndex]} ${calendarYear}${hasData ? ', sudah ada data forecast' : ''}`);
+                });
+            };
+
+            const selectPeriod = period => {
+                selectedPeriod = period;
+                calendarYear = Number(period.slice(0, 4));
+                periodInput.value = period;
+                const monthIndex = Number(period.slice(5, 7)) - 1;
+                const label = `${monthNames[monthIndex]} ${calendarYear}`;
+                periodLabel.textContent = label;
+                headerPeriod.textContent = label;
+                input.value = Number(draftForecastValues[period] || 0);
+                actual = Number(realizationMonthData[period] || 0);
+                realizationDisplay.textContent = `${Number(actual).toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${unit}`;
+                renderCalendar();
+                updateEvaluation();
+                periodTrigger.setAttribute('aria-expanded', 'false');
+                monthPicker.classList.add('is-collapsed');
+            };
+
+            input.addEventListener('input', () => {
+                draftForecastValues[selectedPeriod] = Number(input.value) || 0;
+                updateEvaluation();
             });
+            monthButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    selectPeriod(`${calendarYear}-${button.dataset.month}`);
+                });
+            });
+            document.getElementById('forecastPreviousYear').addEventListener('click', () => {
+                if (calendarYear > 1000) {
+                    calendarYear--;
+                    renderCalendar();
+                }
+            });
+            document.getElementById('forecastNextYear').addEventListener('click', () => {
+                if (calendarYear < 9999) {
+                    calendarYear++;
+                    renderCalendar();
+                }
+            });
+            document.getElementById('forecastCurrentMonth').addEventListener('click', () => {
+                selectPeriod(currentMonth);
+            });
+            periodTrigger.addEventListener('click', () => {
+                const expanded = periodTrigger.getAttribute('aria-expanded') === 'true';
+                periodTrigger.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+                monthPicker.classList.toggle('is-collapsed', expanded);
+            });
+            renderCalendar();
         })();
         </script>
         <?php endif; ?>
