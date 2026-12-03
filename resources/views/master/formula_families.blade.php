@@ -1,39 +1,71 @@
 @php
-$pageTitle = 'Keluarga Data Formula';
+$pageTitle = 'Data Formula';
+$categoryCount = count($families);
+$seriesCount = array_sum(array_column($families, 'group_count'));
+$totalVariantCount = array_sum(array_column($families, 'variant_count'));
 @endphp
 @include('layouts.header')
 
 <div class="material-detail-page formula-family-page">
     <header class="material-detail-heading">
         <div>
-            <span class="material-detail-code">KATALOG REFERENSI</span>
             <h1>Data Formula</h1>
-            <p>Pilih keluarga untuk membuka daftar BOM operasional yang isinya khusus untuk keluarga tersebut.</p>
+            <p>Pilih kategori produk untuk membuka daftar BOM operasional khusus kategori tersebut.</p>
         </div>
     </header>
 
-    <div class="alert alert-info">
-        Setiap keluarga membuka daftar BOM dengan tampilan yang sama, tetapi data dan produk dibatasi ke keluarga yang dipilih.
+    <section class="formula-category-summary" aria-label="Ringkasan kategori formula">
+        <div>
+            <span>Kategori produk</span>
+            <strong><?= $categoryCount ?></strong>
+        </div>
+        <div>
+            <span>Seri/kelompok</span>
+            <strong><?= $seriesCount ?></strong>
+        </div>
+        <div>
+            <span>Total varian</span>
+            <strong><?= $totalVariantCount ?></strong>
+        </div>
+    </section>
+
+    <div class="alert alert-info formula-category-info">
+        <i class="fas fa-circle-info me-2" aria-hidden="true"></i>
+        Setiap kategori membuka daftar BOM dengan tampilan yang sama, tetapi data dan produk dibatasi ke kategori yang dipilih.
     </div>
 
-    <div class="row g-3">
+    <div class="row g-3 formula-category-grid">
         <?php foreach ($families as $family): ?>
-            <div class="col-12 col-md-6 col-xl-4">
-                <div class="card formula-family-card h-100">
+            <?php $variantShare = $totalVariantCount > 0 ? (int) round(((int) $family['variant_count'] / $totalVariantCount) * 100) : 0; ?>
+            <div class="col-12 col-md-6">
+                <div class="card formula-family-card formula-category-card h-100">
                     <div class="card-body d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start gap-3">
-                            <div>
-                                <span class="formula-family-eyebrow">KELUARGA PRODUK</span>
-                                <h2 class="h4 fw-bold text-dark mb-2"><?= htmlspecialchars($family['name'], ENT_QUOTES, 'UTF-8') ?></h2>
-                            </div>
+                        <div class="formula-category-heading">
                             <span class="formula-family-icon"><i class="fas fa-flask" aria-hidden="true"></i></span>
+                            <div>
+                                <span class="formula-family-eyebrow">KATEGORI PRODUK</span>
+                                <h2><?= htmlspecialchars($family['name'], ENT_QUOTES, 'UTF-8') ?></h2>
+                            </div>
+                            <span class="formula-category-share"><?= $variantShare ?>% dari seluruh varian</span>
                         </div>
-                        <p class="text-secondary mb-3">
-                            <?= (int) $family['group_count'] ?> seri/kelompok · <?= (int) $family['variant_count'] ?> varian
-                        </p>
-                        <small class="text-secondary mb-3"><?= htmlspecialchars($family['source_file'], ENT_QUOTES, 'UTF-8') ?></small>
-                        <a class="btn btn-primary btn-sm mt-auto" href="/master/boms?family=<?= rawurlencode($family['id']) ?>">
-                            Buka daftar BOM operasional
+
+                        <div class="formula-category-metrics">
+                            <div>
+                                <span>Seri/kelompok</span>
+                                <strong><?= (int) $family['group_count'] ?></strong>
+                            </div>
+                            <div>
+                                <span>Varian</span>
+                                <strong><?= (int) $family['variant_count'] ?></strong>
+                            </div>
+                        </div>
+
+                        <small class="formula-category-source">
+                            <i class="far fa-file-excel me-1" aria-hidden="true"></i>
+                            <?= htmlspecialchars($family['source_file'], ENT_QUOTES, 'UTF-8') ?>
+                        </small>
+                        <a class="btn btn-primary btn-sm formula-category-open mt-auto" href="/master/boms?family=<?= rawurlencode($family['id']) ?>">
+                            Buka daftar BOM operasional <i class="fas fa-arrow-right ms-1" aria-hidden="true"></i>
                         </a>
                     </div>
                 </div>
@@ -41,7 +73,7 @@ $pageTitle = 'Keluarga Data Formula';
         <?php endforeach; ?>
         <?php if ($families === []): ?>
             <div class="col-12">
-                <div class="alert alert-secondary mb-0">Belum ada data keluarga formula di katalog.</div>
+                <div class="alert alert-secondary mb-0">Belum ada data kategori formula.</div>
             </div>
         <?php endif; ?>
     </div>

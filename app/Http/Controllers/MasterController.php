@@ -430,7 +430,7 @@ class MasterController extends Controller
             $familyId = strtolower(trim((string) ($data['family_id'] ?? '')));
             $returnFamilyId = strtolower(trim((string) ($data['return_family'] ?? '')));
             if ($familyId !== '' && $returnFamilyId !== '' && $familyId !== $returnFamilyId) {
-                throw new \InvalidArgumentException('Keluarga formula pada formulir tidak konsisten.');
+                throw new \InvalidArgumentException('Kategori formula pada formulir tidak konsisten.');
             }
             if ($familyId === '') {
                 $familyId = $returnFamilyId;
@@ -446,7 +446,7 @@ class MasterController extends Controller
             if ($familyId !== '') {
                 $family = FormulaFamilyCatalogService::getFamily($familyId);
                 if (! $family) {
-                    throw new \InvalidArgumentException('Keluarga formula tidak ditemukan.');
+                    throw new \InvalidArgumentException('Kategori formula tidak ditemukan.');
                 }
 
                 $mapping = Database::selectOne(
@@ -454,7 +454,7 @@ class MasterController extends Controller
                     ['product_id' => $productId]
                 );
                 if ($mapping && strtolower(trim((string) $mapping['family_id'])) !== $familyId) {
-                    throw new \InvalidArgumentException('Produk ini sudah ditetapkan ke keluarga formula lain.');
+                    throw new \InvalidArgumentException('Produk ini sudah ditetapkan ke kategori formula lain.');
                 }
 
                 if (! $mapping) {
@@ -465,7 +465,7 @@ class MasterController extends Controller
                                 (string) $product['code'],
                                 (string) $product['name']
                             )) {
-                            throw new \InvalidArgumentException('Produk ini sudah tercatat pada keluarga formula lain.');
+                            throw new \InvalidArgumentException('Produk ini sudah tercatat pada kategori formula lain.');
                         }
                     }
 
@@ -483,7 +483,7 @@ class MasterController extends Controller
                             'user_id' => $userId,
                             'action' => 'MAP_PRODUCT_FORMULA_FAMILY',
                             'module' => 'Master Data',
-                            'description' => "Otomatis memetakan produk {$product['name']} ({$product['code']}) ke keluarga formula {$family['name']} saat membuat BOM.",
+                            'description' => "Otomatis memetakan produk {$product['name']} ({$product['code']}) ke kategori formula {$family['name']} saat membuat BOM.",
                             'ip_address' => '127.0.0.1',
                             'created_at' => date('Y-m-d H:i:s'),
                         ]);
@@ -1206,7 +1206,12 @@ class MasterController extends Controller
                         'version' => (string) $formula['formula_code'],
                         'status' => $matchedBom
                             ? ((int) $matchedBom['is_active'] === 1 ? 'active' : 'draft')
-                            : ($targetProduct ? 'unmapped' : 'catalog'),
+                            : 'unmapped',
+                        'source_status_label' => $matchedBom
+                            ? null
+                            : ($targetProduct
+                                ? 'Produk cocok; bahan atau komposisi perlu dipetakan'
+                                : 'Belum cocok dengan produk SAP (NOMAT/nama)'),
                         'batch_size' => $matchedBom['batch_size'] ?? null,
                         'unit' => $matchedBom['unit'] ?? ($targetProduct['unit'] ?? ''),
                         'total_fraction' => $totalQuantity,
@@ -1284,7 +1289,7 @@ class MasterController extends Controller
         foreach ($groups as &$group) {
             $group['variants'] = array_values($group['variants']);
             usort($group['variants'], static function (array $left, array $right): int {
-                $statusRank = ['active' => 0, 'draft' => 1, 'unmapped' => 2, 'catalog' => 3];
+                $statusRank = ['active' => 0, 'draft' => 1, 'unmapped' => 2, 'catalog' => 2];
 
                 return [$statusRank[$left['status']] ?? 4, $left['version']]
                     <=> [$statusRank[$right['status']] ?? 4, $right['version']];
@@ -1312,7 +1317,7 @@ class MasterController extends Controller
         if ($familyId !== '') {
             $family = FormulaFamilyCatalogService::getFamily($familyId);
             if (! $family) {
-                throw new \InvalidArgumentException('Keluarga formula tidak ditemukan.');
+                throw new \InvalidArgumentException('Kategori formula tidak ditemukan.');
             }
 
             $familyFormulaCodes = [];

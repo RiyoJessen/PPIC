@@ -72,7 +72,7 @@ class FormulaFamilyCatalogService
         }
 
         $statusLabels = [
-            'catalog' => 'Katalog workbook',
+            'catalog' => 'Workbook belum dipetakan',
             'existing' => 'Existing (catatan workbook)',
             'alternative' => 'Alternatif workbook',
             'needs_review' => 'Perlu verifikasi',
@@ -92,7 +92,7 @@ class FormulaFamilyCatalogService
                         'notes' => '',
                     ];
                 }, $catalogVariant['items']);
-                $sourceStatusLabel = $statusLabels[$catalogVariant['status']] ?? 'Katalog workbook';
+                $sourceStatusLabel = $statusLabels[$catalogVariant['status']] ?? 'Workbook belum dipetakan';
                 $searchText = $catalogVariant['label'].' '.$catalogVariant['source_sheet'].' '.$sourceStatusLabel.' '.implode(' ', $catalogVariant['notes']);
                 foreach ($items as $item) {
                     $searchText .= ' '.$item['material_name'];
@@ -154,7 +154,7 @@ class FormulaFamilyCatalogService
             $familyName = trim((string) ($payload['family'] ?? self::familyNameFromPath($path)));
             $familyId = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $familyName), '-'));
             if ($familyId === '') {
-                throw new RuntimeException('Nama keluarga formula tidak valid pada '.basename($path));
+                throw new RuntimeException('Nama kategori formula tidak valid pada '.basename($path));
             }
 
             $assignmentsByFormula = [];

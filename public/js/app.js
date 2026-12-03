@@ -25,6 +25,107 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    const searchStateKey = `ppic:search-state:${window.location.pathname}${window.location.search}`;
+    const filterAttributes = ['data-product-filter', 'data-master-filter', 'data-variant-filter'];
+    const statefulControls = () => Array.from(document.querySelectorAll('input[type="search"], .table-search, select'))
+        .filter(control => {
+            if (control.closest('form')?.method.toUpperCase() === 'GET') return false;
+            if (control.matches('input[type="search"], .table-search')) return true;
+            return control.tagName === 'SELECT' && /(?:sort|pagesize)$/i.test(control.id);
+        });
+    const getControlKey = (control, index) => {
+        if (control.id) return `#${control.id}`;
+        if (control.name) return `name:${control.name}`;
+        if (control.dataset.target) return `target:${control.dataset.target}`;
+        return `control:${index}`;
+    };
+    const saveSearchState = () => {
+        const controls = statefulControls();
+        const pages = Array.from(document.querySelectorAll('.finish-product-page-number, [id$="PageNumber"]'))
+            .map(pageNumber => {
+                const match = pageNumber.textContent.trim().match(/^(\d+)\s*\//);
+                const pagination = pageNumber.closest('.finish-product-pagination');
+                return match && pageNumber.id && pagination
+                    ? { id: pageNumber.id, page: Number(match[1]) }
+                    : null;
+            })
+            .filter(Boolean);
+        const filters = filterAttributes.flatMap(attribute => {
+            const activeButton = document.querySelector(`[${attribute}].is-active`);
+            return activeButton ? [{ attribute, value: activeButton.getAttribute(attribute) }] : [];
+        });
+        if (controls.length === 0 && pages.length === 0 && filters.length === 0) return;
+
+        try {
+            sessionStorage.setItem(searchStateKey, JSON.stringify({
+                controls: controls.map((control, index) => ({
+                    key: getControlKey(control, index),
+                    value: control.value
+                })),
+                filters,
+                pages,
+                scrollY: window.scrollY
+            }));
+        } catch (error) {
+            console.warn('Kondisi pencarian tidak dapat disimpan di sesi browser.', error);
+        }
+    };
+
+    document.addEventListener('input', saveSearchState);
+    document.addEventListener('change', saveSearchState);
+    document.addEventListener('click', event => {
+        if (event.target.closest('[data-product-filter], [data-master-filter], [data-variant-filter], .finish-product-page-controls button')) {
+            saveSearchState();
+        }
+    });
+    window.addEventListener('pagehide', saveSearchState);
+
+    let savedSearchState = null;
+    try {
+        const storedState = sessionStorage.getItem(searchStateKey);
+        savedSearchState = storedState ? JSON.parse(storedState) : null;
+    } catch (error) {
+        console.warn('Kondisi pencarian tersimpan tidak dapat dibaca.', error);
+        sessionStorage.removeItem(searchStateKey);
+    }
+
+    if (savedSearchState) {
+        setTimeout(() => {
+            const controls = statefulControls();
+            controls.forEach((control, index) => {
+                const savedControl = savedSearchState.controls?.find(item => item.key === getControlKey(control, index));
+                if (!savedControl || control.value === savedControl.value) return;
+                control.value = savedControl.value;
+                control.dispatchEvent(new Event(control.matches('select') ? 'change' : 'input', { bubbles: true }));
+                if (control.classList.contains('table-search')) {
+                    control.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                }
+            });
+
+            (savedSearchState.filters || []).forEach(filter => {
+                const button = Array.from(document.querySelectorAll(`[${filter.attribute}]`))
+                    .find(item => item.getAttribute(filter.attribute) === filter.value);
+                if (button && !button.classList.contains('is-active')) button.click();
+            });
+
+            (savedSearchState.pages || []).forEach(savedPage => {
+                const pageNumber = document.getElementById(savedPage.id);
+                const pagination = pageNumber?.closest('.finish-product-pagination');
+                const nextButton = pagination?.querySelector('.finish-product-page-controls button:last-child');
+                const pageMatch = pageNumber?.textContent.trim().match(/^(\d+)\s*\//);
+                let currentPage = pageMatch ? Number(pageMatch[1]) : 1;
+                while (nextButton && currentPage < savedPage.page && !nextButton.disabled) {
+                    nextButton.click();
+                    currentPage++;
+                }
+            });
+
+            if (Number.isFinite(savedSearchState.scrollY)) {
+                window.scrollTo(0, savedSearchState.scrollY);
+            }
+        }, 0);
+    }
+
     // Auto-reset notification badge when bell button is clicked or dropdown is opened
     const notifBellButton = document.getElementById('notifBellButton');
     const notifDropdownContainer = document.getElementById('notifDropdownContainer');

@@ -132,6 +132,13 @@ class Migration
             FOREIGN KEY (product_id) REFERENCES products(id)
         );
 
+        CREATE TABLE IF NOT EXISTS formula_catalog_bom_sync_states (
+            product_id INTEGER PRIMARY KEY,
+            latest_formula_id INTEGER NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS bom_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             bom_id INTEGER NOT NULL,
@@ -441,6 +448,13 @@ SQL;
             is_active TINYINT DEFAULT 1,
             source_formula_id INT NULL,
             notes TEXT,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+        CREATE TABLE IF NOT EXISTS formula_catalog_bom_sync_states (
+            product_id INT PRIMARY KEY,
+            latest_formula_id INT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -27,9 +27,9 @@ foreach ($formula_groups as $formulaGroup) {
             <h3 class="fw-bold mb-1"><?= $selectedFamily ? 'Daftar BOM Operasional · '.htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') : 'Data Formula &amp; BOM' ?></h3>
             <p class="formula-subtitle small mb-0">
                 <?php if ($familyIsCatalogOnly): ?>
-                    Varian workbook masih berupa referensi. Pilih produk target saat membuat BOM; produk akan otomatis dikaitkan ke keluarga ini setelah disimpan.
+                    Varian workbook masih berupa referensi. Pilih produk target saat membuat BOM; produk akan otomatis dikaitkan ke kategori ini setelah disimpan.
                 <?php elseif ($selectedFamily): ?>
-                    Daftar BOM dan formula dibatasi untuk keluarga <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?>.
+                    Daftar BOM dan formula dibatasi untuk kategori <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?>.
                 <?php else: ?>
                     Formula dan varian komposisi dikelompokkan berdasarkan produk jadi. BOM aktif ditandai dan ditampilkan bersama varian lainnya.
                 <?php endif; ?>
@@ -37,7 +37,7 @@ foreach ($formula_groups as $formulaGroup) {
         </div>
         <div class="d-flex gap-2">
             <?php if ($selectedFamily): ?>
-                <a href="/master/formulas" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">Pilih keluarga</a>
+                <a href="/master/formulas" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">Pilih kategori</a>
             <?php endif; ?>
             <?php if (! $selectedFamily): ?>
                 <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">
@@ -134,13 +134,13 @@ foreach ($formula_groups as $formulaGroup) {
                                     'active' => 'BOM aktif',
                                     'draft' => 'Alternatif',
                                     'unmapped' => 'Perlu pemetaan',
-                                    'catalog' => 'Katalog',
+                                    'catalog' => 'Perlu pemetaan',
                                 ];
                                 $statusClasses = [
                                     'active' => 'is-active',
                                     'draft' => 'is-draft',
                                     'unmapped' => 'is-unmapped',
-                                    'catalog' => 'is-catalog',
+                                    'catalog' => 'is-unmapped',
                                 ];
                                 ?>
                                 <tr class="unified-variant-row" data-variant-status="<?= htmlspecialchars($variant['status']) ?>" data-variant-search="<?= htmlspecialchars(strtolower($variant['search_text'] . ' ' . $group['product_name'] . ' ' . $group['product_code']), ENT_QUOTES, 'UTF-8') ?>">
@@ -150,7 +150,7 @@ foreach ($formula_groups as $formulaGroup) {
                                         <?= $variant['batch_size'] !== null ? number_format((float) $variant['batch_size'], 0, ',', '.') : '—' ?>
                                     </td>
                                     <td class="text-center">
-                                        <span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-draft' ?>"><?= $statusLabels[$variant['status']] ?? 'Katalog' ?></span>
+                                        <span class="formula-status-badge <?= $statusClasses[$variant['status']] ?? 'is-unmapped' ?>"><?= $statusLabels[$variant['status']] ?? 'Perlu pemetaan' ?></span>
                                         <?php if (! empty($variant['source_status_label'])): ?>
                                             <small class="d-block text-secondary mt-1"><?= htmlspecialchars($variant['source_status_label'], ENT_QUOTES, 'UTF-8') ?></small>
                                         <?php endif; ?>
@@ -354,7 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <?php endforeach; ?>
                             </select>
                             <?php if ($selectedFamily): ?>
-                                <small class="text-muted">Produk yang belum ditetapkan ke keluarga lain akan otomatis dikaitkan ke <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> saat BOM disimpan.</small>
+                                <small class="text-muted">Produk yang belum ditetapkan ke kategori lain akan otomatis dikaitkan ke <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> saat BOM disimpan.</small>
                             <?php endif; ?>
                         </div>
                         <div class="col-3">

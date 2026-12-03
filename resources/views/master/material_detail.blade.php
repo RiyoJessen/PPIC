@@ -9,7 +9,7 @@ $formatQuantity = static function (float $quantity): string {
 @endphp
 @include('layouts.header')
 
-<div class="material-detail-page">
+<div class="material-detail-page material-raw-detail-page">
     <a href="/master/materials" class="material-detail-back">
         <i class="fas fa-arrow-left"></i> Kembali ke Data Raw Material
     </a>
@@ -65,7 +65,7 @@ $formatQuantity = static function (float $quantity): string {
                                         </a>
                                     </td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($equivalent['code']) ?></span></td>
-                                    <td class="text-center font-monospace">
+                                    <td class="material-detail-numeric-cell font-monospace">
                                         <?= $formatQuantity((float) $equivalent['available_stock']) ?>
                                     </td>
                                     <td><?= htmlspecialchars($equivalent['warehouse_name'] ?? '-') ?></td>
@@ -104,7 +104,7 @@ $formatQuantity = static function (float $quantity): string {
                                 <tr>
                                     <td><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></td>
                                     <td><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></td>
-                                    <td class="text-center"><?= (int) $vendor['lead_time_days'] ?> hari</td>
+                                    <td class="material-detail-numeric-cell"><?= (int) $vendor['lead_time_days'] ?> hari</td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -150,7 +150,7 @@ $formatQuantity = static function (float $quantity): string {
                                             <div class="material-storage-meta">COA: <?= htmlspecialchars($arrival['coa_number']) ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="font-monospace">
+                                    <td class="material-detail-numeric-cell font-monospace">
                                         <strong><?= number_format((float) $arrival['initial_qty'], 0, ',', '.') ?></strong>
                                     </td>
                                     <td><?= htmlspecialchars($arrival['warehouse_name'] ?? '-') ?></td>
@@ -206,7 +206,7 @@ $formatQuantity = static function (float $quantity): string {
                                     <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
                                     <td><?= htmlspecialchars($movement['batch_number'] ?? '-') ?></td>
-                                    <td class="font-monospace"><strong class="text-danger">−<?= $formatQuantity((float) $movement['quantity']) ?></strong></td>
+                                    <td class="material-detail-numeric-cell font-monospace"><strong class="text-danger">−<?= $formatQuantity((float) $movement['quantity']) ?></strong></td>
                                     <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
                                     <td>
                                         <?= htmlspecialchars($movement['notes'] ?: '-') ?>
@@ -257,10 +257,10 @@ $formatQuantity = static function (float $quantity): string {
                                             <?= (int) $product['is_active'] === 1 ? 'Aktif' : 'Tidak aktif' ?>
                                         </span>
                                     </td>
-                                    <td class="font-monospace">
+                                    <td class="material-detail-numeric-cell font-monospace">
                                         <?= number_format((float) $product['batch_size'], 0, ',', '.') ?>
                                     </td>
-                                    <td class="font-monospace">
+                                    <td class="material-detail-numeric-cell font-monospace">
                                         <strong><?= $formatQuantity((float) $product['quantity_per_batch']) ?></strong>
                                     </td>
                                 </tr>

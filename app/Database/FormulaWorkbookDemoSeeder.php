@@ -34,7 +34,7 @@ class FormulaWorkbookDemoSeeder
 
         $families = FormulaFamilyCatalogService::getFamilies();
         if ($families === []) {
-            throw new RuntimeException('Katalog formula keluarga tidak berisi data.');
+            throw new RuntimeException('Katalog formula kategori tidak berisi data.');
         }
 
         Database::beginTransaction();

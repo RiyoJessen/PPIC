@@ -14,6 +14,9 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
         </p>
 </div>
     <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createMaterialModal">
+            <i class="fas fa-plus me-1"></i> Tambah Bahan Baku
+        </button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importCsvModal">
             <i class="fas fa-file-csv me-1"></i> Import CSV
         </button>
@@ -86,7 +89,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                             <td>
                                 <div class="small fw-semibold text-dark"><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div>
                             </td>
-                            <td class="text-end font-monospace fw-bold <?= $m['stock_status'] === 'Kritis' ? 'text-danger' : ($m['stock_status'] === 'Waspada' ? 'text-warning-emphasis' : 'text-success') ?>">
+                            <td class="raw-material-numeric-cell font-monospace fw-bold <?= $m['stock_status'] === 'Kritis' ? 'text-danger' : ($m['stock_status'] === 'Waspada' ? 'text-warning-emphasis' : 'text-success') ?>">
                                 <?= number_format((float)$m['available_stock'], 0, ',', '.') ?>
                             </td>
                             <td class="text-center">
@@ -94,9 +97,9 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                                     <?= htmlspecialchars($m['stock_status']) ?>
                                 </span>
                             </td>
-                            <td class="text-end font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : number_format((float)$m['minimum_stock'], 0, ',', '.') ?></td>
+                            <td class="raw-material-numeric-cell font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : number_format((float)$m['minimum_stock'], 0, ',', '.') ?></td>
                             <td class="text-center"><span class="badge bg-light text-dark border"><?= (int)$vendor['lead_time_days'] ?> Hari</span></td>
-                            <td class="text-end font-monospace fw-bold text-dark"><?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
+                            <td class="raw-material-numeric-cell font-monospace fw-bold text-dark"><?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
                             <td>
                                 <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
                             </td>

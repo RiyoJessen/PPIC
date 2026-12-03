@@ -68,7 +68,6 @@ try {
     Migration::run();
     Seeder::ensureBaseSystemReferences();
     FormulaCatalogService::ensureSeeded();
-    FormulaCatalogService::ensureAssignedProducts();
     FormulaCatalogService::ensureAssignedBoms();
 } catch (Throwable $e) {
     exit('Inisialisasi Database Error: '.$e->getMessage());
@@ -661,7 +660,7 @@ try {
             );
         } catch (InvalidArgumentException $e) {
             http_response_code(404);
-            echo "<h1>404 Keluarga Formula Tidak Ditemukan</h1><p><a href='/master/formulas'>Kembali ke daftar keluarga</a></p>";
+            echo "<h1>404 Kategori Formula Tidak Ditemukan</h1><p><a href='/master/formulas'>Kembali ke daftar kategori</a></p>";
             exit;
         }
         echo view('master.boms', $data);

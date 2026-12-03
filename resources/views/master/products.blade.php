@@ -5,6 +5,14 @@ $formatQuantity = static function (float $quantity): string {
 
     return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
 };
+$formulaCategories = [];
+foreach ($products as $product) {
+    $formulaCategory = trim((string) ($product['formula_family_name'] ?? ''));
+    if ($formulaCategory !== '') {
+        $formulaCategories[$formulaCategory] = ($formulaCategories[$formulaCategory] ?? 0) + 1;
+    }
+}
+uksort($formulaCategories, 'strnatcasecmp');
 @endphp
 @include('layouts.header')
 
@@ -13,17 +21,9 @@ $formatQuantity = static function (float $quantity): string {
     <div>
         <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
         <p class="text-muted small mb-0">
-            Stok aktual ditarik dari saldo persediaan. Atur batas minimum per produk; status stok dibandingkan dengan batas tersebut.
+            Data produk diambil dari SAP. Stok aktual ditarik dari saldo persediaan. Atur batas minimum per produk; status stok dibandingkan dengan batas tersebut.
         </p>
 </div>
-    <div class="d-flex gap-2">
-        <button class="btn btn-primary btn-sm px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createProductModal">
-            <i class="fas fa-plus-circle me-1"></i> Tambah Produk Baru
-        </button>
-        <a href="/master/boms" class="btn btn-outline-primary btn-sm">
-            <i class="fas fa-sitemap me-1"></i> Kelola Formula BOM
-        </a>
-    </div>
 </div>
 
 <?php
@@ -45,12 +45,22 @@ foreach ($products as $product) {
             <input type="search" id="productSearch" placeholder="Cari produk, kode, atau kategori" aria-label="Cari produk">
         </div>
         <div class="finish-product-sort">
-            <select id="productSort" aria-label="Urutkan produk">
-                <option value="all">Semua Data</option>
-                <option value="name-asc">Nama (A-Z)</option>
-                <option value="name-desc">Nama (Z-A)</option>
-                <option value="stock-desc">Stok terbanyak</option>
-                <option value="batch-asc">Minimum Produksi per Batch Terkecil</option>
+            <select id="productSort" aria-label="Filter kategori atau urutkan produk">
+                <option value="all">Semua Kategori</option>
+                <?php if ($formulaCategories !== []): ?>
+                    <optgroup label="Kategori Produk">
+                        <?php foreach ($formulaCategories as $categoryName => $categoryCount): ?>
+                            <option value="category:<?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?>">
+                                Kategori <?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $categoryCount ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                <?php endif; ?>
+                <optgroup label="Urutkan Produk">
+                    <option value="stock-desc">Stok maksimum</option>
+                    <option value="stock-asc">Stok minimum</option>
+                    <option value="batch-asc">Minimum Produksi per Batch Terkecil</option>
+                </optgroup>
             </select>
         </div>
     </div>
@@ -70,11 +80,11 @@ foreach ($products as $product) {
             <thead>
                 <tr>
                     <th>Produk</th>
-                    <th class="text-end">Minimum Produksi per Batch (Kg)</th>
-                    <th class="text-end">Stok finish good (Kg)</th>
+                    <th>Minimum Produksi per Batch (Kg)</th>
+                    <th>Stok finish good (Kg)</th>
                     <th>Stok minimum (Kg)</th>
                     <th>Formula BOM</th>
-                    <th class="text-end">Aksi</th>
+                    <th>Aksi</th>
                 </tr>
             </thead>
             <tbody>
@@ -90,7 +100,7 @@ foreach ($products as $product) {
                         $hasFormula = (int) $p['has_active_bom'] > 0;
                         $searchText = strtolower($p['name'] . ' ' . $p['code'] . ' ' . ($p['category'] ?? ''));
                     ?>
-                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
+                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-formula-category="<?= htmlspecialchars($p['formula_family_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
                             <td>
                                 <div class="finish-product-name">
                                     <strong><?= htmlspecialchars($p['name']) ?></strong>
@@ -101,25 +111,18 @@ foreach ($products as $product) {
                                 <div class="finish-product-meta">
                                     <span class="finish-product-code"><?= htmlspecialchars($p['code']) ?></span>
                                     <span><?= htmlspecialchars($p['category'] ?? 'Produk jadi') ?></span>
-                                    <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name'] ?: 'Belum dikelompokkan ke keluarga formula') ?></span>
+                                    <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name'] ?: 'Belum dikelompokkan ke kategori formula') ?></span>
                                 </div>
                             </td>
-                            <td class="text-end font-monospace">
+                            <td class="product-numeric-cell font-monospace">
                                 <?= number_format($standardBatch, 0, ',', '.') ?>
                             </td>
-                            <td class="text-end font-monospace">
+                            <td class="product-numeric-cell font-monospace">
                                 <strong><?= $formatQuantity($stock) ?></strong>
                             </td>
                             <td>
                                 <div class="finish-product-minimum-stock">
-                                    <strong><?= $formatQuantity($minimumStock) ?></strong>
-                                    <?php if (!$minimumConfigured): ?>
-                                        <small class="finish-product-stock-unset">Belum diatur · 0 berarti belum ditetapkan</small>
-                                    <?php elseif ($belowMinimum): ?>
-                                        <small class="finish-product-stock-low">Stok di bawah minimum</small>
-                                    <?php else: ?>
-                                        <small class="finish-product-stock-ok">Stok memenuhi minimum</small>
-                                    <?php endif; ?>
+                                    <strong class="product-minimum-value"><?= $formatQuantity($minimumStock) ?></strong>
                                 </div>
                             </td>
                             <td>
@@ -135,12 +138,9 @@ foreach ($products as $product) {
                                     <span class="finish-product-no-formula"><i class="fas fa-triangle-exclamation"></i> Belum ada</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
+                            <td>
                                 <div class="finish-product-actions">
                                     <a href="/master/products/detail?id=<?= (int) $p['id'] ?>" class="finish-product-link">Detail <i class="fas fa-arrow-right"></i></a>
-                                    <a href="/master/products/delete?id=<?= (int) $p['id'] ?>" class="finish-product-delete" onclick="return confirm('Yakin ingin menghapus produk <?= htmlspecialchars($p['name']) ?> beserta formulanya?')" title="Hapus produk <?= htmlspecialchars($p['name']) ?>" aria-label="Hapus produk <?= htmlspecialchars($p['name']) ?>">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </a>
                                 </div>
                             </td>
                         </tr>
@@ -201,13 +201,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateProductList() {
         const query = searchInput.value.trim().toLowerCase();
+        const selectedCategory = sortSelect.value.startsWith('category:')
+            ? sortSelect.value.slice('category:'.length)
+            : '';
         const filteredRows = productRows.filter(row => {
             const matchesFilter = activeFilter === 'all'
                 || (activeFilter === 'no-formula' && row.dataset.hasFormula === '0')
                 || (activeFilter === 'low-stock' && row.dataset.lowStock === '1')
                 || (activeFilter === 'minimum-unset' && row.dataset.minimumUnset === '1');
+            const matchesCategory = !selectedCategory
+                || (row.dataset.formulaCategory || '').localeCompare(selectedCategory, 'id', { sensitivity: 'base' }) === 0;
             const matchesSearch = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
-            return matchesFilter && matchesSearch;
+            return matchesFilter && matchesCategory && matchesSearch;
         });
 
         const sortKey = sortSelect.value;
@@ -216,9 +221,10 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             filteredRows.sort((left, right) => {
                 if (sortKey === 'stock-desc') return Number(right.dataset.stock) - Number(left.dataset.stock);
+                if (sortKey === 'stock-asc') return Number(left.dataset.stock) - Number(right.dataset.stock);
                 if (sortKey === 'batch-asc') return Number(left.dataset.batch) - Number(right.dataset.batch);
                 const nameOrder = (left.dataset.name || '').localeCompare(right.dataset.name || '', 'id', { sensitivity: 'base' });
-                return sortKey === 'name-desc' ? -nameOrder : nameOrder;
+                return nameOrder;
             });
         }
 
@@ -283,66 +289,5 @@ document.addEventListener('DOMContentLoaded', () => {
     updateProductList();
 });
 </script>
-
-<!-- Modal Create Product -->
-<div class="modal fade" id="createProductModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/master/products/store" method="POST">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-plus-circle me-2 text-primary"></i> Tambah Master Produk Jadi Baru</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-2 mb-3">
-                        <div class="col-4">
-                            <label class="form-label small fw-semibold">Kode Produk</label>
-                            <input type="text" name="code" class="form-control form-control-sm font-monospace" placeholder="PRD-005" required>
-                        </div>
-                        <div class="col-8">
-                            <label class="form-label small fw-semibold">Nama Produk Jadi</label>
-                            <input type="text" name="name" class="form-control form-control-sm" placeholder="Contoh: DKJ Coagulant Mix C-50" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Kategori Produk</label>
-                            <input type="text" name="category" class="form-control form-control-sm" value="Koagulan Cair" required>
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label small fw-semibold">Satuan</label>
-                            <input type="text" name="unit" class="form-control form-control-sm" value="Kg" required>
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label small fw-semibold">Std Batch</label>
-                            <input type="number" min="0.01" step="0.01" name="standard_batch_size" class="form-control form-control-sm" value="5000" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Stok Minimum</label>
-                            <input type="number" min="0" step="0.01" name="min_stock" class="form-control form-control-sm" value="0" required>
-                            <small class="text-muted">Isi batas stok minimum dalam satuan produk. Nilai 0 berarti belum ditetapkan.</small>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Deskripsi / Spesifikasi Teknis</label>
-                        <textarea name="description" class="form-control form-control-sm" rows="3" placeholder="Contoh: Larutan koagulan kimia tersintesis untuk proses sedimentasi..."></textarea>
-                    </div>
-                    <div class="alert alert-info small mb-0">
-                        Setelah produk disimpan, Anda langsung diarahkan untuk menyusun formula manual atau memilih formula katalog.
-                    </div>
-                </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Simpan &amp; lanjut ke formula</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 
 @include('layouts.footer')
