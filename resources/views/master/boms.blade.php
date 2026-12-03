@@ -24,12 +24,12 @@ foreach ($formula_groups as $formulaGroup) {
     <div class="formula-sticky-header">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h3 class="fw-bold mb-1"><?= $selectedFamily ? 'Daftar BOM Operasional · '.htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') : 'Data Formula &amp; BOM' ?></h3>
+            <h3 class="fw-bold mb-1"><?= $selectedFamily ? 'Daftar Bill of Materials (BOM) · '.htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') : 'Data Formula &amp; BOM' ?></h3>
             <p class="formula-subtitle small mb-0">
                 <?php if ($familyIsCatalogOnly): ?>
-                    Varian workbook masih berupa referensi. Pilih produk target saat membuat BOM; produk akan otomatis dikaitkan ke kategori ini setelah disimpan.
+                    Varian workbook masih berupa referensi.
                 <?php elseif ($selectedFamily): ?>
-                    Daftar BOM dan formula dibatasi untuk kategori <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?>.
+                    Daftar BOM dan formula untuk kategori <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?>.
                 <?php else: ?>
                     Formula dan varian komposisi dikelompokkan berdasarkan produk jadi. BOM aktif ditandai dan ditampilkan bersama varian lainnya.
                 <?php endif; ?>
@@ -84,7 +84,7 @@ foreach ($formula_groups as $formulaGroup) {
             <button type="button" class="formula-filter" data-variant-filter="draft" aria-pressed="false">Alternatif <span><?= $formulaStatusCounts['draft'] ?></span></button>
             <button type="button" class="formula-filter" data-variant-filter="unmapped" aria-pressed="false">Perlu pemetaan <span><?= $formulaStatusCounts['unmapped'] ?></span></button>
         </div>
-        <span class="formula-count" id="unifiedFormulaCount"><?= array_sum(array_column($formula_groups, 'variant_count')) ?> varian</span>
+        {{-- <span class="formula-count" id="unifiedFormulaCount"><?= array_sum(array_column($formula_groups, 'variant_count')) ?> varian</span> --}}
     </div>
     </div>
 

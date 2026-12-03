@@ -19,7 +19,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
         <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
             <div>
                 <h5 class="fw-bold mb-1 text-dark"><i class="fas fa-chart-line text-primary me-2"></i>Pusat Kebutuhan &amp; Forecast PPIC</h5>
-                <p class="text-muted small mb-0">Pantau permintaan pelanggan, hasil forecast, dan evaluasi realisasi dalam satu halaman.</p>
+                <p class="text-muted small mb-0">Pantau kebutuhan penjualan, hasil peramalan (forecast), serta perbandingan antara permintaan dan realisasi sebagai dasar perencanaan kebutuhan bahan baku dan persediaan.</p>
             </div>
         </div>
         <nav class="row g-2 border-top pt-3" aria-label="Navigasi Sales & Forecast">
@@ -265,7 +265,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
 
 <?php endif; ?>
 
-<!-- Panel Riwayat dan Impor CSV Data Penjualan Aktual -->
+<!-- Ringkasan Riwayat Penjualan BigQuery -->
 <?php if ($activeSection === 'history'): ?>
 <div class="row g-4 mb-4">
     <div class="col-12">
@@ -273,57 +273,55 @@ $selectedForecastMonth = isset($period_start, $period_end)
             <div class="col-12 col-sm-6">
                 <div class="card h-100">
                     <div class="card-body p-3">
-                        <div class="text-muted small"><i class="fas fa-weight-hanging me-1"></i> Total Penjualan Aktual (<?= (int)$year ?>)</div>
-                        <div class="fs-5 fw-bold text-dark mt-1"><?= number_format((float)$history_summary['total_sales_tons'], 2, ',', '.') ?> Ton</div>
+                        <div class="text-muted small"><i class="fas fa-weight-hanging me-1"></i> Total Penjualan Aktual (<?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?>)</div>
+                        <div class="fs-5 fw-bold text-dark mt-1">
+                            <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
+                                <?= number_format((float)$history_summary['total_sales_tons'], 2, ',', '.') ?> Ton
+                            <?php else: ?>
+                                <span class="text-muted">Tidak tersedia</span>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="col-12 col-sm-6">
                 <div class="card h-100">
                     <div class="card-body p-3">
-                        <div class="text-muted small"><i class="fas fa-receipt me-1"></i> Jumlah Transaksi (<?= (int)$year ?>)</div>
-                        <div class="fs-5 fw-bold text-dark mt-1"><?= number_format((int)$history_summary['transaction_count'], 0, ',', '.') ?> transaksi</div>
+                        <div class="text-muted small"><i class="fas fa-receipt me-1"></i> Jumlah Transaksi (<?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?>)</div>
+                        <div class="fs-5 fw-bold text-dark mt-1">
+                            <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
+                                <?= number_format((int)$history_summary['transaction_count'], 0, ',', '.') ?> transaksi
+                            <?php else: ?>
+                                <span class="text-muted">Tidak tersedia</span>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-12 col-lg-4">
-        <div class="card border-0 shadow-sm h-100 border-top border-4 border-primary">
-            <div class="card-header bg-white py-3 fw-bold">
-                <i class="fas fa-file-csv text-primary me-2"></i> Impor Data Penjualan Aktual (CSV)
-            </div>
-            <div class="card-body small">
-                <p class="text-muted mb-3">
-                    Punya data penjualan beberapa bulan terakhir di Excel? Simpan sebagai <strong>CSV</strong> lalu unggah di sini. Setelah data masuk, klik <strong>Generate Forecast 12 Bln Otomatis</strong>.
-                </p>
-                <form action="/forecast-sales/import-csv" method="POST" enctype="multipart/form-data" class="mb-3">
-                    <div class="mb-2">
-                        <input type="file" name="sales_csv" class="form-control form-control-sm" accept=".csv,text/csv" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="fas fa-upload me-1"></i> Impor Data Penjualan Sekarang
-                    </button>
-                </form>
-                <div class="p-2 bg-light rounded border mb-2" style="font-size: 11px;">
-                    <strong>Kolom CSV:</strong><br>
-                    <code>product_code, sale_month, quantity, unit_price, customer_name, notes</code>
-                </div>
-                <a href="/forecast-sales/download-template" class="btn btn-outline-secondary btn-sm w-100">
-                    <i class="fas fa-download me-1"></i> Unduh Template CSV Penjualan
-                </a>
-            </div>
-        </div>
+    <div class="col-12">
+        <?php if ($bq_history_error !== null): ?>
+            <div class="alert alert-warning small mb-0" role="status"><?= htmlspecialchars($bq_history_error, ENT_QUOTES, 'UTF-8') ?></div>
+        <?php elseif (!$bq_history_has_data): ?>
+            <div class="alert alert-info small mb-0" role="status">Belum ada data penjualan aktual di BigQuery.</div>
+        <?php elseif (!$bq_history_statistics_available): ?>
+            <div class="alert alert-warning small mb-0" role="status">Ringkasan penjualan BigQuery tidak tersedia saat ini.</div>
+        <?php endif; ?>
     </div>
-    <div class="col-12 col-lg-8">
+    <div class="col-12">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <span class="fw-bold"><i class="fas fa-chart-column text-primary me-2"></i> Tren Penjualan Bulanan (<?= (int)$year ?>)</span>
-                <span class="badge bg-light text-muted border">Jan &ndash; Des <?= (int)$year ?></span>
+                <span class="fw-bold"><i class="fas fa-chart-column text-primary me-2"></i> Tren Penjualan Bulanan (<?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?>)</span>
+                <span class="badge bg-light text-muted border">Satuan: Ton</span>
             </div>
             <div class="card-body">
                 <div style="height: 235px;">
-                    <canvas id="monthlySalesHistoryChart"></canvas>
+                    <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
+                        <canvas id="monthlySalesHistoryChart"></canvas>
+                    <?php else: ?>
+                        <div class="h-100 d-flex align-items-center justify-content-center text-muted small">Grafik tidak tersedia.</div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -338,8 +336,8 @@ $selectedForecastMonth = isset($period_start, $period_end)
     $bqResetUrl = '/forecast-sales?' . http_build_query($bqResetQuery) . '#bigquerySalesHistory';
     ?>
     <div class="card-header bg-white py-3">
-        <div class="fw-bold"><i class="fas fa-database text-primary me-2"></i>Riwayat Penjualan Aktual dari BigQuery</div>
-        <div class="small text-muted mt-1">DATA_DATE ditampilkan sebagai periode penjualan (bulan/tahun), bukan tanggal transaksi harian.</div>
+        <div class="fw-bold"><i class="fas fa-database text-primary me-2"></i>Riwayat Penjualan</div>
+        <div class="small text-muted mt-1">Menampilkan data transaksi penjualan berdasarkan periode, produk, dan pelanggan sebagai dasar analisis kebutuhan serta perencanaan persediaan.</div>
     </div>
     <div class="px-3 py-3 bg-light border-bottom">
         <form method="GET" action="/forecast-sales" class="row g-2 align-items-end">
@@ -364,8 +362,8 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     id="bigquerySalesStartDate"
                     name="bq_start_date"
                     class="form-control form-control-sm"
-                    min="2025-09-01"
-                    max="2026-09-30"
+                    min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                    max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
                     value="<?= htmlspecialchars($bq_history_start_date, ENT_QUOTES, 'UTF-8') ?>"
                     required
                 >
@@ -377,8 +375,8 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     id="bigquerySalesEndDate"
                     name="bq_end_date"
                     class="form-control form-control-sm"
-                    min="2025-09-01"
-                    max="2026-09-30"
+                    min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                    max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
                     value="<?= htmlspecialchars($bq_history_end_date, ENT_QUOTES, 'UTF-8') ?>"
                     required
                 >
@@ -400,11 +398,8 @@ $selectedForecastMonth = isset($period_start, $period_end)
             : 0;
         $bqLastRow = min($bq_history_page * $bq_history_per_page, $bq_history_total);
         ?>
-        <span class="small text-muted">
-            Menampilkan <?= number_format($bqFirstRow, 0, ',', '.') ?>–<?= number_format($bqLastRow, 0, ',', '.') ?>
-            dari <?= number_format($bq_history_total, 0, ',', '.') ?> baris
-        </span>
-        <span class="small text-muted">Data langsung dari BigQuery · 1 Sep 2025–30 Sep 2026</span>
+
+
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small" id="bigquerySalesHistoryTable">
@@ -537,7 +532,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                 <div class="modal-body">
                     <?php if (empty($products)): ?>
                         <div class="alert alert-warning small">
-                            Belum ada master produk jadi. Silakan tambahkan produk di <a href="/master/products" class="fw-bold">Cek Finish Good (Produk)</a> terlebih dahulu, atau gunakan fitur <strong>Impor CSV Penjualan</strong> (otomatis membuat produk jika belum ada).
+                            Belum ada master produk jadi. Silakan tambahkan produk di <a href="/master/products" class="fw-bold">Cek Finish Good (Produk)</a> terlebih dahulu.
                         </div>
                     <?php endif; ?>
                     <div class="row g-2 mb-3">
@@ -664,9 +659,10 @@ function calcTotal12m() {
 
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof Chart === 'undefined') return;
-    const chartLabels = <?= json_encode($comparison_chart_labels) ?>;
-    const forecastValues = <?= json_encode($comparison_chart_forecast) ?>;
-    const realizationValues = <?= json_encode($comparison_chart_realization) ?>;
+
+    const chartLabels = @json($comparison_chart_labels);
+    const forecastValues = @json($comparison_chart_forecast);
+    const realizationValues = @json($comparison_chart_realization);
     const comparisonChart = document.getElementById('forecastActualBarChart');
     if (comparisonChart) {
         new Chart(comparisonChart, {
@@ -695,29 +691,36 @@ document.addEventListener('DOMContentLoaded', () => {
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
         });
     }
-    const historyChart = document.getElementById('monthlySalesHistoryChart');
-    if (historyChart) {
-        new Chart(historyChart, {
-            type: 'bar',
-            data: {
-                labels: <?= json_encode($monthLabels) ?>,
-                datasets: [{
-                    label: 'Penjualan Aktual (Unit)',
-                    data: <?= json_encode($monthly_actual_totals) ?>,
-                    backgroundColor: 'rgba(37, 99, 235, 0.75)',
-                    borderColor: '#2563eb',
-                    borderWidth: 1,
-                    borderRadius: 5
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom' } },
-                scales: { y: { beginAtZero: true } }
-            }
-        });
-    }
+    <?php if ($activeSection === 'history'): ?>
+        const historyChart = document.getElementById('monthlySalesHistoryChart');
+
+        if (historyChart) {
+            new Chart(historyChart, {
+                type: 'bar',
+                data: {
+                    labels: @json($bq_history_month_labels),
+                    datasets: [{
+                        label: 'Penjualan Aktual (Ton)',
+                        data: @json($bq_history_month_totals),
+                        backgroundColor: 'rgba(37, 99, 235, 0.75)',
+                        borderColor: '#2563eb',
+                        borderWidth: 1,
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+    <?php endif; ?>
 });
 </script>
 

@@ -257,18 +257,6 @@ try {
         exit;
     }
 
-    if ($uri === '/forecast-sales/import-csv' && $method === 'POST') {
-        if (! empty($_FILES['sales_csv']['tmp_name'])) {
-            $csv = file_get_contents($_FILES['sales_csv']['tmp_name']);
-            $count = SalesForecastService::importSalesCsv($csv, (int) $_SESSION['user_id']);
-            $_SESSION['flash_success'] = "Berhasil mengimpor {$count} baris data penjualan aktual dari CSV! Klik 'Generate Forecast 12 Bln Otomatis' untuk menghitung proyeksi.";
-        } else {
-            $_SESSION['flash_error'] = 'File CSV penjualan tidak ditemukan atau gagal diunggah.';
-        }
-        header('Location: /forecast-sales?section=history');
-        exit;
-    }
-
     if ($uri === '/forecast-sales/import-xlsx' && $method === 'POST') {
         $yr = (int) ($_POST['forecast_year'] ?? 0);
         $upload = $_FILES['forecast_file'] ?? null;
@@ -300,16 +288,6 @@ try {
             $_SESSION['flash_error'] = 'Impor forecast gagal karena terjadi kesalahan. Pastikan workbook Excel sesuai format dan coba lagi.';
         }
         header("Location: /forecast-sales?year={$yr}&section=needs");
-        exit;
-    }
-
-    if ($uri === '/forecast-sales/download-template') {
-        header('Content-Type: text/csv');
-        header('Content-Disposition: attachment; filename="template_data_penjualan_dkj.csv"');
-        echo "product_code,sale_month,quantity,unit_price,customer_name,notes\n";
-        echo "PRD-001,2026-01,2500,12000,PT Pelanggan A,Penjualan reguler\n";
-        echo "PRD-001,2026-02,2800,12000,PT Pelanggan A,Penjualan reguler\n";
-        echo "PRD-001,2026-03,3100,12000,PT Pelanggan B,Kenaikan permintaan\n";
         exit;
     }
 

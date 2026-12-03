@@ -253,7 +253,7 @@ $movementLabels = [
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Stok</h2>
-                <p>Aktivitas barang masuk dan keluar beserta saldo setelah transaksi.</p>
+                <p>Aktivitas barang masuk dan keluar</p>
             </div>
             <span><?= count($stock_movements) ?> transaksi</span>
         </div>
@@ -266,7 +266,7 @@ $movementLabels = [
                             <th>Jenis aktivitas</th>
                             <th>No. referensi</th>
                             <th>Jumlah (Kg)</th>
-                            <th>Saldo setelah (Kg)</th>
+                            <th>Stok Akhir (Kg)</th>
                             <th>Sumber data</th>
                         </tr>
                     </thead>

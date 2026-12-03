@@ -81,7 +81,7 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Vendor dan lead time</h2>
+                <h2>Vendor dan Lead Time</h2>
                 <p>Setiap vendor ditampilkan sebagai baris terpisah sesuai workbook sumber.</p>
             </div>
             <span><?= count($material['vendor_options'] ?? []) ?> vendor</span>
@@ -117,8 +117,8 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Riwayat kedatangan barang</h2>
-                <p>Daftar batch yang pernah dicatat masuk ke persediaan bahan ini.</p>
+                <h2>Riwayat Barang Datang</h2>
+                <p>Daftar batch yang pernah dicatat masuk ke persediaan bahan.</p>
             </div>
             <span><?= count($arrivals) ?> batch</span>
         </div>
@@ -170,8 +170,8 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>History pengeluaran barang</h2>
-                <p>Transaksi pemakaian produksi, transfer, dan penyesuaian stok keluar untuk bahan ini.</p>
+                <h2>Riwayat Barang Keluar</h2>
+                <p>Transaksi pengurangan persediaan bahan baku, baik untuk kebutuhan produksi, perpindahan stok, maupun penyesuaian inventaris.</p>
             </div>
             <span><?= count($outgoing_movements ?? []) ?> transaksi</span>
         </div>
@@ -224,8 +224,8 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Produk dan formula yang menggunakan bahan ini</h2>
-                <p>Daftar produk, versi BOM, dan kebutuhan bahan per batch untuk mengetahui formula yang memakai bahan ini.</p>
+                <h2>Daftar Produk dan Formula Pengguna Bahan Baku</h2>
+                <p>Menampilkan produk yang menggunakan bahan baku ini beserta komposisi, versi BOM, dan jumlah kebutuhan bahan dalam setiap batch produksi.</p>
             </div>
             <span><?= count($products) ?> formula</span>
         </div>

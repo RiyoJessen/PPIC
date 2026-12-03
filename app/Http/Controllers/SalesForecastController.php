@@ -211,36 +211,13 @@ class SalesForecastController extends Controller
         $perPage = 40;
         $products = Database::select('SELECT * FROM products ORDER BY id ASC');
 
-        $monthlyActualTotals = array_fill(1, 12, 0.0);
-        $actualRows = Database::select("
-            SELECT sale_month, SUM(quantity) as qty
-            FROM sales_histories
-            WHERE status = 'fulfilled' AND sale_month LIKE :yr
-            GROUP BY sale_month
-        ", ['yr' => $year.'-%']);
-        foreach ($actualRows as $ar) {
-            $mNum = (int) substr((string) $ar['sale_month'], 5, 2);
-            if ($mNum >= 1 && $mNum <= 12) {
-                $monthlyActualTotals[$mNum] += (float) $ar['qty'];
-            }
-        }
-
         $salesSummary = Database::selectOne("
             SELECT
                 COUNT(*) as total_sales_records,
                 COALESCE(SUM(quantity), 0) as total_sales_qty,
-                COALESCE(SUM(CASE WHEN status = 'fulfilled' AND sale_month LIKE :yr THEN quantity ELSE 0 END), 0) as total_actual_sales_qty,
                 COALESCE(SUM(CASE WHEN status IN ('quotation', 'confirmed_so') THEN 1 ELSE 0 END), 0) as open_quotation_so
             FROM sales_histories
-        ", ['yr' => $year.'-%']) ?? [];
-
-        $historySummary = Database::selectOne("
-            SELECT
-                COUNT(*) as transaction_count,
-                COALESCE(SUM(quantity), 0) / 1000.0 as total_sales_tons
-            FROM sales_histories
-            WHERE status = 'fulfilled' AND sale_month LIKE :year_month
-        ", ['year_month' => $year.'-%']) ?? [];
+        ") ?? [];
 
         $combinedRows = [];
         $salesConditions = ["(sh.doc_type IN ('quotation', 'sales_order') OR sh.status IN ('quotation', 'confirmed_so'))"];
@@ -444,14 +421,8 @@ class SalesForecastController extends Controller
             'year' => $year,
             'selected_product_id' => $selectedProductId,
             'products' => $products,
-            'monthly_actual_totals' => array_values(array_slice($monthlyActualTotals, 1)),
             'total_sales_records' => (int) ($salesSummary['total_sales_records'] ?? 0),
             'total_sales_qty' => (float) ($salesSummary['total_sales_qty'] ?? 0),
-            'total_actual_sales_qty' => (float) ($salesSummary['total_actual_sales_qty'] ?? 0),
-            'history_summary' => [
-                'transaction_count' => (int) ($historySummary['transaction_count'] ?? 0),
-                'total_sales_tons' => (float) ($historySummary['total_sales_tons'] ?? 0),
-            ],
             'open_quotation_so' => (int) ($salesSummary['open_quotation_so'] ?? 0),
             'combined_rows' => $paginatedCombinedRows,
             'combined_total' => $combinedTotal,
@@ -599,7 +570,7 @@ class SalesForecastController extends Controller
             SELECT DISTINCT product_id FROM sales_histories WHERE status IN ('fulfilled', 'confirmed_so')
         ");
         if (empty($prodRows)) {
-            throw new \RuntimeException('Belum ada data riwayat penjualan / SO untuk di-forecast. Silakan input atau impor CSV data sales terlebih dahulu.');
+            throw new \RuntimeException('Belum ada data riwayat penjualan / SO untuk di-forecast. Silakan input data sales terlebih dahulu.');
         }
 
         $count = 0;

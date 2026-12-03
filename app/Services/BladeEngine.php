@@ -43,8 +43,12 @@ class BladeEngine
 
         $compiledPath = self::getCompiledPath($viewPath);
 
-        // Recompile if cache does not exist or source file has been modified
-        if (! file_exists($compiledPath) || filemtime($viewPath) > filemtime($compiledPath)) {
+        // Recompile if the view or its compiler has changed.
+        if (
+            ! file_exists($compiledPath)
+            || filemtime($viewPath) > filemtime($compiledPath)
+            || filemtime(__FILE__) > filemtime($compiledPath)
+        ) {
             $compiledContent = self::compile(file_get_contents($viewPath));
             file_put_contents($compiledPath, $compiledContent);
         }
@@ -147,6 +151,7 @@ class BladeEngine
 
         // 7. Compile Control Directives
         $directives = [
+            '/@json\s*\((.*?)\)/' => '<?= json_encode($1, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>',
             '/@if\s*\((.*?)\)/' => '<?php if ($1): ?>',
             '/@elseif\s*\((.*?)\)/' => '<?php elseif ($1): ?>',
             '/@else/' => '<?php else: ?>',

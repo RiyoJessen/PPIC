@@ -17,10 +17,6 @@ class BigQueryService
 
     const BQ_TABLE = '`lautan-luas-big-data-project1.shared_view.VW_COPA_DIST_LTL`';
 
-    public const SALES_HISTORY_START_DATE = '2025-09-01';
-
-    public const SALES_HISTORY_END_DATE = '2026-09-30';
-
     public function __construct()
     {
         $this->projectId = (string) AppConfig::get('BIGQUERY_PROJECT_ID', '');
@@ -126,6 +122,48 @@ class BigQueryService
         }
 
         return $rows;
+    }
+
+    public function getSalesHistoryDateRange(): array
+    {
+        $rows = $this->query('
+            SELECT
+                CAST(MIN(DATA_DATE) AS STRING) AS start_date,
+                CAST(MAX(DATA_DATE) AS STRING) AS end_date
+            FROM '.self::BQ_TABLE
+        );
+
+        return [
+            'start_date' => $rows[0]['start_date'] ?? null,
+            'end_date' => $rows[0]['end_date'] ?? null,
+        ];
+    }
+
+    public function getSalesHistoryStatistics(array $filters): array
+    {
+        [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
+
+        return $this->query('
+            WITH filtered_sales AS (
+                SELECT
+                    DATE_TRUNC(DATA_DATE, MONTH) AS sales_month,
+                    QTY_DELIVERED_KG,
+                    SALES_ORDER_NUMBER
+                FROM '.self::BQ_TABLE."
+                {$whereClause}
+            )
+            SELECT
+                IF(
+                    GROUPING(sales_month) = 1,
+                    \"__TOTAL__\",
+                    FORMAT_DATE(\"%Y-%m\", sales_month)
+                ) AS period,
+                CAST(SUM(QTY_DELIVERED_KG) / 1000 AS STRING) AS total_sales_tons,
+                CAST(COUNT(DISTINCT NULLIF(TRIM(SALES_ORDER_NUMBER), \"\")) AS STRING) AS transaction_count
+            FROM filtered_sales
+            GROUP BY GROUPING SETS ((sales_month), ())
+            ORDER BY period
+        ", $params);
     }
 
     public function getSalesHistoryPage(array $filters, int $limit, int $offset = 0): array

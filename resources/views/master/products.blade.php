@@ -21,7 +21,7 @@ uksort($formulaCategories, 'strnatcasecmp');
     <div>
         <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
         <p class="text-muted small mb-0">
-            Data produk diambil dari SAP. Stok aktual ditarik dari saldo persediaan. Atur batas minimum per produk; status stok dibandingkan dengan batas tersebut.
+            Memudahkan pemantauan ketersediaan produk jadi, mengidentifikasi potensi kekurangan stok, serta memastikan persediaan tetap sesuai dengan kebutuhan operasional perusahaan.
         </p>
 </div>
 </div>

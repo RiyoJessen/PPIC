@@ -9,8 +9,8 @@ $totalVariantCount = array_sum(array_column($families, 'variant_count'));
 <div class="material-detail-page formula-family-page">
     <header class="material-detail-heading">
         <div>
-            <h1>Data Formula</h1>
-            <p>Pilih kategori produk untuk membuka daftar BOM operasional khusus kategori tersebut.</p>
+            <h1>Persediaan Data Formula</h1>
+            <p>Mengelola komposisi bahan baku yang digunakan dalam pembuatan setiap produk Finish Good sebagai acuan perhitungan kebutuhan material dan perencanaan produksi.</p>
         </div>
     </header>
 

@@ -8,9 +8,9 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
 <div class="raw-material-sticky-header">
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h3 class="fw-bold mb-1 text-dark">Master Data &amp; Stok Bahan Baku (Raw Material)</h3>
+        <h3 class="fw-bold mb-1 text-dark">Persediaan Stok Bahan Baku (Raw Material)</h3>
         <p class="text-muted small mb-0">
-            Pengelolaan terpadu spesifikasi bahan baku, saldo stok tersedia, minimum stok, lead time, dan harga acuan.
+            Mengelola informasi bahan baku, ketersediaan stok, batas minimum persediaan, waktu tunggu pengadaan (lead time), serta harga acuan untuk mendukung perencanaan kebutuhan dan pengadaan bahan baku.
         </p>
 </div>
     <div class="d-flex flex-wrap gap-2">
@@ -54,7 +54,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                     <th class="text-end">Minimum Stok (Kg)</th>
                     <th class="text-center">Lead Time</th>
                     <th class="text-end">Harga Satuan (Rp)</th>
-                    <th>Vendor</th> 
+                    <th>Vendor</th>
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
