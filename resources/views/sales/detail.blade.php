@@ -15,12 +15,19 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
     <?php if ($isForecast): ?>
         <?php
         $forecastValue = (float) ($evaluation['forecast_quantity'] ?? 0);
-        $realizationValue = (float) ($evaluation['realization_quantity'] ?? 0);
-        $chartMax = max($forecastValue, $realizationValue, 1);
+        $realizationAvailable = (bool) ($realization_available ?? false);
+        $realizationValue = $realizationAvailable ? (float) ($evaluation['realization_quantity'] ?? 0) : null;
+        $chartMax = max($forecastValue, $realizationValue ?? 0, 1);
         $forecastWidth = min(100, ($forecastValue / $chartMax) * 100);
-        $realizationWidth = min(100, ($realizationValue / $chartMax) * 100);
-        $evaluationName = (string) ($evaluation['evaluation'] ?? 'Sesuai');
-        $evaluationTone = $evaluationName === 'Overforecast' ? 'danger' : ($evaluationName === 'Underforecast' ? 'warning' : 'success');
+        $realizationWidth = $realizationAvailable ? min(100, ($realizationValue / $chartMax) * 100) : 0;
+        $realizationBarClass = ! $realizationAvailable
+            ? 'bg-secondary'
+            : ($realizationValue === $forecastValue ? 'bg-success' : 'bg-forecast-mismatch');
+        $evaluationName = (string) ($evaluation['evaluation'] ?? 'Tidak tersedia');
+        $evaluationTone = $evaluationName === 'Overforecast'
+            ? 'danger'
+            : ($evaluationName === 'Underforecast' ? 'warning' : ($evaluationName === 'Sesuai' ? 'success' : 'secondary'));
+        $realizationStatusMessage = (string) ($realization_status_message ?? '');
         $periodLabel = date('F Y', strtotime(($record['period'] ?? date('Y-m')) . '-01'));
         $unit = $escape($evaluation['product_unit'] ?? '');
         $editing = (($_GET['edit'] ?? '') === '1');
@@ -40,6 +47,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             .forecast-detail-pill { display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .8rem; border-radius: 999px; font-size: .9rem; }
             .forecast-detail-bar { height: 12px; background: #edf0f5; border-radius: 999px; overflow: hidden; }
             .forecast-detail-bar > span { display: block; height: 100%; border-radius: inherit; }
+            .forecast-detail-bar > .bg-forecast-mismatch { background-color: #f97316; }
             .forecast-detail-header-actions { display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; }
             .forecast-detail-header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .55rem; }
             .forecast-detail-summary > div { min-height: 135px; }
@@ -198,16 +206,17 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             </div>
             <div>
                 <span>Realisasi</span>
-                <strong id="realizationQuantity"><?= number_format($realizationValue, 0, ',', '.') ?> <?= $unit ?></strong>
-                <div class="forecast-detail-bar"><span id="realizationBar" class="bg-secondary" style="width: <?= $realizationWidth ?>%"></span></div>
+                <strong id="realizationQuantity"><?= $realizationAvailable ? number_format($realizationValue, 0, ',', '.').' '.$unit : 'Tidak tersedia' ?></strong>
+                <?php if (!$realizationAvailable): ?><small class="d-block text-muted mt-1"><?= $escape($realizationStatusMessage) ?></small><?php endif; ?>
+                <div class="forecast-detail-bar"><span id="realizationBar" class="<?= $realizationBarClass ?>" style="width: <?= $realizationWidth ?>%"></span></div>
             </div>
             <div>
                 <span>Selisih</span>
-                <strong id="differenceValue" class="fs-4 text-<?= $evaluationTone ?>"><?= $evaluation['difference'] > 0 ? '+' : '' ?><?= number_format((float) $evaluation['difference'], 0, ',', '.') ?> <small class="fs-6"><?= $unit ?></small></strong>
+                <strong id="differenceValue" class="fs-4 text-<?= $evaluationTone ?>"><?php if ($realizationAvailable): ?><?= $evaluation['difference'] > 0 ? '+' : '' ?><?= number_format((float) $evaluation['difference'], 0, ',', '.') ?> <small class="fs-6"><?= $unit ?></small><?php else: ?>Tidak tersedia<?php endif; ?></strong>
             </div>
             <div>
                 <span>Persentase error</span>
-                <strong id="errorValue" class="fs-4 text-<?= $evaluationTone ?>"><?= number_format((float) $evaluation['error_percentage'], 2, ',', '.') ?>%</strong>
+                <strong id="errorValue" class="fs-4 text-<?= $evaluationTone ?>"><?= $realizationAvailable ? number_format((float) $evaluation['error_percentage'], 2, ',', '.').'%' : 'Tidak tersedia' ?></strong>
             </div>
         </section>
 
@@ -257,6 +266,8 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             const unit = <?= json_encode($unit) ?>;
             const forecastMonthData = <?= json_encode($forecast_month_data ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             const realizationMonthData = <?= json_encode($realization_month_data ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const realizationAvailable = <?= json_encode($realizationAvailable) ?>;
+            const realizationStatusMessage = <?= json_encode($realizationStatusMessage) ?>;
             const currentMonth = <?= json_encode($currentMonth) ?>;
             const monthNames = <?= json_encode($monthNames, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             const periodInput = document.getElementById('forecastPeriod');
@@ -277,10 +288,27 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             const draftForecastValues = { ...forecastMonthData, [periodInput.value]: Number(input.value) };
             let selectedPeriod = periodInput.value;
             let calendarYear = Number(selectedPeriod.slice(0, 4));
-            let actual = Number(realizationMonthData[selectedPeriod] || 0);
+            let actual = realizationAvailable && Object.prototype.hasOwnProperty.call(realizationMonthData, selectedPeriod)
+                ? Number(realizationMonthData[selectedPeriod])
+                : null;
 
             const updateEvaluation = () => {
                 const forecast = Math.max(0, Number(input.value) || 0);
+                if (actual === null) {
+                    badge.className = 'forecast-detail-pill bg-secondary-subtle text-secondary fw-semibold';
+                    badge.innerHTML = '<i class="fas fa-chart-line"></i>Tidak tersedia';
+                    diff.className = 'fs-4 fw-bold text-secondary';
+                    diff.textContent = 'Tidak tersedia';
+                    error.className = 'fs-4 fw-bold text-secondary';
+                    error.textContent = 'Tidak tersedia';
+                    realizationDisplay.textContent = 'Tidak tersedia';
+                    bar.style.width = '0%';
+                    realizationBar.style.width = '0%';
+                    realizationBar.classList.remove('bg-success', 'bg-forecast-mismatch');
+                    realizationBar.classList.add('bg-secondary');
+                    insight.textContent = realizationStatusMessage || 'Realisasi BigQuery hanya dievaluasi untuk periode Mei–September 2026.';
+                    return;
+                }
                 const delta = forecast - actual;
                 const denominator = Math.max(forecast, actual);
                 const pct = denominator > 0 ? Math.abs(delta) / denominator * 100 : 0;
@@ -295,6 +323,9 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 error.textContent = fmt(pct) + '%';
                 bar.style.width = (denominator > 0 ? forecast / denominator * 100 : 0) + '%';
                 realizationBar.style.width = (denominator > 0 ? actual / denominator * 100 : 0) + '%';
+                realizationBar.classList.remove('bg-secondary');
+                realizationBar.classList.toggle('bg-success', delta === 0);
+                realizationBar.classList.toggle('bg-forecast-mismatch', delta !== 0);
                 insight.textContent = text;
             };
 
@@ -321,8 +352,12 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 periodLabel.textContent = label;
                 headerPeriod.textContent = label;
                 input.value = Number(draftForecastValues[period] || 0);
-                actual = Number(realizationMonthData[period] || 0);
-                realizationDisplay.textContent = `${Number(actual).toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${unit}`;
+                actual = realizationAvailable && Object.prototype.hasOwnProperty.call(realizationMonthData, period)
+                    ? Number(realizationMonthData[period])
+                    : null;
+                realizationDisplay.textContent = actual === null
+                    ? 'Tidak tersedia'
+                    : `${Number(actual).toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${unit}`;
                 renderCalendar();
                 updateEvaluation();
                 periodTrigger.setAttribute('aria-expanded', 'false');

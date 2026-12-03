@@ -6,10 +6,23 @@ namespace App\Http\Controllers;
 
 use App\Database\Database;
 use App\Services\AccessControl;
+use App\Services\BigQueryService;
 use App\Services\SalesForecastService;
 
 class SalesForecastController extends Controller
 {
+    private const FORECAST_REALIZATION_START_DATE = '2026-05-01';
+
+    private const FORECAST_REALIZATION_END_DATE = '2026-10-01';
+
+    private const FORECAST_REALIZATION_MONTHS = [
+        '2026-05',
+        '2026-06',
+        '2026-07',
+        '2026-08',
+        '2026-09',
+    ];
+
     public static function updateForecastDetail(array $post, int $userId): int
     {
         $id = (int) ($post['id'] ?? 0);
@@ -71,7 +84,12 @@ class SalesForecastController extends Controller
         ]));
     }
 
-    public static function detail(string $source, int $id, string $period): array
+    public static function detail(
+        string $source,
+        int $id,
+        string $period,
+        ?BigQueryService $bigQueryService = null
+    ): array
     {
         if ($id < 1 || ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
             throw new \RuntimeException('Data detail tidak valid.');
@@ -117,28 +135,48 @@ class SalesForecastController extends Controller
             }
 
             $realizationMonthData = [];
-            $realizationRows = Database::select(
-                "SELECT sale_month, COALESCE(SUM(quantity), 0) AS quantity
-                 FROM sales_histories
-                 WHERE product_id = :product_id AND status IN ('confirmed_so', 'fulfilled')
-                 GROUP BY sale_month",
-                ['product_id' => (int) $record['product_id']]
-            );
-            foreach ($realizationRows as $realizationRow) {
-                $realizationMonthData[(string) $realizationRow['sale_month']] = (float) $realizationRow['quantity'];
+            $realizationAvailable = false;
+            $realizationStatusMessage = 'Realisasi BigQuery hanya dievaluasi untuk periode Mei–September 2026.';
+            if (in_array($period, self::FORECAST_REALIZATION_MONTHS, true)) {
+                $productCode = trim((string) $record['product_code']);
+                if ($productCode === '') {
+                    $realizationStatusMessage = 'Kode produk Forecast tidak tersedia untuk pencocokan BigQuery.';
+                } else {
+                    try {
+                        $realizationRows = ($bigQueryService ?? new BigQueryService())->getSalesHistoryByProductAndMonth(
+                            $productCode,
+                            self::FORECAST_REALIZATION_START_DATE,
+                            self::FORECAST_REALIZATION_END_DATE
+                        );
+                        $realizationMonthData = self::mapForecastRealizationRows($realizationRows);
+                        $realizationAvailable = true;
+                        $realizationStatusMessage = '';
+                    } catch (\Throwable $e) {
+                        error_log(
+                            'BigQuery forecast realization unavailable for product '.$productCode
+                            .' period '.$period.': '.$e->getMessage()
+                        );
+                        $realizationMonthData = [];
+                        $realizationStatusMessage = 'Data realisasi BigQuery tidak tersedia. Coba muat ulang halaman.';
+                    }
+                }
             }
-            $realizationQuantity = $realizationMonthData[$period] ?? 0.0;
+            $realizationQuantity = $realizationAvailable ? ($realizationMonthData[$period] ?? 0.0) : null;
+            $evaluation = self::buildForecastEvaluation(
+                $forecastQuantity,
+                $realizationQuantity,
+                (string) $record['product_unit'],
+                $realizationStatusMessage
+            );
 
             return [
                 'source' => 'forecast',
                 'forecast_months' => array_values(array_unique($forecastMonths)),
                 'forecast_month_data' => $forecastMonthData,
                 'realization_month_data' => $realizationMonthData,
-                'evaluation' => array_merge([
-                    'forecast_quantity' => $forecastQuantity,
-                    'realization_quantity' => $realizationQuantity,
-                    'product_unit' => $record['product_unit'],
-                ], self::calculateEvaluationMetrics($forecastQuantity, $realizationQuantity)),
+                'realization_available' => $realizationAvailable,
+                'realization_status_message' => $realizationStatusMessage,
+                'evaluation' => $evaluation,
                 'record' => [
                     'product_id' => (int) $record['product_id'],
                     'product_code' => $record['product_code'],
@@ -470,6 +508,49 @@ class SalesForecastController extends Controller
             'evaluation' => $evaluation,
             'insight' => $insight,
         ];
+    }
+
+    public static function mapForecastRealizationRows(array $rows): array
+    {
+        $monthData = array_fill_keys(self::FORECAST_REALIZATION_MONTHS, 0.0);
+        foreach ($rows as $row) {
+            $month = trim((string) ($row['sales_month'] ?? ''));
+            if (! array_key_exists($month, $monthData)) {
+                continue;
+            }
+            if (! is_numeric($row['quantity_kg'] ?? null)) {
+                throw new \RuntimeException('BigQuery mengembalikan kuantitas realisasi yang tidak valid.');
+            }
+            $monthData[$month] += (float) $row['quantity_kg'];
+        }
+
+        return $monthData;
+    }
+
+    public static function buildForecastEvaluation(
+        float $forecastQuantity,
+        ?float $realizationQuantity,
+        string $productUnit,
+        string $unavailableMessage
+    ): array {
+        $evaluation = [
+            'forecast_quantity' => $forecastQuantity,
+            'realization_quantity' => $realizationQuantity,
+            'product_unit' => $productUnit,
+        ];
+        if ($realizationQuantity === null) {
+            return array_merge($evaluation, [
+                'difference' => null,
+                'error_percentage' => null,
+                'evaluation' => 'Tidak tersedia',
+                'insight' => $unavailableMessage,
+            ]);
+        }
+
+        return array_merge(
+            $evaluation,
+            self::calculateEvaluationMetrics($forecastQuantity, $realizationQuantity)
+        );
     }
 
     private static function validateDateFilter(?string $date): ?string

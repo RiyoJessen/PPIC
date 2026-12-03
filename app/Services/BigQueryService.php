@@ -166,6 +166,46 @@ class BigQueryService
         ", $params);
     }
 
+    public function getSalesHistoryByProductAndMonth(
+        string $productCode,
+        string $startDate,
+        string $endDateExclusive
+    ): array {
+        $productCode = trim($productCode);
+        if (preg_match('/^\d+$/', $productCode) === 1) {
+            $productCode = ltrim($productCode, '0');
+            $productCode = $productCode === '' ? '0' : $productCode;
+        }
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $startDate);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $endDateExclusive);
+        if ($productCode === '' || ! $start || $start->format('Y-m-d') !== $startDate
+            || ! $end || $end->format('Y-m-d') !== $endDateExclusive || $start >= $end) {
+            throw new \InvalidArgumentException('Filter kode produk atau rentang tanggal BigQuery tidak valid.');
+        }
+
+        return $this->query('
+            SELECT
+                TRIM(CAST(PRODUCT_NUMBER AS STRING)) AS product_number,
+                FORMAT_DATE("%Y-%m", DATA_DATE) AS sales_month,
+                CAST(COALESCE(SUM(QTY_DELIVERED_KG), 0) AS STRING) AS quantity_kg
+            FROM '.self::BQ_TABLE.'
+            WHERE DATA_DATE >= CAST(@period_start AS DATE)
+                AND DATA_DATE < CAST(@period_end_exclusive AS DATE)
+                AND PRODUCT_NUMBER IS NOT NULL
+                AND TRIM(CAST(PRODUCT_NUMBER AS STRING)) <> ""
+                AND COALESCE(
+                    NULLIF(REGEXP_REPLACE(TRIM(CAST(PRODUCT_NUMBER AS STRING)), r"^0+", ""), ""),
+                    "0"
+                ) = @product_code
+            GROUP BY 1, 2
+            ORDER BY sales_month
+        ', [
+            'period_start' => $startDate,
+            'period_end_exclusive' => $endDateExclusive,
+            'product_code' => $productCode,
+        ]);
+    }
+
     public function getSalesHistoryPage(array $filters, int $limit, int $offset = 0): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
