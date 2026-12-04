@@ -3,12 +3,23 @@
 namespace App\Services;
 
 use App\Config\AppConfig;
+use Google\Cloud\Core\Exception\ServiceException as GoogleServiceException;
 use Google\Auth\HttpHandler\HttpHandlerFactory;
 use Google\Cloud\BigQuery\BigQueryClient;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\NetworkException as GuzzleNetworkException;
+use Throwable;
 
 class BigQueryService
 {
+    private const SALES_HISTORY_CACHE_TTL_SECONDS = 300;
+
+    private const QUERY_MAX_ATTEMPTS = 3;
+
+    private const QUERY_RETRY_BASE_DELAY_MS = 250;
+
+    private const RETRYABLE_CURL_ERROR_CODES = [5, 6, 7, 35, 52, 55, 56, 92];
+
     protected BigQueryClient $client;
 
     protected string $projectId;
@@ -56,7 +67,8 @@ class BigQueryService
         // Membuat Guzzle Client dengan verifikasi SSL aktif.
         $httpClient = new Client([
             'verify' => $caBundle,
-            'timeout' => 120,
+            'connect_timeout' => 5,
+            'timeout' => 15,
         ]);
 
         // Membuat HTTP handler menggunakan Guzzle Client.
@@ -75,63 +87,175 @@ class BigQueryService
     // =========================================================
     // RAW QUERY HELPER
     // =========================================================
-    public function query(string $sql, array $params = []): array
+    public function query(string $sql, array $params = [], string $operation = 'query'): array
     {
-        $queryJobConfig = $this->client->query($sql);
-        $queryJobConfig->useLegacySql(false);
-        $queryJobConfig->useQueryCache(true);
-
-        if (! empty($params)) {
-            $queryJobConfig->parameters($params);
+        $startedAt = microtime(true);
+        $operation = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $operation) ?: 'query';
+        $diagnosticId = 'untracked';
+        if (preg_match('/\.([a-f0-9]{16})$/i', $operation, $matches)) {
+            $diagnosticId = $matches[1];
+            $operation = substr($operation, 0, -strlen($matches[0]));
         }
 
-        $queryResults = $this->client->runQuery($queryJobConfig, [
-            'maxResults' => 10000,
-            'timeoutMs' => 120000,
-        ]);
+        $attempts = 0;
+        try {
+            // Reuse the generated BigQuery request ID for every retry attempt.
+            $queryJobConfig = $this->client->query($sql);
+            $queryJobConfig->useLegacySql(false);
+            $queryJobConfig->useQueryCache(true);
 
-        $rows = [];
-        $skipped = 0;
+            if (! empty($params)) {
+                $queryJobConfig->parameters($params);
+            }
 
-        foreach ($queryResults as $row) {
-            try {
-                $safeRow = [];
-                foreach ($row as $key => $value) {
-                    try {
-                        if ($value === null) {
-                            $safeRow[$key] = null;
-                        } elseif (is_object($value) && method_exists($value, 'get')) {
-                            $safeRow[$key] = (string) $value->get();
-                        } elseif (is_object($value)) {
-                            $safeRow[$key] = (string) $value;
-                        } else {
-                            $safeRow[$key] = (string) $value;
+            [$rows, $skipped] = $this->retryTransientQuery(
+                function () use ($queryJobConfig): array {
+                    $queryResults = $this->client->runQuery($queryJobConfig, [
+                        'maxResults' => 10000,
+                        'timeoutMs' => 7000,
+                        'maxRetries' => 1,
+                    ]);
+
+                    $rows = [];
+                    $skipped = 0;
+                    foreach ($queryResults as $row) {
+                        try {
+                            $safeRow = [];
+                            foreach ($row as $key => $value) {
+                                try {
+                                    if ($value === null) {
+                                        $safeRow[$key] = null;
+                                    } elseif (is_object($value) && method_exists($value, 'get')) {
+                                        $safeRow[$key] = (string) $value->get();
+                                    } elseif (is_object($value)) {
+                                        $safeRow[$key] = (string) $value;
+                                    } else {
+                                        $safeRow[$key] = (string) $value;
+                                    }
+                                } catch (Throwable $cellErr) {
+                                    $safeRow[$key] = null;
+                                    error_log("BigQuery cell parse error [{$key}]: ".$cellErr->getMessage());
+                                }
+                            }
+                            $rows[] = $safeRow;
+                        } catch (Throwable $e) {
+                            $skipped++;
+                            error_log('BigQuery row skipped: '.$e->getMessage());
                         }
-                    } catch (\Throwable $cellErr) {
-                        $safeRow[$key] = null;
-                        error_log("BigQuery cell parse error [{$key}]: ".$cellErr->getMessage());
                     }
-                }
-                $rows[] = $safeRow;
-            } catch (\Throwable $e) {
-                $skipped++;
-                error_log('BigQuery row skipped: '.$e->getMessage());
 
-                continue;
+                    return [$rows, $skipped];
+                },
+                $operation,
+                $diagnosticId,
+                $attempts
+            );
+
+            $durationMs = (microtime(true) - $startedAt) * 1000;
+            error_log(sprintf(
+                'BigQuery request_id=%s operation=%s duration_ms=%.1f attempts=%d returned_rows=%d skipped_rows=%d',
+                $diagnosticId,
+                $operation,
+                $durationMs,
+                $attempts,
+                count($rows),
+                $skipped
+            ));
+
+            return $rows;
+        } catch (\Throwable $e) {
+            $durationMs = (microtime(true) - $startedAt) * 1000;
+            error_log(sprintf(
+                'BigQuery request_id=%s operation=%s failed duration_ms=%.1f attempts=%d error=%s',
+                $diagnosticId,
+                $operation,
+                $durationMs,
+                $attempts,
+                $e->getMessage()
+            ));
+
+            throw $e;
+        }
+    }
+
+    protected function retryTransientQuery(
+        callable $queryAttempt,
+        string $operation,
+        string $diagnosticId,
+        int &$attempts
+    ): mixed {
+        for ($attempt = 1; $attempt <= self::QUERY_MAX_ATTEMPTS; $attempt++) {
+            $attempts = $attempt;
+            $attemptStartedAt = microtime(true);
+
+            try {
+                return $queryAttempt();
+            } catch (Throwable $e) {
+                $attemptDurationMs = (microtime(true) - $attemptStartedAt) * 1000;
+                $retryable = self::isRetryableTransportFailure($e);
+                $hasRetry = $retryable && $attempt < self::QUERY_MAX_ATTEMPTS;
+                $delayMs = $hasRetry
+                    ? self::QUERY_RETRY_BASE_DELAY_MS * (2 ** ($attempt - 1))
+                    : 0;
+                $reason = substr((string) preg_replace('/\s+/', ' ', $e->getMessage()), 0, 240);
+
+                error_log(sprintf(
+                    'BigQuery request_id=%s operation=%s attempt=%d/%d duration_ms=%.1f retry=%s delay_ms=%d cause=%s',
+                    $diagnosticId,
+                    $operation,
+                    $attempt,
+                    self::QUERY_MAX_ATTEMPTS,
+                    $attemptDurationMs,
+                    $hasRetry ? 'yes' : 'no',
+                    $delayMs,
+                    $reason
+                ));
+
+                if (! $hasRetry) {
+                    throw $e;
+                }
+
+                $this->waitBeforeQueryRetry($delayMs);
             }
         }
 
-        return $rows;
+        throw new \LogicException('BigQuery retry loop ended unexpectedly.');
     }
 
-    public function getSalesHistoryDateRange(): array
+    protected function waitBeforeQueryRetry(int $delayMs): void
+    {
+        usleep($delayMs * 1000);
+    }
+
+    private static function isRetryableTransportFailure(Throwable $exception): bool
+    {
+        $pending = [$exception];
+        while ($pending !== []) {
+            $current = array_pop($pending);
+            if ($current instanceof GoogleServiceException && $current->getServiceException() !== null) {
+                $pending[] = $current->getServiceException();
+            }
+
+            if ($current instanceof GuzzleNetworkException
+                && preg_match('/cURL error\s+(\d+)\b/i', $current->getMessage(), $matches) === 1) {
+                return in_array((int) $matches[1], self::RETRYABLE_CURL_ERROR_CODES, true);
+            }
+
+            if ($current->getPrevious() !== null) {
+                $pending[] = $current->getPrevious();
+            }
+        }
+
+        return false;
+    }
+
+    public function getSalesHistoryDateRange(?string $diagnosticId = null): array
     {
         $rows = $this->query('
             SELECT
                 CAST(MIN(DATA_DATE) AS STRING) AS start_date,
                 CAST(MAX(DATA_DATE) AS STRING) AS end_date
-            FROM '.self::BQ_TABLE
-        );
+            FROM '.self::BQ_TABLE, [], self::diagnosticOperation('sales_history_date_range', $diagnosticId));
 
         return [
             'start_date' => $rows[0]['start_date'] ?? null,
@@ -139,7 +263,7 @@ class BigQueryService
         ];
     }
 
-    public function getSalesHistoryStatistics(array $filters): array
+    public function getSalesHistoryStatistics(array $filters, ?string $diagnosticId = null): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
 
@@ -163,7 +287,7 @@ class BigQueryService
             FROM filtered_sales
             GROUP BY GROUPING SETS ((sales_month), ())
             ORDER BY period
-        ", $params);
+        ", $params, self::diagnosticOperation('sales_history_statistics', $diagnosticId));
     }
 
     public function getSalesHistoryByProductAndMonth(
@@ -171,21 +295,59 @@ class BigQueryService
         string $startDate,
         string $endDateExclusive
     ): array {
-        $productCode = trim($productCode);
-        if (preg_match('/^\d+$/', $productCode) === 1) {
-            $productCode = ltrim($productCode, '0');
-            $productCode = $productCode === '' ? '0' : $productCode;
+        return $this->getSalesHistoryByProductsAndMonth([$productCode], $startDate, $endDateExclusive);
+    }
+
+    public function getSalesHistoryByProductsAndMonth(
+        array $productCodes,
+        string $startDate,
+        string $endDateExclusive
+    ): array {
+        $normalizedCodes = [];
+        foreach ($productCodes as $productCode) {
+            $productCode = self::normalizeSalesProductCode((string) $productCode);
+            if ($productCode !== '') {
+                $normalizedCodes[$productCode] = $productCode;
+            }
         }
+
         $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $startDate);
         $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $endDateExclusive);
-        if ($productCode === '' || ! $start || $start->format('Y-m-d') !== $startDate
+        if ($normalizedCodes === [] || ! $start || $start->format('Y-m-d') !== $startDate
             || ! $end || $end->format('Y-m-d') !== $endDateExclusive || $start >= $end) {
             throw new \InvalidArgumentException('Filter kode produk atau rentang tanggal BigQuery tidak valid.');
         }
 
-        return $this->query('
+        $rows = [];
+        $missingCodes = [];
+        foreach (array_values($normalizedCodes) as $productCode) {
+            $cachedRows = $this->readSalesHistoryAggregateCache($productCode, $startDate, $endDateExclusive);
+            if ($cachedRows === null) {
+                $missingCodes[] = $productCode;
+
+                continue;
+            }
+
+            $rows = array_merge($rows, $cachedRows);
+        }
+
+        if ($missingCodes === []) {
+            error_log(sprintf(
+                'BigQuery sales history aggregate cache hit products=%d returned_rows=%d',
+                count($normalizedCodes),
+                count($rows)
+            ));
+
+            return $rows;
+        }
+
+        $productNumberExpression = 'COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(CAST(PRODUCT_NUMBER AS STRING)), r"^0+", ""), ""),
+            "0"
+        )';
+        $fetchedRows = $this->query('
             SELECT
-                TRIM(CAST(PRODUCT_NUMBER AS STRING)) AS product_number,
+                '.$productNumberExpression.' AS product_number,
                 FORMAT_DATE("%Y-%m", DATA_DATE) AS sales_month,
                 CAST(COALESCE(SUM(QTY_DELIVERED_KG), 0) AS STRING) AS quantity_kg
             FROM '.self::BQ_TABLE.'
@@ -193,20 +355,177 @@ class BigQueryService
                 AND DATA_DATE < CAST(@period_end_exclusive AS DATE)
                 AND PRODUCT_NUMBER IS NOT NULL
                 AND TRIM(CAST(PRODUCT_NUMBER AS STRING)) <> ""
-                AND COALESCE(
-                    NULLIF(REGEXP_REPLACE(TRIM(CAST(PRODUCT_NUMBER AS STRING)), r"^0+", ""), ""),
-                    "0"
-                ) = @product_code
+                AND '.$productNumberExpression.' IN UNNEST(@product_codes)
             GROUP BY 1, 2
-            ORDER BY sales_month
+            ORDER BY product_number, sales_month
         ', [
             'period_start' => $startDate,
             'period_end_exclusive' => $endDateExclusive,
-            'product_code' => $productCode,
-        ]);
+            'product_codes' => $missingCodes,
+        ], 'forecast_realization_aggregate');
+
+        $fetchedRowsByProduct = array_fill_keys($missingCodes, []);
+        foreach ($fetchedRows as $row) {
+            $productCode = self::normalizeSalesProductCode((string) ($row['product_number'] ?? ''));
+            if (! array_key_exists($productCode, $fetchedRowsByProduct)) {
+                continue;
+            }
+            $fetchedRowsByProduct[$productCode][] = $row;
+        }
+
+        foreach ($fetchedRowsByProduct as $productCode => $productRows) {
+            $this->writeSalesHistoryAggregateCache(
+                (string) $productCode,
+                $startDate,
+                $endDateExclusive,
+                $productRows
+            );
+            $rows = array_merge($rows, $productRows);
+        }
+
+        return $rows;
     }
 
-    public function getSalesHistoryPage(array $filters, int $limit, int $offset = 0): array
+    private static function normalizeSalesProductCode(string $productCode): string
+    {
+        $productCode = trim($productCode);
+        if (preg_match('/^\d+$/', $productCode) === 1) {
+            $productCode = ltrim($productCode, '0');
+
+            return $productCode === '' ? '0' : $productCode;
+        }
+
+        return $productCode;
+    }
+
+    private function readSalesHistoryAggregateCache(
+        string $productCode,
+        string $startDate,
+        string $endDateExclusive
+    ): ?array {
+        $cachePath = $this->salesHistoryAggregateCachePath($productCode, $startDate, $endDateExclusive);
+        if (! is_file($cachePath) || (filesize($cachePath) ?: 0) > 1048576) {
+            return null;
+        }
+
+        $cacheFile = @fopen($cachePath, 'rb');
+        if ($cacheFile === false) {
+            return null;
+        }
+
+        $locked = false;
+        try {
+            $locked = flock($cacheFile, LOCK_SH);
+            if (! $locked) {
+                return null;
+            }
+            $contents = stream_get_contents($cacheFile);
+        } finally {
+            if ($locked) {
+                flock($cacheFile, LOCK_UN);
+            }
+            fclose($cacheFile);
+        }
+
+        try {
+            $cache = json_decode((string) $contents, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            error_log('BigQuery sales history aggregate cache is invalid: '.$e->getMessage());
+
+            return null;
+        }
+
+        if (! is_array($cache) || (int) ($cache['expires_at'] ?? 0) <= time()
+            || ! is_array($cache['rows'] ?? null)) {
+            return null;
+        }
+
+        foreach ($cache['rows'] as $row) {
+            if (! is_array($row)
+                || self::normalizeSalesProductCode((string) ($row['product_number'] ?? '')) !== $productCode
+                || ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($row['sales_month'] ?? ''))
+                || ! is_numeric($row['quantity_kg'] ?? null)) {
+                error_log('BigQuery sales history aggregate cache entry failed validation.');
+
+                return null;
+            }
+        }
+
+        return $cache['rows'];
+    }
+
+    private function writeSalesHistoryAggregateCache(
+        string $productCode,
+        string $startDate,
+        string $endDateExclusive,
+        array $rows
+    ): void {
+        $cachePath = $this->salesHistoryAggregateCachePath($productCode, $startDate, $endDateExclusive);
+        $cacheDirectory = dirname($cachePath);
+        if (! is_dir($cacheDirectory) && ! @mkdir($cacheDirectory, 0775, true) && ! is_dir($cacheDirectory)) {
+            error_log('Unable to create BigQuery sales history aggregate cache directory.');
+
+            return;
+        }
+
+        try {
+            $contents = json_encode([
+                'expires_at' => time() + self::SALES_HISTORY_CACHE_TTL_SECONDS,
+                'rows' => $rows,
+            ], JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            error_log('Unable to encode BigQuery sales history aggregate cache: '.$e->getMessage());
+
+            return;
+        }
+
+        $cacheFile = @fopen($cachePath, 'c+b');
+        if ($cacheFile === false) {
+            error_log('Unable to open BigQuery sales history aggregate cache file.');
+
+            return;
+        }
+
+        $locked = false;
+        try {
+            $locked = flock($cacheFile, LOCK_EX);
+            if (! $locked || ! ftruncate($cacheFile, 0) || fseek($cacheFile, 0) !== 0) {
+                error_log('Unable to lock or reset BigQuery sales history aggregate cache file.');
+
+                return;
+            }
+
+            $bytesWritten = fwrite($cacheFile, $contents);
+            if ($bytesWritten !== strlen($contents) || ! fflush($cacheFile)) {
+                error_log('Unable to write the complete BigQuery sales history aggregate cache entry.');
+            }
+        } finally {
+            if ($locked) {
+                flock($cacheFile, LOCK_UN);
+            }
+            fclose($cacheFile);
+        }
+    }
+
+    private function salesHistoryAggregateCachePath(
+        string $productCode,
+        string $startDate,
+        string $endDateExclusive
+    ): string {
+        $key = hash('sha256', $productCode."\0".$startDate."\0".$endDateExclusive);
+        $cacheDirectory = dirname(__DIR__, 2).DIRECTORY_SEPARATOR
+            .'storage'.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'
+            .DIRECTORY_SEPARATOR.'sales-history';
+
+        return $cacheDirectory.DIRECTORY_SEPARATOR.$key.'.json';
+    }
+
+    public function getSalesHistoryPage(
+        array $filters,
+        int $limit,
+        int $offset = 0,
+        ?string $diagnosticId = null
+    ): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
         $limit = max(1, min($limit, 100));
@@ -240,18 +559,43 @@ class BigQueryService
             OFFSET {$offset}
         ";
 
-        return $this->query($sql, $params);
+        $rows = $this->query($sql, $params, self::diagnosticOperation('sales_history_page', $diagnosticId));
+        $rowFields = array_keys($rows[0] ?? []);
+        $totalCount = $rows[0]['total_count'] ?? 'unavailable';
+        error_log(sprintf(
+            'Sales history query request_id=%s page=%d offset=%d start_date=%s end_date=%s search_present=%s search_length=%d returned_rows=%d total_count=%s fields=%s',
+            $diagnosticId ?? 'untracked',
+            (int) floor($offset / $limit) + 1,
+            $offset,
+            (string) ($filters['start_date'] ?? ''),
+            (string) ($filters['end_date'] ?? ''),
+            empty($filters['search']) ? 'no' : 'yes',
+            strlen((string) ($filters['search'] ?? '')),
+            count($rows),
+            (string) $totalCount,
+            implode(',', $rowFields)
+        ));
+
+        return $rows;
     }
 
-    public function countSalesHistory(array $filters): int
+    public function countSalesHistory(array $filters, ?string $diagnosticId = null): int
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
         $rows = $this->query(
             'SELECT COUNT(*) AS total FROM '.self::BQ_TABLE.' '.$whereClause,
-            $params
+            $params,
+            self::diagnosticOperation('sales_history_count', $diagnosticId)
         );
 
         return (int) ($rows[0]['total'] ?? 0);
+    }
+
+    private static function diagnosticOperation(string $operation, ?string $diagnosticId): string
+    {
+        return $diagnosticId !== null && $diagnosticId !== ''
+            ? $operation.'.'.$diagnosticId
+            : $operation;
     }
 
     private function buildSalesHistoryConditions(array $filters): array

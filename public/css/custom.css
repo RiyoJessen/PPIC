@@ -2757,3 +2757,366 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+.sales-history-filter-form {
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.9rem;
+    background: #ffffff;
+    box-shadow: 0 5px 18px rgba(15, 23, 42, 0.045);
+}
+
+.sales-history-filter-label {
+    display: block;
+    margin-bottom: 0.45rem;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.sales-history-filter-control {
+    min-height: 2.75rem;
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+    border: 1px solid #dbe3ef;
+    border-radius: 0.7rem;
+    background-color: #ffffff;
+    color: #1e293b;
+    font-size: 0.84rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sales-history-filter-control:focus {
+    border-color: #7aa7ff;
+    box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.13);
+}
+
+.sales-history-filter-control::placeholder {
+    color: #94a3b8;
+}
+
+.sales-history-date-input {
+    position: relative;
+}
+
+.sales-history-date-icon {
+    position: absolute;
+    top: 50%;
+    left: 0.9rem;
+    z-index: 2;
+    color: #2563eb;
+    font-size: 0.9rem;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.sales-history-date-control {
+    padding-left: 2.55rem;
+}
+
+.sales-history-date-control::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.72;
+}
+
+.sales-history-filter-submit,
+.sales-history-filter-reset {
+    min-height: 2.75rem;
+    border-radius: 0.7rem;
+}
+
+.sales-history-filter-submit {
+    font-weight: 600;
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.15);
+}
+
+.sales-history-filter-reset {
+    display: inline-flex;
+    flex: 0 0 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-color: #dbe3ef;
+    background: #ffffff;
+    color: #64748b;
+}
+
+.sales-history-filter-reset:hover {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+@media (max-width: 575.98px) {
+    .sales-history-filter-form {
+        padding: 0.85rem;
+        border-radius: 0.8rem;
+    }
+
+    .sales-history-filter-panel {
+        padding-right: 0.75rem !important;
+        padding-left: 0.75rem !important;
+    }
+}
+
+.sales-history-date-picker {
+    position: relative;
+    z-index: 1;
+}
+
+.sales-history-date-picker.is-open {
+    z-index: 1085;
+}
+
+.sales-history-date-picker.is-enhanced .sales-history-date-input {
+    display: none;
+}
+
+.sales-history-date-trigger {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid #dbe3ef;
+    border-radius: 0.7rem;
+    background: #ffffff;
+    color: #17233c;
+    text-align: left;
+    font-size: 0.84rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sales-history-date-trigger:not([hidden]) {
+    display: flex;
+}
+
+.sales-history-date-trigger[hidden],
+.sales-history-calendar[hidden] {
+    display: none !important;
+}
+
+.sales-history-date-trigger > i:first-child {
+    color: #2563eb;
+}
+
+.sales-history-date-trigger [data-date-display] {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sales-history-date-trigger [data-date-display].is-placeholder {
+    color: #94a3b8;
+}
+
+.sales-history-date-chevron {
+    color: #64748b;
+    font-size: 0.68rem;
+    transition: transform 0.18s ease;
+}
+
+.sales-history-date-picker.is-open .sales-history-date-trigger {
+    border-color: #7aa7ff;
+    box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.13);
+}
+
+.sales-history-date-picker.is-open .sales-history-date-chevron {
+    transform: rotate(180deg);
+}
+
+.sales-history-calendar {
+    position: absolute;
+    top: calc(100% + 0.55rem);
+    left: 0;
+    z-index: 1085;
+    width: 292px;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.9rem;
+    background: #ffffff;
+    box-shadow: 0 14px 35px rgba(15, 23, 42, 0.14);
+}
+
+.sales-history-date-picker--end .sales-history-calendar {
+    right: 0;
+    left: auto;
+}
+
+.sales-history-calendar-header {
+    display: grid;
+    grid-template-columns: 2.25rem 1fr 2.25rem;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.65rem;
+}
+
+.sales-history-calendar-title {
+    color: #1e293b;
+    text-align: center;
+    text-transform: capitalize;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.sales-history-calendar-nav {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.65rem;
+    background: #ffffff;
+    color: #475569;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sales-history-calendar-nav:not(:disabled):hover {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.sales-history-calendar-nav:disabled {
+    cursor: not-allowed;
+    opacity: 0.38;
+}
+
+.sales-history-calendar-weekdays,
+.sales-history-calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.2rem;
+    text-align: center;
+}
+
+.sales-history-calendar-weekdays {
+    margin-bottom: 0.3rem;
+    color: #64748b;
+    font-size: 0.66rem;
+    font-weight: 600;
+}
+
+.sales-history-calendar-weekdays span {
+    padding: 0.25rem 0;
+}
+
+.sales-history-calendar-day {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    aspect-ratio: 1;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 0.6rem;
+    background: transparent;
+    color: #334155;
+    font-size: 0.75rem;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sales-history-calendar-day:not(:disabled):hover {
+    border-color: #dbeafe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.sales-history-calendar-day.is-outside-month {
+    color: #a0aabc;
+}
+
+.sales-history-calendar-day.is-today:not(.is-selected) {
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+    font-weight: 700;
+}
+
+.sales-history-calendar-day.is-selected {
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.22);
+}
+
+.sales-history-calendar-day:disabled {
+    cursor: not-allowed;
+    color: #cbd5e1;
+}
+
+.sales-history-calendar-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #eef2f7;
+}
+
+.sales-history-calendar-range {
+    min-width: 0;
+    color: #64748b;
+    font-size: 0.62rem;
+    line-height: 1.35;
+}
+
+.sales-history-calendar-range.has-range::before {
+    display: inline-block;
+    width: 0.35rem;
+    height: 0.35rem;
+    margin: 0 0.3rem 0.05rem 0;
+    border-radius: 50%;
+    background: #16a34a;
+    content: "";
+}
+
+.sales-history-calendar-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.sales-history-calendar-actions button {
+    padding: 0.35rem 0.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sales-history-calendar-actions button:hover:not(:disabled) {
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+.sales-history-calendar-actions button.is-today {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.sales-history-calendar-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+@media (max-width: 575.98px) {
+    .sales-history-calendar {
+        width: min(292px, calc(100vw - 2.5rem));
+    }
+
+    .sales-history-calendar-range {
+        font-size: 0.58rem;
+    }
+}

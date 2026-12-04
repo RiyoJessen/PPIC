@@ -10,10 +10,107 @@ use PHPUnit\Framework\TestCase;
 
 class BigQueryServiceTest extends TestCase
 {
+    public function test_query_retry_returns_results_when_connection_succeeds_first_time(): void
+    {
+        $service = $this->createRetryTestService();
+        $attemptCount = 0;
+        $attempts = 0;
+
+        $result = $service->executeRetryForTest(static function () use (&$attemptCount): array {
+            $attemptCount++;
+
+            return [['value' => 'ok']];
+        }, $attempts);
+
+        self::assertSame([['value' => 'ok']], $result);
+        self::assertSame(1, $attemptCount);
+        self::assertSame(1, $attempts);
+        self::assertSame([], $service->recordedDelays);
+    }
+
+    public function test_query_retry_recovers_from_transient_curl_35_failure(): void
+    {
+        $service = $this->createRetryTestService();
+        $attemptCount = 0;
+        $attempts = 0;
+
+        $result = $service->executeRetryForTest(function () use (&$attemptCount): array {
+            $attemptCount++;
+            if ($attemptCount === 1) {
+                throw $this->retryableCurlException(35);
+            }
+
+            return [['value' => 'recovered']];
+        }, $attempts);
+
+        self::assertSame([['value' => 'recovered']], $result);
+        self::assertSame(2, $attemptCount);
+        self::assertSame(2, $attempts);
+        self::assertSame([250], $service->recordedDelays);
+    }
+
+    public function test_query_retry_stops_after_three_transient_failures(): void
+    {
+        $service = $this->createRetryTestService();
+        $attemptCount = 0;
+        $attempts = 0;
+
+        try {
+            $service->executeRetryForTest(function () use (&$attemptCount): array {
+                $attemptCount++;
+                throw $this->retryableCurlException(56);
+            }, $attempts);
+            self::fail('The final transient failure should be rethrown.');
+        } catch (\Google\Cloud\Core\Exception\ServiceException $exception) {
+            self::assertStringContainsString('cURL error 56', $exception->getMessage());
+        }
+
+        self::assertSame(3, $attemptCount);
+        self::assertSame(3, $attempts);
+        self::assertSame([250, 500], $service->recordedDelays);
+    }
+
+    public function test_successful_empty_query_result_is_not_retried(): void
+    {
+        $service = $this->createRetryTestService();
+        $attempts = 0;
+
+        $result = $service->executeRetryForTest(static fn (): array => [], $attempts);
+
+        self::assertSame([], $result);
+        self::assertSame(1, $attempts);
+        self::assertSame([], $service->recordedDelays);
+    }
+
+    public function test_query_retry_does_not_retry_non_transient_or_certificate_errors(): void
+    {
+        $service = $this->createRetryTestService();
+        $attemptCount = 0;
+        $attempts = 0;
+
+        try {
+            $service->executeRetryForTest(function () use (&$attemptCount): array {
+                $attemptCount++;
+                throw $this->retryableCurlException(60);
+            }, $attempts);
+            self::fail('Certificate validation errors should not be retried.');
+        } catch (\Google\Cloud\Core\Exception\ServiceException $exception) {
+            self::assertStringContainsString('cURL error 60', $exception->getMessage());
+        }
+
+        self::assertSame(1, $attemptCount);
+        self::assertSame(1, $attempts);
+        self::assertSame([], $service->recordedDelays);
+    }
+
     public function test_sales_history_uses_trimmed_product_code_and_aggregates_kg_by_month(): void
     {
+        $normalizedProductCode = (string) random_int(1000000000, 9999999999);
+        $productCode = str_pad($normalizedProductCode, 18, '0', STR_PAD_LEFT);
+        $startDate = '2026-05-01';
+        $endDateExclusive = '2026-10-01';
         $resultRows = [
-            ['product_number' => '1100023383', 'sales_month' => '2026-09', 'quantity_kg' => '1500.75'],
+            ['product_number' => $normalizedProductCode, 'sales_month' => '2026-09', 'quantity_kg' => '1500.75'],
         ];
         $service = $this->getMockBuilder(BigQueryService::class)
             ->disableOriginalConstructor()
@@ -28,22 +125,65 @@ class BigQueryServiceTest extends TestCase
                     self::assertStringContainsString('REGEXP_REPLACE(TRIM(CAST(PRODUCT_NUMBER AS STRING)), r"^0+", "")', $sql);
                     self::assertStringContainsString('DATA_DATE >= CAST(@period_start AS DATE)', $sql);
                     self::assertStringContainsString('DATA_DATE < CAST(@period_end_exclusive AS DATE)', $sql);
+                    self::assertStringContainsString('IN UNNEST(@product_codes)', $sql);
                     self::assertStringNotContainsString('SUM(QTY_DELIVERED)', $sql);
 
                     return true;
                 }),
                 [
-                    'period_start' => '2026-05-01',
-                    'period_end_exclusive' => '2026-10-01',
-                    'product_code' => '1100023383',
+                    'period_start' => $startDate,
+                    'period_end_exclusive' => $endDateExclusive,
+                    'product_codes' => [$normalizedProductCode],
                 ]
             )
             ->willReturn($resultRows);
 
-        self::assertSame(
-            $resultRows,
-            $service->getSalesHistoryByProductAndMonth(' 000000001100023383 ', '2026-05-01', '2026-10-01')
-        );
+        try {
+            self::assertSame($resultRows, $service->getSalesHistoryByProductAndMonth($productCode, $startDate, $endDateExclusive));
+        } finally {
+            $this->removeSalesHistoryCacheEntries([$normalizedProductCode], $startDate, $endDateExclusive);
+        }
+    }
+
+    public function test_sales_history_batches_product_codes_and_reuses_cached_monthly_results(): void
+    {
+        $productCodes = ['sales-test-'.bin2hex(random_bytes(6)), 'sales-test-'.bin2hex(random_bytes(6))];
+        $startDate = '2026-05-01';
+        $endDateExclusive = '2026-10-01';
+        $resultRows = [
+            ['product_number' => $productCodes[0], 'sales_month' => '2026-05', 'quantity_kg' => '10.5'],
+            ['product_number' => $productCodes[1], 'sales_month' => '2026-09', 'quantity_kg' => '7'],
+        ];
+        $service = $this->getMockBuilder(BigQueryService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['query'])
+            ->getMock();
+        $service->expects(self::once())
+            ->method('query')
+            ->with(
+                self::callback(static function (string $sql): bool {
+                    self::assertStringContainsString('SUM(QTY_DELIVERED_KG)', $sql);
+                    self::assertStringContainsString('GROUP BY 1, 2', $sql);
+                    self::assertStringContainsString('IN UNNEST(@product_codes)', $sql);
+                    self::assertStringNotContainsString('QTY_DELIVERED,', $sql);
+
+                    return true;
+                }),
+                [
+                    'period_start' => $startDate,
+                    'period_end_exclusive' => $endDateExclusive,
+                    'product_codes' => $productCodes,
+                ],
+                'forecast_realization_aggregate'
+            )
+            ->willReturn($resultRows);
+
+        try {
+            self::assertSame($resultRows, $service->getSalesHistoryByProductsAndMonth($productCodes, $startDate, $endDateExclusive));
+            self::assertSame($resultRows, $service->getSalesHistoryByProductsAndMonth($productCodes, $startDate, $endDateExclusive));
+        } finally {
+            $this->removeSalesHistoryCacheEntries($productCodes, $startDate, $endDateExclusive);
+        }
     }
 
     public function test_rejects_empty_product_code_or_invalid_period_before_querying(): void
@@ -66,5 +206,57 @@ class BigQueryServiceTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $service->getSalesHistoryByProductAndMonth('1100023383', '2026-02-31', '2026-10-01');
+    }
+
+    private function removeSalesHistoryCacheEntries(array $productCodes, string $startDate, string $endDateExclusive): void
+    {
+        $cacheDirectory = dirname(__DIR__, 2).DIRECTORY_SEPARATOR
+            .'storage'.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'
+            .DIRECTORY_SEPARATOR.'sales-history';
+        foreach ($productCodes as $productCode) {
+            $cacheKey = hash('sha256', $productCode."\0".$startDate."\0".$endDateExclusive);
+            $cachePath = $cacheDirectory.DIRECTORY_SEPARATOR.$cacheKey.'.json';
+            if (is_file($cachePath)) {
+                unlink($cachePath);
+            }
+        }
+    }
+
+    private function createRetryTestService(): BigQueryService
+    {
+        return new class extends BigQueryService
+        {
+            public array $recordedDelays = [];
+
+            public function __construct()
+            {
+            }
+
+            public function executeRetryForTest(callable $attempt, int &$attempts): mixed
+            {
+                return $this->retryTransientQuery(
+                    $attempt,
+                    'unit_test',
+                    '0123456789abcdef',
+                    $attempts
+                );
+            }
+
+            protected function waitBeforeQueryRetry(int $delayMs): void
+            {
+                $this->recordedDelays[] = $delayMs;
+            }
+        };
+    }
+
+    private function retryableCurlException(int $curlCode): \Google\Cloud\Core\Exception\ServiceException
+    {
+        $message = "cURL error {$curlCode}: Recv failure: Connection was reset";
+        $transportException = new \GuzzleHttp\Exception\NetworkException(
+            $message,
+            new \GuzzleHttp\Psr7\Request('GET', 'https://bigquery.googleapis.com/')
+        );
+
+        return new \Google\Cloud\Core\Exception\ServiceException($message, 0, $transportException);
     }
 }

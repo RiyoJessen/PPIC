@@ -217,7 +217,8 @@ class SalesForecastController extends Controller
         ?string $periodStart = null,
         ?string $periodEnd = null,
         ?string $search = null,
-        ?int $page = null
+        ?int $page = null,
+        ?BigQueryService $bigQueryService = null
     ): array {
         $year = $year ?: (int) date('Y');
         $validateDateFilter = static function (?string $date): ?string {
@@ -336,7 +337,7 @@ class SalesForecastController extends Controller
             }
         }
         ksort($availableForecastMonths);
-        $comparisonChartTotals = [];
+        $comparisonChart = self::buildForecastComparisonChart($allForecasts, $selectedProductId, $bigQueryService);
         foreach ($allForecasts as $forecast) {
             if ($selectedProductId !== null && (int) $forecast['product_id'] !== $selectedProductId) {
                 continue;
@@ -363,11 +364,6 @@ class SalesForecastController extends Controller
                     'method' => $forecast['method'],
                     'notes' => $forecast['notes'] ?? '',
                 ];
-                if (! isset($comparisonChartTotals[$period])) {
-                    $comparisonChartTotals[$period] = ['forecast' => 0.0, 'realization' => 0.0];
-                }
-                $comparisonChartTotals[$period]['forecast'] += $forecastRow['quantity'];
-
                 if ($forecastRow['quantity'] > 0 && $sourceFilter !== 'sales' && (
                     $search === ''
                     || stripos((string) $forecastRow['product_code'], $search) !== false
@@ -396,41 +392,6 @@ class SalesForecastController extends Controller
                 }
             }
         }
-
-        $realizationConditions = ["status IN ('confirmed_so', 'fulfilled')"];
-        $realizationParams = [];
-        if ($periodStart !== null) {
-            $realizationConditions[] = 'sale_month >= :chart_period_start';
-            $realizationParams['chart_period_start'] = $periodStart;
-        }
-        if ($periodEnd !== null) {
-            $realizationConditions[] = 'sale_month <= :chart_period_end';
-            $realizationParams['chart_period_end'] = $periodEnd;
-        }
-        if ($selectedProductId !== null) {
-            $realizationConditions[] = 'product_id = :chart_product_id';
-            $realizationParams['chart_product_id'] = $selectedProductId;
-        }
-        $chartRealizations = Database::select(
-            'SELECT sale_month, SUM(quantity) AS quantity
-             FROM sales_histories
-             WHERE '.implode(' AND ', $realizationConditions).'
-             GROUP BY sale_month',
-            $realizationParams
-        );
-        foreach ($chartRealizations as $chartRealization) {
-            $chartPeriod = (string) $chartRealization['sale_month'];
-            if (! isset($comparisonChartTotals[$chartPeriod])) {
-                $comparisonChartTotals[$chartPeriod] = ['forecast' => 0.0, 'realization' => 0.0];
-            }
-            $comparisonChartTotals[$chartPeriod]['realization'] = (float) $chartRealization['quantity'];
-        }
-        ksort($comparisonChartTotals);
-        $monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-        $comparisonChartLabels = array_map(
-            static fn (string $period): string => $monthNames[(int) substr($period, 5, 2) - 1].' '.substr($period, 0, 4),
-            array_keys($comparisonChartTotals)
-        );
 
         if ($search !== '' && $sourceFilter !== 'forecast') {
             $combinedRows = array_values(array_filter($combinedRows, static function (array $row) use ($search): bool {
@@ -472,17 +433,94 @@ class SalesForecastController extends Controller
             'period_start' => $periodStart,
             'period_end' => $periodEnd,
             'search' => $search,
-            'comparison_chart_labels' => $comparisonChartLabels,
-            'comparison_chart_forecast' => array_values(array_map(
-                static fn (array $totals): float => $totals['forecast'],
-                $comparisonChartTotals
-            )),
-            'comparison_chart_realization' => array_values(array_map(
-                static fn (array $totals): float => $totals['realization'],
-                $comparisonChartTotals
-            )),
+            'comparison_chart_labels' => $comparisonChart['labels'],
+            'comparison_chart_forecast' => $comparisonChart['forecast'],
+            'comparison_chart_realization' => $comparisonChart['realization'],
+            'comparison_chart_realization_available' => $comparisonChart['realization_available'],
+            'comparison_chart_realization_status_message' => $comparisonChart['realization_status_message'],
 
         ];
+    }
+
+    public static function buildForecastComparisonChart(
+        array $forecasts,
+        ?int $selectedProductId = null,
+        ?BigQueryService $bigQueryService = null
+    ): array {
+        $monthLabels = ['Mei 2026', 'Juni 2026', 'Juli 2026', 'Agustus 2026', 'September 2026'];
+        $forecastTotals = array_fill_keys(self::FORECAST_REALIZATION_MONTHS, 0.0);
+        $realizationTotals = array_fill_keys(self::FORECAST_REALIZATION_MONTHS, 0.0);
+        $productCodes = [];
+
+        foreach ($forecasts as $forecast) {
+            if ((int) ($forecast['forecast_year'] ?? 0) !== 2026
+                || ($selectedProductId !== null && (int) ($forecast['product_id'] ?? 0) !== $selectedProductId)) {
+                continue;
+            }
+
+            for ($month = 5; $month <= 9; $month++) {
+                $period = sprintf('2026-%02d', $month);
+                $quantity = (float) ($forecast['m'.$month] ?? 0);
+                $forecastTotals[$period] += $quantity;
+            }
+
+            $productCode = self::normalizeForecastProductCode((string) ($forecast['product_code'] ?? ''));
+            if ($productCode !== '') {
+                $productCodes[$productCode] = true;
+            }
+        }
+
+        if ($productCodes === []) {
+            return [
+                'labels' => $monthLabels,
+                'forecast' => array_values($forecastTotals),
+                'realization' => [],
+                'realization_available' => false,
+                'realization_status_message' => 'Kode produk Forecast Mei–September 2026 tidak tersedia untuk pencocokan Realisasi BigQuery.',
+            ];
+        }
+
+        try {
+            $bigQueryService = $bigQueryService ?? new BigQueryService();
+            $rows = $bigQueryService->getSalesHistoryByProductsAndMonth(
+                array_map('strval', array_keys($productCodes)),
+                self::FORECAST_REALIZATION_START_DATE,
+                self::FORECAST_REALIZATION_END_DATE
+            );
+            foreach (self::mapForecastRealizationRows($rows) as $period => $quantity) {
+                $realizationTotals[$period] = $quantity;
+            }
+        } catch (\Throwable $e) {
+            error_log('BigQuery forecast chart realization unavailable: '.$e->getMessage());
+
+            return [
+                'labels' => $monthLabels,
+                'forecast' => array_values($forecastTotals),
+                'realization' => [],
+                'realization_available' => false,
+                'realization_status_message' => 'Data realisasi BigQuery tidak tersedia. Coba muat ulang halaman.',
+            ];
+        }
+
+        return [
+            'labels' => $monthLabels,
+            'forecast' => array_values($forecastTotals),
+            'realization' => array_values($realizationTotals),
+            'realization_available' => true,
+            'realization_status_message' => '',
+        ];
+    }
+
+    private static function normalizeForecastProductCode(string $productCode): string
+    {
+        $productCode = trim($productCode);
+        if (preg_match('/^\d+$/', $productCode) === 1) {
+            $productCode = ltrim($productCode, '0');
+
+            return $productCode === '' ? '0' : $productCode;
+        }
+
+        return $productCode;
     }
 
     public static function calculateEvaluationMetrics(float $forecast, float $realization): array

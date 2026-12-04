@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Http\Controllers\SalesForecastController;
+use App\Services\BigQueryService;
 use PHPUnit\Framework\TestCase;
 
 class SalesForecastEvaluationTest extends TestCase
@@ -71,5 +72,50 @@ class SalesForecastEvaluationTest extends TestCase
         self::assertSame(0.0, $evaluation['realization_quantity']);
         self::assertSame(1000.0, $evaluation['difference']);
         self::assertSame(100.0, $evaluation['error_percentage']);
+    }
+
+    public function test_comparison_chart_uses_unique_forecast_product_codes_and_fixed_months(): void
+    {
+        $bigQueryService = $this->createMock(BigQueryService::class);
+        $bigQueryService->expects(self::once())
+            ->method('getSalesHistoryByProductsAndMonth')
+            ->with(['1', '2'], '2026-05-01', '2026-10-01')
+            ->willReturn([
+                ['product_number' => '1', 'sales_month' => '2026-05', 'quantity_kg' => '10.5'],
+                ['product_number' => '1', 'sales_month' => '2026-09', 'quantity_kg' => '7'],
+                ['product_number' => '1', 'sales_month' => '2025-09', 'quantity_kg' => '999'],
+                ['product_number' => '2', 'sales_month' => '2026-05', 'quantity_kg' => '2.5'],
+            ]);
+
+        $chart = SalesForecastController::buildForecastComparisonChart([
+            ['forecast_year' => 2026, 'product_id' => 1, 'product_code' => '0001', 'm5' => 100, 'm6' => 200, 'm9' => 300],
+            ['forecast_year' => 2026, 'product_id' => 2, 'product_code' => '2', 'm5' => 50, 'm9' => 75],
+            ['forecast_year' => 2025, 'product_id' => 3, 'product_code' => '3', 'm5' => 999],
+        ], null, $bigQueryService);
+
+        self::assertSame(['Mei 2026', 'Juni 2026', 'Juli 2026', 'Agustus 2026', 'September 2026'], $chart['labels']);
+        self::assertSame([150.0, 200.0, 0.0, 0.0, 375.0], $chart['forecast']);
+        self::assertSame([13.0, 0.0, 0.0, 0.0, 7.0], $chart['realization']);
+        self::assertCount(count($chart['labels']), $chart['forecast']);
+        self::assertCount(count($chart['labels']), $chart['realization']);
+        self::assertTrue($chart['realization_available']);
+    }
+
+    public function test_comparison_chart_does_not_report_failed_bigquery_as_zero_realization(): void
+    {
+        $bigQueryService = $this->createMock(BigQueryService::class);
+        $bigQueryService->expects(self::once())
+            ->method('getSalesHistoryByProductsAndMonth')
+            ->with(['1'], '2026-05-01', '2026-10-01')
+            ->willThrowException(new \RuntimeException('BigQuery unavailable'));
+
+        $chart = SalesForecastController::buildForecastComparisonChart([
+            ['forecast_year' => 2026, 'product_id' => 1, 'product_code' => '1', 'm5' => 100],
+        ], null, $bigQueryService);
+
+        self::assertFalse($chart['realization_available']);
+        self::assertSame([], $chart['realization']);
+        self::assertSame([100.0, 0.0, 0.0, 0.0, 0.0], $chart['forecast']);
+        self::assertNotSame('', $chart['realization_status_message']);
     }
 }

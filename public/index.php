@@ -175,6 +175,8 @@ try {
     // DATA SALES, QUOTATION/SO & FORECAST SALES 12 BULAN
     if ($uri === '/forecast-sales') {
         $year = isset($_GET['year']) ? (int) $_GET['year'] : (int) date('Y');
+        $section = ($_GET['section'] ?? 'needs') === 'history' ? 'history' : 'needs';
+        $historyDiagnosticId = $section === 'history' ? bin2hex(random_bytes(8)) : null;
         $pid = isset($_GET['product_id']) ? (int) $_GET['product_id'] : null;
         $sourceFilter = isset($_GET['source']) && is_string($_GET['source']) ? $_GET['source'] : null;
         $periodStart = isset($_GET['period_start']) && is_string($_GET['period_start']) ? $_GET['period_start'] : null;
@@ -190,15 +192,41 @@ try {
             $search,
             $page
         );
-        if (($_GET['section'] ?? 'needs') === 'history') {
+        if ($section === 'history') {
             $data = array_merge($data, SalesHistoryController::index(
                 isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
                 isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
                 isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
-                isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null
+                isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
+                null,
+                $historyDiagnosticId
+            ));
+            $historyRowsForView = $data['bq_history_rows'] ?? [];
+            $historyStatus = ($data['bq_history_error'] ?? null) !== null
+                ? 'error'
+                : (empty($historyRowsForView) ? 'empty' : 'data');
+            error_log(sprintf(
+                'Sales history route request_id=%s stage=before_view status=%s rows=%d page=%d start_date=%s end_date=%s search_present=%s',
+                $historyDiagnosticId,
+                $historyStatus,
+                is_array($historyRowsForView) ? count($historyRowsForView) : -1,
+                (int) ($data['bq_history_page'] ?? 1),
+                (string) ($data['bq_history_start_date'] ?? ''),
+                (string) ($data['bq_history_end_date'] ?? ''),
+                empty($data['bq_history_search']) ? 'no' : 'yes'
             ));
         }
-        echo view('sales.forecast', $data);
+        $html = view('sales.forecast', $data);
+        if ($historyDiagnosticId !== null) {
+            error_log(sprintf(
+                'Sales history route request_id=%s stage=rendered_html status=%s rows=%d response_bytes=%d',
+                $historyDiagnosticId,
+                $historyStatus,
+                substr_count($html, 'data-bq-history-row="1"'),
+                strlen($html)
+            ));
+        }
+        echo $html;
         exit;
     }
 

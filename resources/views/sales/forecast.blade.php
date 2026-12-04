@@ -55,9 +55,6 @@ $selectedForecastMonth = isset($period_start, $period_end)
                         <i class="fas fa-wand-magic-sparkles me-1"></i> Generate Forecast <?= (int)$year ?>
                     </button>
                 </form>
-                <button class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalManualForecast">
-                    <i class="fas fa-calendar-edit me-1"></i> Input Forecast
-                </button>
                 <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportForecast">
                     <i class="fas fa-file-excel me-1"></i> Upload Forecast Excel
                 </button>
@@ -143,6 +140,11 @@ $selectedForecastMonth = isset($period_start, $period_end)
             <h6 class="fw-bold text-dark mb-1"><i class="fas fa-chart-column text-primary me-2"></i>Grafik Forecast &amp; Realisasi</h6>
             <div class="small text-muted">Ringkasan tren sesuai periode dan produk yang dipilih.</div>
         </div>
+        <?php if (empty($comparison_chart_realization_available) && !empty($comparison_chart_realization_status_message)): ?>
+            <div class="alert alert-warning py-2 small" role="status">
+                <?= htmlspecialchars((string) $comparison_chart_realization_status_message, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
         <div class="row g-3">
             <div class="col-12 col-xl-6">
                 <div class="border rounded-3 h-100">
@@ -317,11 +319,38 @@ $selectedForecastMonth = isset($period_start, $period_end)
             </div>
             <div class="card-body">
                 <div style="height: 235px;">
-                    <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
-                        <canvas id="monthlySalesHistoryChart"></canvas>
+                    <?php
+                    $historyChartLabelCount = is_array($bq_history_month_labels ?? null) ? count($bq_history_month_labels) : -1;
+                    $historyChartValueCount = is_array($bq_history_month_totals ?? null) ? count($bq_history_month_totals) : -1;
+                    $historyChartState = $bq_history_error !== null
+                        ? 'error'
+                        : ($bq_history_statistics_available && $bq_history_has_data ? 'ready' : 'empty');
+                    error_log(sprintf(
+                        'Sales history view request_id=%s stage=chart_payload_to_blade state=%s labels=%d dataset_values=%d statistics_available=%s has_data=%s',
+                        $bq_history_diagnostic_id ?? 'untracked',
+                        $historyChartState,
+                        $historyChartLabelCount,
+                        $historyChartValueCount,
+                        ! empty($bq_history_statistics_available) ? 'yes' : 'no',
+                        ! empty($bq_history_has_data) ? 'yes' : 'no'
+                    ));
+                    ?>
+                    <div
+                        id="monthlySalesHistoryChartRegion"
+                        class="h-100 position-relative"
+                        data-request-id="<?= htmlspecialchars((string) ($bq_history_diagnostic_id ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                        data-statistics-available="<?= ! empty($bq_history_statistics_available) ? 'true' : 'false' ?>"
+                        data-has-data="<?= ! empty($bq_history_has_data) ? 'true' : 'false' ?>"
+                    >
+                    <?php if ($bq_history_error !== null): ?>
+                        <div class="h-100 d-flex align-items-center justify-content-center text-warning small text-center px-3" role="status"><?= htmlspecialchars($bq_history_error, ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php elseif ($bq_history_statistics_available && $bq_history_has_data): ?>
+                        <div id="monthlySalesHistoryChartStatus" class="alert alert-warning small mb-2" role="status" aria-live="polite" hidden></div>
+                        <canvas id="monthlySalesHistoryChart" data-request-id="<?= htmlspecialchars((string) ($bq_history_diagnostic_id ?? ''), ENT_QUOTES, 'UTF-8') ?>"></canvas>
                     <?php else: ?>
                         <div class="h-100 d-flex align-items-center justify-content-center text-muted small">Grafik tidak tersedia.</div>
                     <?php endif; ?>
+                    </div>
                 </div>
             </div>
         </div>
@@ -339,53 +368,133 @@ $selectedForecastMonth = isset($period_start, $period_end)
         <div class="fw-bold"><i class="fas fa-database text-primary me-2"></i>Riwayat Penjualan</div>
         <div class="small text-muted mt-1">Menampilkan data transaksi penjualan berdasarkan periode, produk, dan pelanggan sebagai dasar analisis kebutuhan serta perencanaan persediaan.</div>
     </div>
-    <div class="px-3 py-3 bg-light border-bottom">
-        <form method="GET" action="/forecast-sales" class="row g-2 align-items-end">
+    <div class="px-3 py-3 bg-light border-bottom sales-history-filter-panel">
+        <form method="GET" action="/forecast-sales" class="row g-3 align-items-end sales-history-filter-form">
             <input type="hidden" name="section" value="history">
             <input type="hidden" name="year" value="<?= (int)$year ?>">
             <div class="col-12 col-md-4">
-                <label for="bigquerySalesSearch" class="form-label small fw-semibold mb-1">Nomor material atau nama produk</label>
+                <label for="bigquerySalesSearch" class="form-label sales-history-filter-label">Nomor material atau nama produk</label>
                 <input
                     type="search"
                     id="bigquerySalesSearch"
                     name="bq_search"
-                    class="form-control form-control-sm"
+                    class="form-control form-control-sm sales-history-filter-control sales-history-search-control"
                     value="<?= htmlspecialchars($bq_history_search, ENT_QUOTES, 'UTF-8') ?>"
                     maxlength="100"
                     placeholder="Cari nomor material atau nama produk"
                 >
             </div>
             <div class="col-6 col-md-3">
-                <label for="bigquerySalesStartDate" class="form-label small fw-semibold mb-1">Periode mulai</label>
-                <input
-                    type="date"
-                    id="bigquerySalesStartDate"
-                    name="bq_start_date"
-                    class="form-control form-control-sm"
-                    min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
-                    max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
-                    value="<?= htmlspecialchars($bq_history_start_date, ENT_QUOTES, 'UTF-8') ?>"
-                    required
-                >
+                <label id="bigquerySalesStartDateLabel" for="bigquerySalesStartDate" class="form-label sales-history-filter-label">Periode mulai</label>
+                <div class="sales-history-date-picker" data-sales-date-picker data-date-role="start"
+                     data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                     data-range-max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="sales-history-date-input">
+                        <i class="fa-regular fa-calendar sales-history-date-icon" aria-hidden="true"></i>
+                        <input
+                            type="date"
+                            id="bigquerySalesStartDate"
+                            name="bq_start_date"
+                            class="form-control form-control-sm sales-history-filter-control sales-history-date-control sales-history-native-date"
+                            data-native-date
+                            min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                            max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
+                            value="<?= htmlspecialchars($bq_history_start_date, ENT_QUOTES, 'UTF-8') ?>"
+                            required
+                        >
+                    </div>
+                    <button
+                        type="button"
+                        class="sales-history-date-trigger"
+                        data-date-trigger
+                        aria-haspopup="dialog"
+                        aria-expanded="false"
+                        aria-controls="bigquerySalesStartCalendar"
+                        aria-labelledby="bigquerySalesStartDateLabel"
+                        hidden
+                    >
+                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                        <span data-date-display>Pilih tanggal</span>
+                        <i class="fas fa-chevron-down sales-history-date-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div id="bigquerySalesStartCalendar" class="sales-history-calendar" data-date-calendar role="dialog" aria-label="Pilih tanggal mulai" hidden>
+                        <div class="sales-history-calendar-header">
+                            <button type="button" class="sales-history-calendar-nav" data-calendar-prev aria-label="Bulan sebelumnya"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                            <div class="sales-history-calendar-title" data-calendar-title></div>
+                            <button type="button" class="sales-history-calendar-nav" data-calendar-next aria-label="Bulan berikutnya"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                        </div>
+                        <div class="sales-history-calendar-weekdays" aria-hidden="true">
+                            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                        </div>
+                        <div class="sales-history-calendar-days" data-calendar-days role="grid"></div>
+                        <div class="sales-history-calendar-footer">
+                            <span class="sales-history-calendar-range" data-calendar-range></span>
+                            <div class="sales-history-calendar-actions">
+                                <button type="button" data-calendar-clear>Hapus</button>
+                                <button type="button" data-calendar-today>Hari ini</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="col-6 col-md-3">
-                <label for="bigquerySalesEndDate" class="form-label small fw-semibold mb-1">Periode sampai</label>
-                <input
-                    type="date"
-                    id="bigquerySalesEndDate"
-                    name="bq_end_date"
-                    class="form-control form-control-sm"
-                    min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
-                    max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
-                    value="<?= htmlspecialchars($bq_history_end_date, ENT_QUOTES, 'UTF-8') ?>"
-                    required
-                >
+                <label id="bigquerySalesEndDateLabel" for="bigquerySalesEndDate" class="form-label sales-history-filter-label">Periode sampai</label>
+                <div class="sales-history-date-picker sales-history-date-picker--end" data-sales-date-picker data-date-role="end"
+                     data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                     data-range-max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="sales-history-date-input">
+                        <i class="fa-regular fa-calendar sales-history-date-icon" aria-hidden="true"></i>
+                        <input
+                            type="date"
+                            id="bigquerySalesEndDate"
+                            name="bq_end_date"
+                            class="form-control form-control-sm sales-history-filter-control sales-history-date-control sales-history-native-date"
+                            data-native-date
+                            min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
+                            max="<?= htmlspecialchars($bq_history_max_date, ENT_QUOTES, 'UTF-8') ?>"
+                            value="<?= htmlspecialchars($bq_history_end_date, ENT_QUOTES, 'UTF-8') ?>"
+                            required
+                        >
+                    </div>
+                    <button
+                        type="button"
+                        class="sales-history-date-trigger"
+                        data-date-trigger
+                        aria-haspopup="dialog"
+                        aria-expanded="false"
+                        aria-controls="bigquerySalesEndCalendar"
+                        aria-labelledby="bigquerySalesEndDateLabel"
+                        hidden
+                    >
+                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                        <span data-date-display>Pilih tanggal</span>
+                        <i class="fas fa-chevron-down sales-history-date-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div id="bigquerySalesEndCalendar" class="sales-history-calendar" data-date-calendar role="dialog" aria-label="Pilih tanggal sampai" hidden>
+                        <div class="sales-history-calendar-header">
+                            <button type="button" class="sales-history-calendar-nav" data-calendar-prev aria-label="Bulan sebelumnya"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                            <div class="sales-history-calendar-title" data-calendar-title></div>
+                            <button type="button" class="sales-history-calendar-nav" data-calendar-next aria-label="Bulan berikutnya"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                        </div>
+                        <div class="sales-history-calendar-weekdays" aria-hidden="true">
+                            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                        </div>
+                        <div class="sales-history-calendar-days" data-calendar-days role="grid"></div>
+                        <div class="sales-history-calendar-footer">
+                            <span class="sales-history-calendar-range" data-calendar-range></span>
+                            <div class="sales-history-calendar-actions">
+                                <button type="button" data-calendar-clear>Hapus</button>
+                                <button type="button" data-calendar-today>Hari ini</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="col-12 col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1 sales-history-filter-submit">
                     <i class="fas fa-magnifying-glass me-1"></i> Cari
                 </button>
-                <a href="<?= htmlspecialchars($bqResetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Reset filter" aria-label="Reset filter">
+                <a href="<?= htmlspecialchars($bqResetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm sales-history-filter-reset" title="Reset filter" aria-label="Reset filter">
                     <i class="fas fa-rotate-left"></i>
                 </a>
             </div>
@@ -418,7 +527,21 @@ $selectedForecastMonth = isset($period_start, $period_end)
                 </tr>
             </thead>
             <tbody>
-                <?php if (empty($bq_history_rows)): ?>
+                <?php
+                $bqRenderedRowCount = is_array($bq_history_rows) ? count($bq_history_rows) : -1;
+                error_log(sprintf(
+                    'Sales history view request_id=%s stage=table_body rows=%d state=%s fields=%s',
+                    $bq_history_diagnostic_id ?? 'untracked',
+                    $bqRenderedRowCount,
+                    $bq_history_error !== null ? 'error' : (empty($bq_history_rows) ? 'empty' : 'data'),
+                    implode(',', array_keys($bq_history_rows[0] ?? []))
+                ));
+                ?>
+                <?php if ($bq_history_error !== null): ?>
+                    <tr>
+                        <td colspan="10" class="text-center text-warning py-4" role="status"><?= htmlspecialchars($bq_history_error, ENT_QUOTES, 'UTF-8') ?></td>
+                    </tr>
+                <?php elseif (empty($bq_history_rows)): ?>
                     <tr>
                         <td colspan="10" class="text-center text-muted py-4">Tidak ada data penjualan BigQuery yang sesuai dengan filter.</td>
                     </tr>
@@ -430,7 +553,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                             ? (string) ($bqRow['DATA_DATE'] ?? '')
                             : date('m/Y', $bqPeriodTimestamp);
                         ?>
-                        <tr>
+                        <tr data-bq-history-row="1">
                             <td class="text-center text-muted"><?= $bqFirstRow + $bqRowIndex ?></td>
                             <td class="font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['PRODUCT_NUMBER'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars((string) ($bqRow['PRODUCT_NAME'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
@@ -586,78 +709,326 @@ $selectedForecastMonth = isset($period_start, $period_end)
     </div>
 </div>
 
-<!-- Modal Input / Edit Forecast Sales 12 Bulan Manual -->
-<div class="modal fade" id="modalManualForecast" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <form action="/forecast-sales/store-forecast" method="POST">
-                <input type="hidden" name="redirect_section" value="needs">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-calendar-alt text-primary me-2"></i> Input / Sesuaikan Forecast Sales 12 Bulan Manual</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Produk Jadi</label>
-                            <select name="product_id" class="form-select form-select-sm" required>
-                                <option value="">-- Pilih Produk Jadi --</option>
-                                <?php foreach ($products as $p): ?>
-                                    <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['code'] . ' — ' . $p['name'] . ' (' . $p['unit'] . ')') ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Tahun</label>
-                            <input type="number" name="forecast_year" class="form-control form-control-sm font-monospace" value="<?= (int)$year ?>" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Isi Cepat / Bulan</label>
-                            <div class="input-group input-group-sm">
-                                <input type="number" id="quickMonthlyFill" class="form-control font-monospace" placeholder="2000" min="0">
-                                <button type="button" class="btn btn-outline-primary" onclick="fillMonthlyInputs()">Isi</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <?php foreach ($monthLabels as $idx => $ml): ?>
-                            <div class="col-4 col-md-2">
-                                <label class="form-label small text-muted mb-1"><?= $ml ?></label>
-                                <input type="number" name="m<?= $idx + 1 ?>" class="form-control form-control-sm font-monospace fc-m-inp" min="0" step="1" value="0" oninput="calcTotal12m()" required>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="p-2 bg-light rounded border d-flex justify-content-between align-items-center mb-3">
-                        <span class="small fw-semibold text-muted">Total Forecast 12 Bulan:</span>
-                        <span class="fs-5 fw-bold font-monospace text-primary" id="total12mPreview">0</span>
-                    </div>
-                    <div>
-                        <label class="form-label small fw-semibold">Catatan</label>
-                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Contoh: Target tahunan dari divisi sales">
-                    </div>
-                </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> Simpan Forecast 12 Bulan</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <script>
-function fillMonthlyInputs() {
-    const v = parseFloat(document.getElementById('quickMonthlyFill').value) || 0;
-    document.querySelectorAll('.fc-m-inp').forEach(el => { el.value = v; });
-    calcTotal12m();
-}
-function calcTotal12m() {
-    let t = 0;
-    document.querySelectorAll('.fc-m-inp').forEach(el => { t += parseFloat(el.value) || 0; });
-    document.getElementById('total12mPreview').textContent = t.toLocaleString('id-ID');
+function initSalesHistoryDatePickers() {
+    const pickers = Array.from(document.querySelectorAll('[data-sales-date-picker]'));
+    if (pickers.length === 0) return;
+
+    const parseDate = value => {
+        const parts = String(value || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(part => !Number.isFinite(part))) return null;
+        const date = new Date(parts[0], parts[1] - 1, parts[2]);
+        return date.getFullYear() === parts[0] && date.getMonth() === parts[1] - 1 && date.getDate() === parts[2]
+            ? date
+            : null;
+    };
+    const toIsoDate = date => [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')
+    ].join('-');
+    const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const shortDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    const monthDate = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' });
+    let activePicker = null;
+
+    const pickerParts = picker => ({
+        input: picker.querySelector('[data-native-date]'),
+        trigger: picker.querySelector('[data-date-trigger]'),
+        display: picker.querySelector('[data-date-display]'),
+        calendar: picker.querySelector('[data-date-calendar]'),
+        title: picker.querySelector('[data-calendar-title]'),
+        days: picker.querySelector('[data-calendar-days]'),
+        previous: picker.querySelector('[data-calendar-prev]'),
+        next: picker.querySelector('[data-calendar-next]'),
+        clear: picker.querySelector('[data-calendar-clear]'),
+        today: picker.querySelector('[data-calendar-today]'),
+        range: picker.querySelector('[data-calendar-range]')
+    });
+    const allowed = (isoDate, minDate, maxDate) =>
+        (!minDate || isoDate >= minDate) && (!maxDate || isoDate <= maxDate);
+
+    const updateBounds = () => {
+        const start = document.getElementById('bigquerySalesStartDate');
+        const end = document.getElementById('bigquerySalesEndDate');
+        if (!start || !end) return;
+
+        const startPicker = start.closest('[data-sales-date-picker]');
+        const endPicker = end.closest('[data-sales-date-picker]');
+        const rangeMin = startPicker.dataset.rangeMin || '';
+        const rangeMax = startPicker.dataset.rangeMax || '';
+        start.min = rangeMin;
+        start.max = end.value || rangeMax;
+        end.min = start.value || rangeMin;
+        end.max = rangeMax;
+    };
+
+    const closePicker = (picker, restoreFocus) => {
+        const parts = pickerParts(picker);
+        parts.calendar.hidden = true;
+        parts.trigger.setAttribute('aria-expanded', 'false');
+        picker.classList.remove('is-open');
+        if (activePicker === picker) activePicker = null;
+        if (restoreFocus) parts.trigger.focus();
+    };
+
+    const renderCalendar = picker => {
+        const parts = pickerParts(picker);
+        const value = parts.input.value;
+        const minDate = parts.input.min;
+        const maxDate = parts.input.max;
+        const firstOfMonth = new Date(picker.viewYear, picker.viewMonth, 1);
+        const leadingDays = (firstOfMonth.getDay() + 6) % 7;
+        const daysInMonth = new Date(picker.viewYear, picker.viewMonth + 1, 0).getDate();
+        const cellCount = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
+        parts.title.textContent = monthDate.format(firstOfMonth);
+        parts.days.replaceChildren();
+
+        for (let index = 0; index < cellCount; index++) {
+            const date = new Date(picker.viewYear, picker.viewMonth, index - leadingDays + 1);
+            const isoDate = toIsoDate(date);
+            const dayButton = document.createElement('button');
+            dayButton.type = 'button';
+            dayButton.className = 'sales-history-calendar-day';
+            dayButton.textContent = String(date.getDate());
+            dayButton.setAttribute('aria-label', longDate.format(date));
+            dayButton.setAttribute('aria-pressed', isoDate === value ? 'true' : 'false');
+            dayButton.disabled = !allowed(isoDate, minDate, maxDate);
+
+            if (date.getMonth() !== picker.viewMonth) dayButton.classList.add('is-outside-month');
+            if (isoDate === value) dayButton.classList.add('is-selected');
+            if (isoDate === toIsoDate(new Date())) dayButton.classList.add('is-today');
+            dayButton.addEventListener('click', () => {
+                parts.input.value = isoDate;
+                parts.input.required = true;
+                parts.input.dispatchEvent(new Event('change', { bubbles: true }));
+                updateBounds();
+                updateDisplays();
+                closePicker(picker, true);
+            });
+            parts.days.appendChild(dayButton);
+        }
+
+        const minDateValue = picker.dataset.rangeMin || '';
+        const maxDateValue = picker.dataset.rangeMax || '';
+        const minDateParsed = parseDate(minDateValue);
+        const maxDateParsed = parseDate(maxDateValue);
+        const hasAvailableRange = Boolean(minDateParsed && maxDateParsed);
+        parts.range.classList.toggle('has-range', hasAvailableRange);
+        parts.range.textContent = hasAvailableRange
+            ? `Rentang data ${shortDate.format(minDateParsed)} – ${shortDate.format(maxDateParsed)}`
+            : 'Rentang data belum tersedia';
+        const minMonth = minDateParsed ? minDateParsed.getFullYear() * 12 + minDateParsed.getMonth() : null;
+        const maxMonth = maxDateParsed ? maxDateParsed.getFullYear() * 12 + maxDateParsed.getMonth() : null;
+        const viewMonth = picker.viewYear * 12 + picker.viewMonth;
+        parts.previous.disabled = minMonth !== null && viewMonth <= minMonth;
+        parts.next.disabled = maxMonth !== null && viewMonth >= maxMonth;
+
+        const todayIso = toIsoDate(new Date());
+        parts.today.disabled = !allowed(todayIso, minDateValue, maxDateValue)
+            || !allowed(todayIso, parts.input.min, parts.input.max);
+        parts.clear.disabled = value === '';
+    };
+
+    const updateDisplays = () => {
+        pickers.forEach(picker => {
+            const parts = pickerParts(picker);
+            const date = parseDate(parts.input.value);
+            parts.display.textContent = date ? longDate.format(date) : 'Pilih tanggal';
+            parts.display.classList.toggle('is-placeholder', !date);
+            parts.input.required = Boolean(date);
+            if (!parts.calendar.hidden) renderCalendar(picker);
+        });
+    };
+
+    const openPicker = picker => {
+        if (activePicker && activePicker !== picker) closePicker(activePicker, false);
+        const parts = pickerParts(picker);
+        const currentDate = parseDate(parts.input.value) || parseDate(parts.input.min) || new Date();
+        picker.viewYear = currentDate.getFullYear();
+        picker.viewMonth = currentDate.getMonth();
+        activePicker = picker;
+        picker.classList.add('is-open');
+        parts.calendar.hidden = false;
+        parts.trigger.setAttribute('aria-expanded', 'true');
+        renderCalendar(picker);
+    };
+
+    pickers.forEach(picker => {
+        const parts = pickerParts(picker);
+        const input = parts.input;
+        const label = document.querySelector(`label[for="${input.id}"]`);
+        picker.classList.add('is-enhanced');
+        parts.trigger.hidden = false;
+        input.required = Boolean(input.value);
+
+        parts.trigger.addEventListener('click', () => {
+            if (parts.calendar.hidden) openPicker(picker);
+            else closePicker(picker, false);
+        });
+        if (label) {
+            label.addEventListener('click', event => {
+                event.preventDefault();
+                openPicker(picker);
+            });
+        }
+        parts.previous.addEventListener('click', () => {
+            picker.viewMonth--;
+            if (picker.viewMonth < 0) {
+                picker.viewMonth = 11;
+                picker.viewYear--;
+            }
+            renderCalendar(picker);
+        });
+        parts.next.addEventListener('click', () => {
+            picker.viewMonth++;
+            if (picker.viewMonth > 11) {
+                picker.viewMonth = 0;
+                picker.viewYear++;
+            }
+            renderCalendar(picker);
+        });
+        parts.clear.addEventListener('click', () => {
+            input.value = '';
+            input.required = false;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            updateBounds();
+            updateDisplays();
+            closePicker(picker, true);
+        });
+        parts.today.addEventListener('click', () => {
+            const today = toIsoDate(new Date());
+            if (!allowed(today, input.min, input.max)) return;
+            input.value = today;
+            input.required = true;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            updateBounds();
+            updateDisplays();
+            closePicker(picker, true);
+        });
+        input.addEventListener('change', () => {
+            updateBounds();
+            updateDisplays();
+        });
+    });
+
+    updateBounds();
+    updateDisplays();
+    document.addEventListener('pointerdown', event => {
+        if (activePicker && !event.target.closest('[data-sales-date-picker]')) {
+            closePicker(activePicker, false);
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && activePicker) closePicker(activePicker, true);
+    });
+    const form = pickers[0].closest('form');
+    if (form) {
+        form.addEventListener('submit', event => {
+            updateBounds();
+            const start = document.getElementById('bigquerySalesStartDate');
+            const end = document.getElementById('bigquerySalesEndDate');
+            if (start.value && end.value && start.value > end.value) {
+                event.preventDefault();
+                end.setCustomValidity('Periode sampai harus sama atau setelah Periode mulai.');
+                end.reportValidity();
+                end.addEventListener('change', () => end.setCustomValidity(''), { once: true });
+            }
+        });
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const historyChartRegion = document.getElementById('monthlySalesHistoryChartRegion');
+    const historyRequestId = historyChartRegion ? historyChartRegion.dataset.requestId : '';
+    if (historyChartRegion) {
+        window.addEventListener('error', event => {
+            console.error(
+                `[sales-history-chart] request_id=${historyRequestId || 'untracked'} stage=window_error message=${event.message || 'Unknown JavaScript error'}`
+            );
+        });
+    }
+
+    initSalesHistoryDatePickers();
+
+    <?php if ($activeSection === 'history'): ?>
+        const historyChart = document.getElementById('monthlySalesHistoryChart');
+        const historyLabels = @json($bq_history_month_labels);
+        const historyValues = @json($bq_history_month_totals);
+        const historyStatus = document.getElementById('monthlySalesHistoryChartStatus');
+        const historyLogPrefix = `[sales-history-chart] request_id=${historyRequestId || 'untracked'}`;
+
+        console.info(
+            `${historyLogPrefix} stage=payload_received labels=${Array.isArray(historyLabels) ? historyLabels.length : -1} dataset_values=${Array.isArray(historyValues) ? historyValues.length : -1} canvas_present=${historyChart ? 'yes' : 'no'} statistics_available=${historyChartRegion && historyChartRegion.dataset.statisticsAvailable === 'true' ? 'yes' : 'no'}`
+        );
+
+        const showHistoryChartError = (stage, message, error = null) => {
+            if (historyStatus) {
+                historyStatus.textContent = `${message} (ID: ${historyRequestId || 'tidak tersedia'})`;
+                historyStatus.hidden = false;
+            }
+            if (historyChart) historyChart.hidden = true;
+            console.error(
+                `${historyLogPrefix} stage=${stage}${error ? ` error=${error instanceof Error ? error.message : String(error)}` : ''}`
+            );
+        };
+
+        if (!historyChart) {
+            console.info(
+                `${historyLogPrefix} stage=not_rendered reason=server_gate statistics_available=${historyChartRegion && historyChartRegion.dataset.statisticsAvailable === 'true' ? 'yes' : 'no'} has_data=${historyChartRegion && historyChartRegion.dataset.hasData === 'true' ? 'yes' : 'no'}`
+            );
+            return;
+        }
+
+        if (typeof Chart === 'undefined') {
+            showHistoryChartError('chart_library_missing', 'Library grafik gagal dimuat. Muat ulang halaman.');
+            return;
+        }
+
+        const payloadIsValid = Array.isArray(historyLabels)
+            && Array.isArray(historyValues)
+            && historyLabels.length > 0
+            && historyLabels.length === historyValues.length
+            && historyValues.every(value => typeof value === 'number' && Number.isFinite(value));
+        if (!payloadIsValid) {
+            showHistoryChartError('invalid_payload', 'Data grafik kosong atau tidak sesuai. Muat ulang halaman.');
+            return;
+        }
+
+        try {
+            new Chart(historyChart, {
+                type: 'bar',
+                data: {
+                    labels: historyLabels,
+                    datasets: [{
+                        label: 'Penjualan Aktual (Ton)',
+                        data: historyValues,
+                        backgroundColor: 'rgba(37, 99, 235, 0.75)',
+                        borderColor: '#2563eb',
+                        borderWidth: 1,
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+            console.info(
+                `${historyLogPrefix} stage=initialized labels=${historyLabels.length} dataset_values=${historyValues.length}`
+            );
+        } catch (error) {
+            showHistoryChartError('initialization_failed', 'Grafik tidak dapat ditampilkan. Muat ulang halaman.', error);
+        }
+        return;
+    <?php endif; ?>
+
     if (typeof Chart === 'undefined') return;
 
     const chartLabels = @json($comparison_chart_labels);
@@ -691,36 +1062,6 @@ document.addEventListener('DOMContentLoaded', () => {
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
         });
     }
-    <?php if ($activeSection === 'history'): ?>
-        const historyChart = document.getElementById('monthlySalesHistoryChart');
-
-        if (historyChart) {
-            new Chart(historyChart, {
-                type: 'bar',
-                data: {
-                    labels: @json($bq_history_month_labels),
-                    datasets: [{
-                        label: 'Penjualan Aktual (Ton)',
-                        data: @json($bq_history_month_totals),
-                        backgroundColor: 'rgba(37, 99, 235, 0.75)',
-                        borderColor: '#2563eb',
-                        borderWidth: 1,
-                        borderRadius: 5
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'bottom' }
-                    },
-                    scales: {
-                        y: { beginAtZero: true }
-                    }
-                }
-            });
-        }
-    <?php endif; ?>
 });
 </script>
 
