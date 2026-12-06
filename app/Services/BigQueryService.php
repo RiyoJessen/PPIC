@@ -20,6 +20,17 @@ class BigQueryService
 
     private const RETRYABLE_CURL_ERROR_CODES = [5, 6, 7, 35, 52, 55, 56, 92];
 
+    private const SALES_HISTORY_SORT_EXPRESSIONS = [
+        'product-asc' => "LOWER(NULLIF(TRIM(CAST(PRODUCT_NAME AS STRING)), '')) ASC NULLS LAST",
+        'product-desc' => "LOWER(NULLIF(TRIM(CAST(PRODUCT_NAME AS STRING)), '')) DESC NULLS LAST",
+        'customer-asc' => "LOWER(NULLIF(TRIM(CAST(CUSTOMER_NAME AS STRING)), '')) ASC NULLS LAST",
+        'customer-desc' => "LOWER(NULLIF(TRIM(CAST(CUSTOMER_NAME AS STRING)), '')) DESC NULLS LAST",
+        'quantity-asc' => 'SAFE_CAST(QTY_DELIVERED_KG AS FLOAT64) ASC NULLS LAST',
+        'quantity-desc' => 'SAFE_CAST(QTY_DELIVERED_KG AS FLOAT64) DESC NULLS LAST',
+        'revenue-asc' => 'SAFE_CAST(NET_REVENUE AS FLOAT64) ASC NULLS LAST',
+        'revenue-desc' => 'SAFE_CAST(NET_REVENUE AS FLOAT64) DESC NULLS LAST',
+    ];
+
     protected BigQueryClient $client;
 
     protected string $projectId;
@@ -524,12 +535,26 @@ class BigQueryService
         array $filters,
         int $limit,
         int $offset = 0,
-        ?string $diagnosticId = null
+        ?string $diagnosticId = null,
+        ?string $sort = null
     ): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
         $limit = max(1, min($limit, 100));
         $offset = max(0, $offset);
+        $defaultOrder = '
+                DATA_DATE DESC,
+                PRODUCT_NUMBER,
+                PRODUCT_NAME,
+                CUSTOMER,
+                CUSTOMER_NAME,
+                QTY_DELIVERED,
+                UN_INVOICE_QTY,
+                QTY_DELIVERED_KG,
+                NET_REVENUE';
+        $orderBy = isset(self::SALES_HISTORY_SORT_EXPRESSIONS[$sort ?? ''])
+            ? self::SALES_HISTORY_SORT_EXPRESSIONS[$sort].','.$defaultOrder
+            : $defaultOrder;
 
         $sql = '
             SELECT
@@ -545,16 +570,7 @@ class BigQueryService
                 COUNT(*) OVER() AS total_count
             FROM '.self::BQ_TABLE."
             {$whereClause}
-            ORDER BY
-                DATA_DATE DESC,
-                PRODUCT_NUMBER,
-                PRODUCT_NAME,
-                CUSTOMER,
-                CUSTOMER_NAME,
-                QTY_DELIVERED,
-                UN_INVOICE_QTY,
-                QTY_DELIVERED_KG,
-                NET_REVENUE
+            ORDER BY {$orderBy}
             LIMIT {$limit}
             OFFSET {$offset}
         ";

@@ -89,7 +89,7 @@ class SalesHistoryControllerTest extends TestCase
         ]);
         $service->expects(self::once())
             ->method('getSalesHistoryPage')
-            ->with($filters, 50, 50, $diagnosticId)
+            ->with($filters, 50, 50, $diagnosticId, 'revenue-desc')
             ->willReturn($rows);
 
         $result = SalesHistoryController::index(
@@ -98,10 +98,12 @@ class SalesHistoryControllerTest extends TestCase
             '2026-09-30',
             2,
             $service,
-            $diagnosticId
+            $diagnosticId,
+            'revenue-desc'
         );
 
         self::assertSame($diagnosticId, $result['bq_history_diagnostic_id']);
+        self::assertSame('revenue-desc', $result['bq_history_sort']);
         self::assertSame(50, count($result['bq_history_rows']));
         self::assertSame(120, $result['bq_history_total']);
         self::assertSame(2, $result['bq_history_page']);

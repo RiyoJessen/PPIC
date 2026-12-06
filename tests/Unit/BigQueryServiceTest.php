@@ -186,6 +186,43 @@ class BigQueryServiceTest extends TestCase
         }
     }
 
+    public function test_sales_history_page_orders_by_allowlisted_columns_before_pagination(): void
+    {
+        $sortExpressions = [
+            'product-asc' => "LOWER(NULLIF(TRIM(CAST(PRODUCT_NAME AS STRING)), '')) ASC NULLS LAST",
+            'product-desc' => "LOWER(NULLIF(TRIM(CAST(PRODUCT_NAME AS STRING)), '')) DESC NULLS LAST",
+            'customer-asc' => "LOWER(NULLIF(TRIM(CAST(CUSTOMER_NAME AS STRING)), '')) ASC NULLS LAST",
+            'customer-desc' => "LOWER(NULLIF(TRIM(CAST(CUSTOMER_NAME AS STRING)), '')) DESC NULLS LAST",
+            'quantity-asc' => 'SAFE_CAST(QTY_DELIVERED_KG AS FLOAT64) ASC NULLS LAST',
+            'quantity-desc' => 'SAFE_CAST(QTY_DELIVERED_KG AS FLOAT64) DESC NULLS LAST',
+            'revenue-asc' => 'SAFE_CAST(NET_REVENUE AS FLOAT64) ASC NULLS LAST',
+            'revenue-desc' => 'SAFE_CAST(NET_REVENUE AS FLOAT64) DESC NULLS LAST',
+        ];
+        $filters = ['start_date' => '2026-01-01', 'end_date' => '2026-09-30'];
+
+        foreach ($sortExpressions as $sort => $sortExpression) {
+            $service = $this->getMockBuilder(BigQueryService::class)
+                ->disableOriginalConstructor()
+                ->onlyMethods(['query'])
+                ->getMock();
+            $service->expects(self::once())
+                ->method('query')
+                ->with(
+                    self::callback(static function (string $sql) use ($sortExpression): bool {
+                        self::assertStringContainsString('ORDER BY '.$sortExpression, $sql);
+                        self::assertLessThan(strpos($sql, 'LIMIT'), strpos($sql, 'ORDER BY '.$sortExpression));
+
+                        return true;
+                    }),
+                    ['period_start' => '2026-01-01', 'period_end' => '2026-09-30'],
+                    'sales_history_page'
+                )
+                ->willReturn([]);
+
+            $service->getSalesHistoryPage($filters, 50, 50, null, $sort);
+        }
+    }
+
     public function test_rejects_empty_product_code_or_invalid_period_before_querying(): void
     {
         $service = $this->getMockBuilder(BigQueryService::class)

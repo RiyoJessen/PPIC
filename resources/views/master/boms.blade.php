@@ -75,7 +75,8 @@ foreach ($formula_groups as $formulaGroup) {
                 <option value="all">Semua Data</option>
                 <option value="name-asc">Nama produk (A-Z)</option>
                 <option value="name-desc">Nama produk (Z-A)</option>
-                <option value="variants-desc">Varian terbanyak</option>
+                <option value="variants-desc">Varian Tertinggi</option>
+                <option value="variants-asc">Varian Terendah</option>
             </select>
         </div>
         <div class="formula-filters" role="group" aria-label="Filter status formula">
@@ -90,7 +91,7 @@ foreach ($formula_groups as $formulaGroup) {
 
     <div id="unifiedFormulaList" class="unified-formula-list" data-collapse-variants="<?= $collapseFamilyVariants ? '1' : '0' ?>">
         <?php foreach ($formula_groups as $group): ?>
-            <section class="unified-product-card formula-sticky-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>">
+            <section class="unified-product-card formula-sticky-card" data-product-search="<?= htmlspecialchars($group['search_name'], ENT_QUOTES, 'UTF-8') ?>" data-variant-count="<?= (int) $group['variant_count'] ?>">
                 <header class="unified-product-header">
                     <div>
                         <strong><?= htmlspecialchars($group['product_name']) ?></strong>
@@ -211,6 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!list || !search) return;
 
     const groups = Array.from(list.querySelectorAll('.unified-product-card'));
+    const originalOrder = new Map(groups.map((group, index) => [group, index]));
     const collapseVariants = list.dataset.collapseVariants === '1';
     const filterButtons = Array.from(document.querySelectorAll('[data-variant-filter]'));
     const countLabel = document.getElementById('unifiedFormulaCount');
@@ -275,7 +277,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const order = (a.dataset.productSearch || '').localeCompare(b.dataset.productSearch || '', 'id', {sensitivity: 'base'});
             return sortKey === 'name-desc' ? -order : order;
         });
-        else if (sortKey === 'variants-desc') matchingGroups.sort((a, b) => Number(b.querySelectorAll('.unified-variant-row:not([hidden])').length) - Number(a.querySelectorAll('.unified-variant-row:not([hidden])').length));
+        else if (sortKey === 'variants-asc' || sortKey === 'variants-desc') {
+            const direction = sortKey === 'variants-asc' ? 1 : -1;
+            matchingGroups.sort((a, b) => {
+                const countOrder = (Number(a.dataset.variantCount) - Number(b.dataset.variantCount)) * direction;
+                return countOrder || originalOrder.get(a) - originalOrder.get(b);
+            });
+        }
         const pageSize = Number(pageSizeSelect.value);
         const pageCount = Math.max(1, Math.ceil(matchingGroups.length / pageSize));
         currentPage = Math.min(currentPage, pageCount);

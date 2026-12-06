@@ -88,12 +88,15 @@ class SalesForecastController extends Controller
         string $source,
         int $id,
         string $period,
-        ?BigQueryService $bigQueryService = null
+        ?BigQueryService $bigQueryService = null,
+        ?string $returnTo = null
     ): array
     {
         if ($id < 1 || ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
             throw new \RuntimeException('Data detail tidak valid.');
         }
+
+        $backUrl = self::resolveDetailBackUrl($returnTo, $source, $period);
 
         if ($source === 'forecast') {
             $monthColumn = 'm'.(int) substr($period, 5, 2);
@@ -171,6 +174,7 @@ class SalesForecastController extends Controller
 
             return [
                 'source' => 'forecast',
+                'back_url' => $backUrl,
                 'forecast_months' => array_values(array_unique($forecastMonths)),
                 'forecast_month_data' => $forecastMonthData,
                 'realization_month_data' => $realizationMonthData,
@@ -204,10 +208,73 @@ class SalesForecastController extends Controller
                 throw new \RuntimeException('Data dokumen sales tidak ditemukan.');
             }
 
-            return ['source' => 'sales', 'record' => $record];
+            return ['source' => 'sales', 'back_url' => $backUrl, 'record' => $record];
         }
 
         throw new \RuntimeException('Jenis data tidak valid.');
+    }
+
+    public static function resolveDetailBackUrl(?string $returnTo, string $source, string $period): string
+    {
+        if ($returnTo !== null) {
+            $parts = parse_url($returnTo);
+            if (
+                is_array($parts)
+                && ($parts['path'] ?? null) === '/forecast-sales'
+                && ! isset($parts['scheme'])
+                && ! isset($parts['host'])
+                && ! isset($parts['user'])
+                && ! isset($parts['pass'])
+                && ! isset($parts['port'])
+                && isset($parts['query'])
+            ) {
+                parse_str($parts['query'], $query);
+                $section = $query['section'] ?? null;
+                $year = $query['year'] ?? null;
+                if (
+                    is_string($section)
+                    && in_array($section, ['needs', 'history'], true)
+                    && is_string($year)
+                    && preg_match('/^\d{4}$/', $year)
+                    && (int) $year >= 2000
+                    && (int) $year <= 2100
+                ) {
+                    $backQuery = ['section' => $section, 'year' => (int) $year];
+
+                    foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page'] as $key) {
+                        if (! isset($query[$key]) || ! is_string($query[$key])) {
+                            continue;
+                        }
+
+                        $value = $query[$key];
+                        if ($key === 'product_id' && ctype_digit($value) && (int) $value > 0) {
+                            $backQuery[$key] = (int) $value;
+                        } elseif ($key === 'source' && in_array($value, ['all', 'sales', 'forecast'], true)) {
+                            $backQuery[$key] = $value;
+                        } elseif (in_array($key, ['period_start', 'period_end'], true)
+                            && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+                            $backQuery[$key] = $value;
+                        } elseif ($key === 'search') {
+                            $backQuery[$key] = substr($value, 0, 100);
+                        } elseif ($key === 'page' && ctype_digit($value) && (int) $value > 0) {
+                            $backQuery[$key] = (int) $value;
+                        }
+                    }
+
+                    return '/forecast-sales?'.http_build_query($backQuery);
+                }
+            }
+        }
+
+        $backQuery = [
+            'section' => 'needs',
+            'year' => (int) substr($period, 0, 4),
+            'period_start' => $period,
+            'period_end' => $period,
+            'source' => $source === 'sales' ? 'all' : 'forecast',
+        ];
+
+        return '/forecast-sales?'.http_build_query($backQuery);
     }
 
     public static function index(

@@ -2,13 +2,12 @@
 $record = $record ?? [];
 $isForecast = ($source ?? '') === 'forecast';
 $pageTitle = $isForecast ? 'Detail Forecast Sales' : 'Detail Dokumen Sales';
-$backYear = (int) substr((string) ($record['period'] ?? $record['sale_month'] ?? date('Y-m')), 0, 4);
 $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 @endphp
 @include('layouts.header')
 
 <div class="<?= $isForecast ? 'material-detail-page forecast-detail-page' : 'container-fluid py-4 forecast-detail-page' ?> <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
-    <a href="/forecast-sales?section=needs&amp;year=<?= $backYear ?>" class="<?= $isForecast ? 'material-detail-back' : 'btn btn-outline-secondary btn-sm mb-3' ?>">
+    <a href="<?= $escape($back_url ?? '/forecast-sales') ?>" class="<?= $isForecast ? 'material-detail-back' : 'btn btn-outline-secondary btn-sm mb-3' ?>">
         <i class="fas fa-arrow-left me-1"></i> Kembali ke Sales &amp; Forecast
     </a>
 
@@ -192,7 +191,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
 
         <?php if ($editing): ?>
             <div class="forecast-detail-card forecast-edit-toolbar">
-                <div><strong><i class="fas fa-pen text-primary me-2"></i>Mode Edit</strong><div class="small text-muted">Kolom evaluasi dihitung otomatis. Simpan untuk menerapkan perubahan.</div></div>
+                <div><strong><i class="fas fa-pen text-primary me-2"></i>Edit Data</strong><div class="small text-muted">Klik Simpan Perubahan untuk memperbarui data.</div></div>
                 <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="/forecast-sales/detail?source=forecast&amp;id=<?= $forecastId ?>&amp;period=<?= urlencode($periodValue) ?>">Batal</a><button class="btn btn-success" type="submit"><i class="fas fa-check me-1"></i>Simpan Perubahan</button></div>
             </div>
         <?php endif; ?>

@@ -10,7 +10,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
     <div>
         <h3 class="fw-bold mb-1 text-dark">Persediaan Stok Bahan Baku (Raw Material)</h3>
         <p class="text-muted small mb-0">
-            Mengelola informasi bahan baku, ketersediaan stok, batas minimum persediaan, waktu tunggu pengadaan (lead time), serta harga acuan untuk mendukung perencanaan kebutuhan dan pengadaan bahan baku.
+            Mengelola informasi bahan baku, ketersediaan stok, waktu tunggu pengadaan (lead time).
         </p>
 </div>
     <div class="d-flex flex-wrap gap-2">
@@ -26,7 +26,34 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
 <div class="finish-product-toolbar">
     <div class="finish-product-search-row">
         <div class="finish-product-search"><i class="fas fa-search" aria-hidden="true"></i><input type="search" id="rawMasterSearch" placeholder="Cari bahan, kode, vendor, atau kategori" aria-label="Cari raw material"></div>
-        <div class="finish-product-sort"><select id="rawMasterSort" aria-label="Urutkan raw material"><option value="all">Semua Data</option><option value="name-asc">Nama (A-Z)</option><option value="name-desc">Nama (Z-A)</option><option value="stock-desc">Stok terbanyak</option></select></div>
+        <div class="finish-product-sort">
+            <select id="rawMasterSort" aria-label="Urutkan raw material">
+                <option value="all">Semua Data</option>
+                <optgroup label="Nama Material">
+                    <option value="name-asc">Alfabetis A-Z</option>
+                    <option value="name-desc">Alfabetis Z-A</option>
+                </optgroup>
+                <optgroup label="Stok Tersedia">
+                    <option value="stock-asc">Terendah</option>
+                    <option value="stock-desc">Tertinggi</option>
+                </optgroup>
+                <optgroup label="Status Persediaan">
+                    <option value="status">Kelompokkan berdasarkan status</option>
+                </optgroup>
+                <optgroup label="Minimum Stok">
+                    <option value="minimum-asc">Terkecil</option>
+                    <option value="minimum-desc">Terbesar</option>
+                </optgroup>
+                <optgroup label="Lead Time">
+                    <option value="lead-time-asc">Tercepat</option>
+                    <option value="lead-time-desc">Terlama</option>
+                </optgroup>
+                <optgroup label="Harga Satuan">
+                    <option value="price-asc">Termurah</option>
+                    <option value="price-desc">Termahal</option>
+                </optgroup>
+            </select>
+        </div>
     </div>
     <div class="finish-product-filters" role="group" aria-label="Filter raw material">
         <button type="button" class="finish-product-filter is-active" data-master-filter="all" aria-pressed="true">Semua <span><?= count($materials) ?></span></button>
@@ -80,7 +107,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                             $rawLow = in_array($m['stock_status'] ?? '', ['Kritis', 'Waspada'], true);
                             $rawMinUnset = (float) ($m['minimum_stock'] ?? 0) <= 0;
                         ?>
-                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= (float) $m['available_stock'] ?>">
+                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= is_numeric($m['available_stock'] ?? null) ? (float) $m['available_stock'] : '' ?>" data-minimum-stock="<?= is_numeric($m['minimum_stock'] ?? null) ? (float) $m['minimum_stock'] : '' ?>" data-lead-time="<?= is_numeric($vendor['lead_time_days'] ?? null) ? (float) $vendor['lead_time_days'] : '' ?>" data-unit-cost="<?= is_numeric($m['unit_cost'] ?? null) ? (float) $m['unit_cost'] : '' ?>" data-stock-status="<?= htmlspecialchars((string) ($m['stock_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                             <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($m['code']) ?></td>
                             <td>
                                 <div class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></div>
@@ -143,15 +170,53 @@ document.addEventListener('DOMContentLoaded', () => {
     const originalOrder = new Map(rows.map((row, index) => [row, index]));
     const noResults = document.getElementById('rawMasterNoResults');
     let filter = 'all', page = 1;
+    const numericSorts = {
+        'stock-asc': ['stock', 1],
+        'stock-desc': ['stock', -1],
+        'minimum-asc': ['minimumStock', 1],
+        'minimum-desc': ['minimumStock', -1],
+        'lead-time-asc': ['leadTime', 1],
+        'lead-time-desc': ['leadTime', -1],
+        'price-asc': ['unitCost', 1],
+        'price-desc': ['unitCost', -1],
+    };
     function update() {
         const query = search.value.trim().toLowerCase();
         const matches = rows.filter(row => {
             const filterMatch = filter === 'all' || (filter === 'low-stock' && row.dataset.lowStock === '1') || (filter === 'minimum-unset' && row.dataset.minimumUnset === '1');
             return filterMatch && (`${row.dataset.search || ''} ${row.textContent}`).toLowerCase().includes(query);
         });
-        if (sort.value === 'stock-desc') matches.sort((a, b) => Number(b.dataset.stock) - Number(a.dataset.stock));
-        else if (sort.value !== 'all') matches.sort((a, b) => { const order = (a.dataset.name || '').localeCompare(b.dataset.name || '', 'id', {sensitivity: 'base'}); return sort.value === 'name-desc' ? -order : order; });
-        else matches.sort((a, b) => originalOrder.get(a) - originalOrder.get(b));
+        if (numericSorts[sort.value]) {
+            const [key, direction] = numericSorts[sort.value];
+            matches.sort((a, b) => {
+                const left = a.dataset[key] === '' ? NaN : Number(a.dataset[key]);
+                const right = b.dataset[key] === '' ? NaN : Number(b.dataset[key]);
+                const leftValid = Number.isFinite(left), rightValid = Number.isFinite(right);
+                if (!leftValid || !rightValid) {
+                    if (leftValid !== rightValid) return leftValid ? -1 : 1;
+                    return originalOrder.get(a) - originalOrder.get(b);
+                }
+                return (left - right) * direction || originalOrder.get(a) - originalOrder.get(b);
+            });
+        } else if (sort.value === 'status') {
+            const statusOrder = {Kritis: 0, Waspada: 1, Aman: 2};
+            matches.sort((a, b) => {
+                const left = statusOrder[a.dataset.stockStatus] ?? 3;
+                const right = statusOrder[b.dataset.stockStatus] ?? 3;
+                if (left !== right) return left - right;
+                if (left === 3 && a.dataset.stockStatus !== b.dataset.stockStatus) {
+                    return (a.dataset.stockStatus || '').localeCompare(b.dataset.stockStatus || '', 'id', {sensitivity: 'base'});
+                }
+                return originalOrder.get(a) - originalOrder.get(b);
+            });
+        } else if (sort.value === 'name-asc' || sort.value === 'name-desc') {
+            matches.sort((a, b) => {
+                const order = (a.dataset.name || '').localeCompare(b.dataset.name || '', 'id', {sensitivity: 'base'});
+                return (sort.value === 'name-desc' ? -order : order) || originalOrder.get(a) - originalOrder.get(b);
+            });
+        } else {
+            matches.sort((a, b) => originalOrder.get(a) - originalOrder.get(b));
+        }
         const pageSize = Number(size.value), pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
         page = Math.min(page, pageCount);
         const start = (page - 1) * pageSize, shown = new Set(matches.slice(start, start + pageSize));

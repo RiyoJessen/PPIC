@@ -11,6 +11,13 @@ $selectedForecastMonth = isset($period_start, $period_end)
     && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period_start)
     ? $period_start
     : '';
+$detailReturnQuery = ['section' => $activeSection, 'year' => (int) $year];
+foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page'] as $returnKey) {
+    if (isset($_GET[$returnKey]) && is_string($_GET[$returnKey])) {
+        $detailReturnQuery[$returnKey] = $_GET[$returnKey];
+    }
+}
+$detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 @endphp
 @include('layouts.header')
 
@@ -97,6 +104,9 @@ $selectedForecastMonth = isset($period_start, $period_end)
                         'period_end' => $monthValue,
                         'source' => $source_filter,
                     ];
+                    if ($selected_product_id !== null) {
+                        $monthQuery['product_id'] = (int) $selected_product_id;
+                    }
                     if ($search !== '') {
                         $monthQuery['search'] = $search;
                     }
@@ -138,7 +148,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
     <div class="px-3 px-md-4 pt-3 pb-4 border-bottom">
         <div class="mb-3 ps-2">
             <h6 class="fw-bold text-dark mb-1"><i class="fas fa-chart-column text-primary me-2"></i>Grafik Forecast &amp; Realisasi</h6>
-            <div class="small text-muted">Ringkasan tren sesuai periode dan produk yang dipilih.</div>
+
         </div>
         <?php if (empty($comparison_chart_realization_available) && !empty($comparison_chart_realization_status_message)): ?>
             <div class="alert alert-warning py-2 small" role="status">
@@ -170,6 +180,9 @@ $selectedForecastMonth = isset($period_start, $period_end)
         <form method="GET" action="/forecast-sales" class="row g-2">
             <input type="hidden" name="section" value="needs">
             <input type="hidden" name="year" value="<?= (int)$year ?>">
+            <?php if ($selected_product_id !== null): ?>
+                <input type="hidden" name="product_id" value="<?= (int)$selected_product_id ?>">
+            <?php endif; ?>
             <?php if (!empty($period_start)): ?>
                 <input type="hidden" name="period_start" value="<?= htmlspecialchars($period_start) ?>">
             <?php endif; ?>
@@ -225,7 +238,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                             </td>
                             <td class="text-center">
                                 <div class="d-flex justify-content-center align-items-center gap-1">
-                                    <a href="/forecast-sales/detail?source=<?= urlencode($row['source']) ?>&id=<?= (int)$row['id'] ?>&period=<?= urlencode($row['period']) ?>" class="btn btn-outline-secondary btn-sm py-1">Detail</a>
+                                    <a href="/forecast-sales/detail?source=<?= urlencode($row['source']) ?>&id=<?= (int)$row['id'] ?>&period=<?= urlencode($row['period']) ?>&amp;return_to=<?= rawurlencode($detailReturnTo) ?>" class="btn btn-outline-secondary btn-sm py-1">Detail</a>
                                     <?php if ($row['source'] === 'sales'): ?>
                                         <div class="btn-group btn-group-sm">
                                             <?php if ($row['status'] === 'quotation'): ?>
@@ -372,7 +385,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
         <form method="GET" action="/forecast-sales" class="row g-3 align-items-end sales-history-filter-form">
             <input type="hidden" name="section" value="history">
             <input type="hidden" name="year" value="<?= (int)$year ?>">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-6 col-lg-3">
                 <label for="bigquerySalesSearch" class="form-label sales-history-filter-label">Nomor material atau nama produk</label>
                 <input
                     type="search"
@@ -384,7 +397,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     placeholder="Cari nomor material atau nama produk"
                 >
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-3 col-lg-2">
                 <label id="bigquerySalesStartDateLabel" for="bigquerySalesStartDate" class="form-label sales-history-filter-label">Periode mulai</label>
                 <div class="sales-history-date-picker" data-sales-date-picker data-date-role="start"
                      data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
@@ -437,7 +450,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     </div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-3 col-lg-2">
                 <label id="bigquerySalesEndDateLabel" for="bigquerySalesEndDate" class="form-label sales-history-filter-label">Periode sampai</label>
                 <div class="sales-history-date-picker sales-history-date-picker--end" data-sales-date-picker data-date-role="end"
                      data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
@@ -490,7 +503,27 @@ $selectedForecastMonth = isset($period_start, $period_end)
                     </div>
                 </div>
             </div>
-            <div class="col-12 col-md-2 d-flex gap-2">
+            <div class="col-12 col-md-6 col-lg-3">
+                <label for="bigquerySalesHistorySort" class="form-label sales-history-filter-label">Sort By</label>
+                <select
+                    id="bigquerySalesHistorySort"
+                    name="bq_sort"
+                    class="form-select form-select-sm sales-history-filter-control"
+                    aria-label="Urutkan riwayat penjualan"
+                    onchange="this.form.submit()"
+                >
+                    <option value="default" <?= $bq_history_sort === 'default' ? 'selected' : '' ?>>Urutan standar</option>
+                    <option value="product-asc" <?= $bq_history_sort === 'product-asc' ? 'selected' : '' ?>>Nama Produk A-Z</option>
+                    <option value="product-desc" <?= $bq_history_sort === 'product-desc' ? 'selected' : '' ?>>Nama Produk Z-A</option>
+                    <option value="customer-asc" <?= $bq_history_sort === 'customer-asc' ? 'selected' : '' ?>>Nama Pelanggan A-Z</option>
+                    <option value="customer-desc" <?= $bq_history_sort === 'customer-desc' ? 'selected' : '' ?>>Nama Pelanggan Z-A</option>
+                    <option value="quantity-asc" <?= $bq_history_sort === 'quantity-asc' ? 'selected' : '' ?>>Kuantitas KG Terendah</option>
+                    <option value="quantity-desc" <?= $bq_history_sort === 'quantity-desc' ? 'selected' : '' ?>>Kuantitas KG Tertinggi</option>
+                    <option value="revenue-asc" <?= $bq_history_sort === 'revenue-asc' ? 'selected' : '' ?>>Pendapatan Bersih Terendah</option>
+                    <option value="revenue-desc" <?= $bq_history_sort === 'revenue-desc' ? 'selected' : '' ?>>Pendapatan Bersih Tertinggi</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
                 <button type="submit" class="btn btn-primary btn-sm flex-grow-1 sales-history-filter-submit">
                     <i class="fas fa-magnifying-glass me-1"></i> Cari
                 </button>
@@ -500,16 +533,11 @@ $selectedForecastMonth = isset($period_start, $period_end)
             </div>
         </form>
     </div>
-    <div class="px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <?php
-        $bqFirstRow = $bq_history_total > 0
-            ? (($bq_history_page - 1) * $bq_history_per_page) + 1
-            : 0;
-        $bqLastRow = min($bq_history_page * $bq_history_per_page, $bq_history_total);
-        ?>
-
-
-    </div>
+    <?php
+    $bqFirstRow = $bq_history_total > 0
+        ? (($bq_history_page - 1) * $bq_history_per_page) + 1
+        : 0;
+    ?>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small" id="bigquerySalesHistoryTable">
             <thead class="table-light">
@@ -574,13 +602,14 @@ $selectedForecastMonth = isset($period_start, $period_end)
         <?php
         $bqPageStart = max(1, $bq_history_page - 2);
         $bqPageEnd = min($bq_history_last_page, $bq_history_page + 2);
-        $bqPageUrl = static function (int $pageNumber) use ($year, $bq_history_search, $bq_history_start_date, $bq_history_end_date): string {
+        $bqPageUrl = static function (int $pageNumber) use ($year, $bq_history_search, $bq_history_start_date, $bq_history_end_date, $bq_history_sort): string {
             return '/forecast-sales?' . http_build_query([
                 'section' => 'history',
                 'year' => (int)$year,
                 'bq_search' => $bq_history_search,
                 'bq_start_date' => $bq_history_start_date,
                 'bq_end_date' => $bq_history_end_date,
+                'bq_sort' => $bq_history_sort,
                 'bq_page' => $pageNumber,
             ]) . '#bigquerySalesHistory';
         };

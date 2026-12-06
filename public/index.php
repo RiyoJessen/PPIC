@@ -199,7 +199,8 @@ try {
                 isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
                 isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
                 null,
-                $historyDiagnosticId
+                $historyDiagnosticId,
+                isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null
             ));
             $historyRowsForView = $data['bq_history_rows'] ?? [];
             $historyStatus = ($data['bq_history_error'] ?? null) !== null
@@ -234,7 +235,8 @@ try {
         $source = isset($_GET['source']) && is_string($_GET['source']) ? $_GET['source'] : '';
         $id = isset($_GET['id']) && is_scalar($_GET['id']) ? (int) $_GET['id'] : 0;
         $period = isset($_GET['period']) && is_string($_GET['period']) ? $_GET['period'] : '';
-        $data = SalesForecastController::detail($source, $id, $period);
+        $returnTo = isset($_GET['return_to']) && is_string($_GET['return_to']) ? $_GET['return_to'] : null;
+        $data = SalesForecastController::detail($source, $id, $period, null, $returnTo);
         echo view('sales.detail', $data);
         exit;
     }

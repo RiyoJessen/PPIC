@@ -12,6 +12,18 @@ class SalesHistoryController extends Controller
 
     private const COUNT_FIRST_PAGE_THRESHOLD = 1000;
 
+    private const SORT_OPTIONS = [
+        'default',
+        'product-asc',
+        'product-desc',
+        'customer-asc',
+        'customer-desc',
+        'quantity-asc',
+        'quantity-desc',
+        'revenue-asc',
+        'revenue-desc',
+    ];
+
     private const DEFAULT_START_DATE = '2025-09-01';
 
     private const DEFAULT_END_DATE = '2026-09-30';
@@ -37,11 +49,13 @@ class SalesHistoryController extends Controller
         ?string $endDate = null,
         ?int $page = null,
         ?BigQueryService $service = null,
-        ?string $diagnosticId = null
+        ?string $diagnosticId = null,
+        ?string $sort = null
     ): array {
         $diagnosticId = $diagnosticId !== null && preg_match('/^[a-f0-9]{16}$/i', $diagnosticId)
             ? $diagnosticId
             : null;
+        $sort = in_array($sort, self::SORT_OPTIONS, true) ? $sort : 'default';
         $requestedStartDate = self::validateDate($startDate, 'Tanggal awal');
         $requestedEndDate = self::validateDate($endDate, 'Tanggal akhir');
 
@@ -68,7 +82,7 @@ class SalesHistoryController extends Controller
                     $diagnosticId ?? 'untracked'
                 ));
 
-                return self::emptyResult($search, '', '', true, null, $diagnosticId);
+                return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort);
             }
 
             $selectedStartDate = max(
@@ -148,14 +162,15 @@ class SalesHistoryController extends Controller
                 $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
                 $page = min($page, $lastPage);
                 $rows = $total > 0
-                    ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId)
+                    ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId, $sort)
                     : [];
             } else {
                 $rows = $service->getSalesHistoryPage(
                     $filters,
                     self::PER_PAGE,
                     ($page - 1) * self::PER_PAGE,
-                    $diagnosticId
+                    $diagnosticId,
+                    $sort
                 );
 
                 if (! empty($rows)) {
@@ -167,7 +182,7 @@ class SalesHistoryController extends Controller
                     $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
                     $page = min($page, $lastPage);
                     $rows = $total > 0
-                        ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId)
+                        ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId, $sort)
                         : [];
                 }
             }
@@ -213,6 +228,7 @@ class SalesHistoryController extends Controller
                 'bq_history_max_date' => $availableEndDate,
                 'bq_history_period_label' => self::formatPeriod($selectedStartDate, $selectedEndDate),
                 'bq_history_search' => $search,
+                'bq_history_sort' => $sort,
                 'bq_history_available' => true,
                 'bq_history_has_data' => true,
                 'bq_history_statistics_available' => $summary !== null,
@@ -235,7 +251,8 @@ class SalesHistoryController extends Controller
                 $selectedEndDate,
                 false,
                 'Data Riwayat Penjualan tidak berhasil dimuat dari BigQuery. Periksa koneksi ke sumber data atau coba lagi nanti.',
-                $diagnosticId
+                $diagnosticId,
+                $sort
             );
         }
     }
@@ -282,7 +299,8 @@ class SalesHistoryController extends Controller
         string $endDate,
         bool $available,
         ?string $error,
-        ?string $diagnosticId = null
+        ?string $diagnosticId = null,
+        string $sort = 'default'
     ): array {
         return [
             'bq_history_rows' => [],
@@ -297,6 +315,7 @@ class SalesHistoryController extends Controller
             'bq_history_max_date' => '',
             'bq_history_period_label' => self::formatPeriod($startDate, $endDate),
             'bq_history_search' => $search,
+            'bq_history_sort' => $sort,
             'bq_history_available' => $available,
             'bq_history_has_data' => false,
             'bq_history_statistics_available' => false,
