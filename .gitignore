@@ -25,3 +25,4 @@ yarn-error.log
 storage/app/credentials/
 storage/app/certs/
 /storage/framework/cache/
+/database/ppic.sqlite
