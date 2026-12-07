@@ -129,6 +129,11 @@ class Migration
             is_active INTEGER DEFAULT 1,
             source_formula_id INTEGER,
             notes TEXT,
+            created_by_name TEXT,
+            updated_by_name TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME,
+            change_note TEXT,
             FOREIGN KEY (product_id) REFERENCES products(id)
         );
 
@@ -324,11 +329,13 @@ SQL;
         self::ensureProductDataSourceColumn();
         self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
+        self::ensureFinishGoodProductionDateColumns();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
         self::ensureSalesForecastUpdatedByNameColumn();
         self::ensureFormulaSourceColumns();
+        self::ensureBomInformationColumns();
         self::ensureMaterialSuppliersTable();
         self::removeLegacyMaterialThresholdColumns();
         self::removeLegacyPurchasingSchema();
@@ -448,6 +455,11 @@ SQL;
             is_active TINYINT DEFAULT 1,
             source_formula_id INT NULL,
             notes TEXT,
+            created_by_name VARCHAR(120) NULL,
+            updated_by_name VARCHAR(120) NULL,
+            created_at DATETIME NULL,
+            updated_at DATETIME NULL,
+            change_note TEXT,
             FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -650,11 +662,13 @@ SQL;
         self::ensureProductDataSourceColumn();
         self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
+        self::ensureFinishGoodProductionDateColumns();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
         self::ensureSalesForecastUpdatedByNameColumn();
         self::ensureFormulaSourceColumns();
+        self::ensureBomInformationColumns();
         self::ensureMaterialSuppliersTable();
         self::removeLegacyMaterialThresholdColumns();
         self::removeLegacyPurchasingSchema();
@@ -750,6 +764,8 @@ SQL;
                     bom_id INT NULL,
                     production_number VARCHAR(80),
                     produced_at DATETIME NOT NULL,
+                    production_started_at DATETIME NULL,
+                    production_finished_at DATETIME NULL,
                     quantity DECIMAL(14,2) NOT NULL,
                     unit VARCHAR(30) NOT NULL,
                     notes TEXT,
@@ -791,6 +807,8 @@ SQL;
                 bom_id INTEGER,
                 production_number TEXT,
                 produced_at DATETIME NOT NULL,
+                production_started_at DATETIME,
+                production_finished_at DATETIME,
                 quantity REAL NOT NULL,
                 unit TEXT NOT NULL,
                 notes TEXT,
@@ -827,6 +845,37 @@ SQL;
             CREATE INDEX IF NOT EXISTS idx_product_stock_movement_product_date
             ON product_stock_movements (product_id, movement_at)
         ');
+    }
+
+    private static function ensureFinishGoodProductionDateColumns(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            foreach ([
+                'production_started_at' => 'DATETIME NULL',
+                'production_finished_at' => 'DATETIME NULL',
+            ] as $name => $definition) {
+                $column = Database::selectOne("
+                    SELECT COUNT(*) AS column_count
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'product_production_histories'
+                      AND COLUMN_NAME = :column_name
+                ", ['column_name' => $name]);
+                if ((int) ($column['column_count'] ?? 0) === 0) {
+                    Database::statement("ALTER TABLE product_production_histories ADD COLUMN {$name} {$definition}");
+                }
+            }
+
+            return;
+        }
+
+        $columns = Database::select('PRAGMA table_info(product_production_histories)');
+        $existing = array_fill_keys(array_column($columns, 'name'), true);
+        foreach (['production_started_at', 'production_finished_at'] as $name) {
+            if (! isset($existing[$name])) {
+                Database::statement("ALTER TABLE product_production_histories ADD COLUMN {$name} DATETIME");
+            }
+        }
     }
 
     private static function ensureSalesForecastMethodColumn(): void
@@ -885,6 +934,50 @@ SQL;
         $existing = array_fill_keys(array_column($columns, 'name'), true);
         if (! isset($existing['updated_by_name'])) {
             Database::statement('ALTER TABLE sales_forecasts ADD COLUMN updated_by_name TEXT');
+        }
+    }
+
+    private static function ensureBomInformationColumns(): void
+    {
+        $columns = [
+            'created_by_name' => 'VARCHAR(120) NULL',
+            'updated_by_name' => 'VARCHAR(120) NULL',
+            'created_at' => 'DATETIME NULL',
+            'updated_at' => 'DATETIME NULL',
+            'change_note' => 'TEXT NULL',
+        ];
+
+        if (AppConfig::getDbDriver() === 'mysql') {
+            foreach ($columns as $name => $definition) {
+                $column = Database::selectOne("
+                    SELECT COUNT(*) AS column_count
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'boms'
+                      AND COLUMN_NAME = :column_name
+                ", ['column_name' => $name]);
+                if ((int) ($column['column_count'] ?? 0) === 0) {
+                    Database::statement("ALTER TABLE boms ADD COLUMN {$name} {$definition}");
+                }
+            }
+
+            return;
+        }
+
+        $existingColumns = array_fill_keys(
+            array_column(Database::select('PRAGMA table_info(boms)'), 'name'),
+            true
+        );
+        foreach ([
+            'created_by_name' => 'TEXT',
+            'updated_by_name' => 'TEXT',
+            'created_at' => 'DATETIME',
+            'updated_at' => 'DATETIME',
+            'change_note' => 'TEXT',
+        ] as $name => $definition) {
+            if (! isset($existingColumns[$name])) {
+                Database::statement("ALTER TABLE boms ADD COLUMN {$name} {$definition}");
+            }
         }
     }
 

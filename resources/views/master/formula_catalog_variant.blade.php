@@ -14,6 +14,19 @@ $statusClasses = [
     'needs_review' => 'is-unmapped',
 ];
 $hasSourceQuantities = count(array_filter($variant['items'], static fn (array $item): bool => $item['quantity'] !== null)) > 0;
+$bomInfo = $bom_info ?? null;
+$createdBy = trim((string) ($bomInfo['created_by_name'] ?? '')) ?: 'Tidak tersedia';
+$updatedBy = trim((string) ($bomInfo['updated_by_name'] ?? '')) ?: 'Belum ada perubahan';
+$lastUpdated = !empty($bomInfo['updated_at'])
+    ? date('d-m-Y H:i', strtotime($bomInfo['updated_at']))
+    : (!empty($bomInfo['created_at'])
+        ? date('d-m-Y H:i', strtotime($bomInfo['created_at']))
+        : 'Tidak tersedia');
+$changeNote = trim((string) ($bomInfo['change_note'] ?? ''));
+if ($changeNote === '' && $bomInfo) {
+    $changeNote = trim((string) ($bomInfo['notes'] ?? ''));
+}
+$changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
 @endphp
 @include('layouts.header')
 
@@ -53,6 +66,45 @@ $hasSourceQuantities = count(array_filter($variant['items'], static fn (array $i
         <div>
             <span>Baris workbook</span>
             <strong><?= $variant['source_row'] !== null ? (int) $variant['source_row'] : 'Tidak tersedia' ?></strong>
+        </div>
+    </section>
+
+    <section class="material-detail-section formula-information-section">
+        <div class="material-detail-section-heading">
+            <div>
+                <h2>Informasi Data</h2>
+                <p>Riwayat sumber dan perubahan data formula.</p>
+            </div>
+        </div>
+        <div class="formula-info-panel">
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="fas fa-user"></i></span>
+                <div>
+                    <div class="formula-info-label">Dibuat oleh</div>
+                    <div class="fw-semibold"><?= htmlspecialchars($createdBy) ?></div>
+                </div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="far fa-clock"></i></span>
+                <div>
+                    <div class="formula-info-label">Update terakhir</div>
+                    <div class="fw-semibold"><?= htmlspecialchars($lastUpdated) ?></div>
+                </div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="fas fa-user-pen"></i></span>
+                <div>
+                    <div class="formula-info-label">Diubah oleh</div>
+                    <div class="fw-semibold"><?= htmlspecialchars($updatedBy) ?></div>
+                </div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="far fa-sticky-note"></i></span>
+                <div class="flex-grow-1">
+                    <div class="formula-info-label">Catatan</div>
+                    <div class="fw-semibold"><?= nl2br(htmlspecialchars($changeNote)) ?></div>
+                </div>
+            </div>
         </div>
     </section>
 

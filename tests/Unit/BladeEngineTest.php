@@ -158,4 +158,5 @@ class BladeEngineTest extends TestCase
         self::assertSame(2, preg_match_all('/<button\b[^>]*\bdata-calendar-clear\b[^>]*>.*?<\/button>/s', $template));
         self::assertStringContainsString('sales-history-date-control', $template);
     }
+
 }

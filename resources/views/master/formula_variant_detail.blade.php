@@ -13,6 +13,18 @@ $itemCount = count($items);
 $statusLabel = $bom
     ? ((int) $bom['is_active'] === 1 ? 'BOM aktif' : 'Alternatif / draf')
     : 'Formula katalog';
+$createdBy = trim((string) ($bom['created_by_name'] ?? '')) ?: 'Tidak tersedia';
+$updatedBy = trim((string) ($bom['updated_by_name'] ?? '')) ?: 'Belum ada perubahan';
+$lastUpdated = !empty($bom['updated_at'])
+    ? date('d-m-Y H:i', strtotime($bom['updated_at']))
+    : (!empty($bom['created_at'])
+        ? date('d-m-Y H:i', strtotime($bom['created_at']))
+        : 'Tidak tersedia');
+$changeNote = trim((string) ($bom['change_note'] ?? ''));
+if ($changeNote === '' && $bom) {
+    $changeNote = trim((string) ($bom['notes'] ?? ''));
+}
+$changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
 @endphp
 @include('layouts.header')
 
@@ -65,6 +77,33 @@ $statusLabel = $bom
             </section>
         </section>
     <?php endif; ?>
+
+    <section class="material-detail-section formula-information-section">
+        <div class="material-detail-section-heading">
+            <div>
+                <h2>Informasi Data</h2>
+                <p>Riwayat sumber dan perubahan data formula ini.</p>
+            </div>
+        </div>
+        <div class="formula-info-panel">
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="fas fa-user"></i></span>
+                <div><div class="formula-info-label">Dibuat oleh</div><div class="fw-semibold"><?= htmlspecialchars($createdBy) ?></div></div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="far fa-clock"></i></span>
+                <div><div class="formula-info-label">Update terakhir</div><div class="fw-semibold"><?= htmlspecialchars($lastUpdated) ?></div></div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="fas fa-user-pen"></i></span>
+                <div><div class="formula-info-label">Diubah oleh</div><div class="fw-semibold"><?= htmlspecialchars($updatedBy) ?></div></div>
+            </div>
+            <div class="formula-info-row">
+                <span class="formula-info-icon"><i class="far fa-sticky-note"></i></span>
+                <div class="flex-grow-1"><div class="formula-info-label">Catatan</div><div class="fw-semibold"><?= nl2br(htmlspecialchars($changeNote)) ?></div></div>
+            </div>
+        </div>
+    </section>
 
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
@@ -151,7 +190,7 @@ $statusLabel = $bom
             <div class="table-responsive">
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
-                        <tr><th>Nomat</th><th>Produk</th><th>Pelanggan</th><th>Finish Good di sistem</th><th>BOM aktif</th></tr>
+                        <tr><th>Nomor material</th><th>Produk</th><th>Pelanggan</th><th>Finish Good di sistem</th><th>BOM aktif</th></tr>
                     </thead>
                     <tbody>
                         <?php if (empty($product_relations)): ?>
@@ -173,11 +212,6 @@ $statusLabel = $bom
         </div>
     </section>
 
-    <?php if ($bom && !empty($bom['notes'])): ?>
-        <section class="material-detail-section">
-            <div class="alert alert-light border mb-0"><strong>Catatan:</strong> <?= nl2br(htmlspecialchars($bom['notes'])) ?></div>
-        </section>
-    <?php endif; ?>
 </div>
 
 @include('layouts.footer')

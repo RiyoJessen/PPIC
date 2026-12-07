@@ -525,6 +525,8 @@ class MasterController extends Controller
             }
 
             Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
+            $bomAuditNow = date('Y-m-d H:i:s');
+            $bomCreatorName = $_SESSION['user_name'] ?? 'R&D Specialist';
             $bomId = Database::insert('boms', [
                 'product_id' => $productId,
                 'version' => $version,
@@ -532,6 +534,9 @@ class MasterController extends Controller
                 'unit' => $unit,
                 'is_active' => 1,
                 'notes' => $notes,
+                'created_by_name' => $bomCreatorName,
+                'created_at' => $bomAuditNow,
+                'change_note' => $notes,
             ]);
 
             foreach ($validItems as $item) {
@@ -915,6 +920,8 @@ class MasterController extends Controller
         Database::beginTransaction();
         try {
             Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
+            $bomAuditNow = date('Y-m-d H:i:s');
+            $bomCreatorName = $_SESSION['user_name'] ?? 'R&D Specialist';
             $bomId = Database::insert('boms', [
                 'product_id' => $productId,
                 'version' => $version,
@@ -922,6 +929,9 @@ class MasterController extends Controller
                 'unit' => $product['unit'],
                 'is_active' => 1,
                 'notes' => 'Formula dimasukkan manual dari halaman Finish Good; persentase tidak dinormalisasi.',
+                'created_by_name' => $bomCreatorName,
+                'created_at' => $bomAuditNow,
+                'change_note' => 'Formula dimasukkan manual dari halaman Finish Good.',
             ]);
 
             foreach ($validItems as $item) {
@@ -1003,6 +1013,11 @@ class MasterController extends Controller
             try {
                 Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
                 Database::update('boms', ['is_active' => 1], 'id = :id', ['id' => $existingLinkedBom['id']]);
+                Database::update('boms', [
+                    'updated_by_name' => $_SESSION['user_name'] ?? 'R&D Specialist',
+                    'updated_at' => date('Y-m-d H:i:s'),
+                    'change_note' => 'Formula katalog diaktifkan kembali.',
+                ], 'id = :id', ['id' => $existingLinkedBom['id']]);
                 Database::insert('audit_logs', [
                     'user_id' => $userId,
                     'action' => 'ACTIVATE_CATALOG_FORMULA',
@@ -1056,6 +1071,8 @@ class MasterController extends Controller
         Database::beginTransaction();
         try {
             Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
+            $bomAuditNow = date('Y-m-d H:i:s');
+            $bomCreatorName = $_SESSION['user_name'] ?? 'R&D Specialist';
             $bomId = Database::insert('boms', [
                 'product_id' => $productId,
                 'version' => $formula['formula_code'],
@@ -1064,6 +1081,9 @@ class MasterController extends Controller
                 'is_active' => 1,
                 'source_formula_id' => $formulaId,
                 'notes' => 'Terhubung dari katalog formula Vaslina; komposisi asli tidak dinormalisasi.',
+                'created_by_name' => $bomCreatorName,
+                'created_at' => $bomAuditNow,
+                'change_note' => 'Terhubung dari katalog formula Vaslina.',
             ]);
 
             foreach ($validItems as $item) {
@@ -1522,9 +1542,28 @@ class MasterController extends Controller
             throw new \InvalidArgumentException('Varian formula tidak ditemukan.');
         }
 
+        $bomInfo = null;
+        $formulaCode = trim((string) ($variant['formula_code'] ?? ''));
+        if ($formulaCode !== '') {
+            $formula = Database::selectOne(
+                'SELECT id FROM formula_catalog WHERE formula_code = :formula_code LIMIT 1',
+                ['formula_code' => $formulaCode]
+            );
+            if ($formula) {
+                $bomInfo = Database::selectOne(
+                    'SELECT b.* FROM boms b
+                     WHERE b.source_formula_id = :formula_id
+                     ORDER BY b.updated_at DESC, b.created_at DESC, b.id DESC
+                     LIMIT 1',
+                    ['formula_id' => (int) $formula['id']]
+                );
+            }
+        }
+
         return [
             'variant' => $variant,
             'return_to_boms' => $returnToBoms,
+            'bom_info' => $bomInfo,
         ];
     }
 
@@ -1821,6 +1860,11 @@ class MasterController extends Controller
 
             Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
             Database::update('boms', ['is_active' => 1], 'id = :id', ['id' => $sourceBomId]);
+            Database::update('boms', [
+                'updated_by_name' => $_SESSION['user_name'] ?? 'R&D Specialist',
+                'updated_at' => date('Y-m-d H:i:s'),
+                'change_note' => 'Formula alternatif tersimpan diaktifkan kembali.',
+            ], 'id = :id', ['id' => $sourceBomId]);
 
             $prodName = $product['name'];
             $version = (string) $sourceBom['version'];

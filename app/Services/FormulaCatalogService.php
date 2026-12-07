@@ -107,6 +107,9 @@ class FormulaCatalogService
                         'is_active' => 0,
                         'source_formula_id' => $formulaId,
                         'notes' => 'BOM otomatis dari katalog formula Vaslina; komposisi sumber tidak dinormalisasi.',
+                        'created_by_name' => 'Sistem / Katalog',
+                        'created_at' => date('Y-m-d H:i:s'),
+                        'change_note' => 'Dibuat otomatis dari katalog formula.',
                     ]);
                     foreach ($mappedItems as $item) {
                         Database::insert('bom_items', [
@@ -149,6 +152,11 @@ class FormulaCatalogService
             try {
                 Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
                 Database::update('boms', ['is_active' => 1], 'id = :id', ['id' => $latestBomId]);
+                Database::update('boms', [
+                    'updated_by_name' => 'Sistem / Katalog',
+                    'updated_at' => date('Y-m-d H:i:s'),
+                    'change_note' => 'Sinkronisasi katalog formula.',
+                ], 'id = :id', ['id' => $latestBomId]);
 
                 if ($syncState) {
                     Database::update(
