@@ -197,8 +197,9 @@ class SalesForecastController extends Controller
 
         if ($source === 'sales') {
             $record = Database::selectOne(
-                'SELECT sh.doc_number, sh.doc_type, sh.sale_month, sh.customer_name,
-                        sh.total_amount, sh.notes, p.code AS product_code
+                'SELECT sh.id, sh.product_id, sh.doc_number, sh.doc_type, sh.sale_month,
+                        sh.customer_name, sh.quantity, sh.total_amount, sh.status, sh.notes,
+                        p.code AS product_code, p.name AS product_name, p.unit AS product_unit
                  FROM sales_histories sh
                  JOIN products p ON p.id = sh.product_id
                  WHERE sh.id = :id AND sh.sale_month = :period',
@@ -208,7 +209,39 @@ class SalesForecastController extends Controller
                 throw new \RuntimeException('Data dokumen sales tidak ditemukan.');
             }
 
-            return ['source' => 'sales', 'back_url' => $backUrl, 'record' => $record];
+            $documents = Database::select("
+                SELECT sh.id, sh.doc_number, sh.doc_type, sh.customer_name,
+                       sh.quantity, sh.total_amount, sh.status
+                FROM sales_histories sh
+                WHERE sh.product_id = :product_id
+                  AND sh.sale_month = :period
+                  AND (sh.doc_type IN ('quotation', 'sales_order') OR sh.status IN ('quotation', 'confirmed_so'))
+                ORDER BY sh.sale_month DESC, sh.id DESC
+            ", [
+                'product_id' => (int) $record['product_id'],
+                'period' => $period,
+            ]);
+            $salesSummaryQuantity = 0.0;
+            $salesSummaryTotal = 0.0;
+            $documentTypes = [];
+            foreach ($documents as $document) {
+                $salesSummaryQuantity += (float) $document['quantity'];
+                $salesSummaryTotal += (float) $document['total_amount'];
+                $documentType = $document['doc_type'] === 'sales_order' || $document['status'] === 'confirmed_so'
+                    ? 'sales_order'
+                    : 'quotation';
+                $documentTypes[$documentType] = true;
+            }
+
+            return [
+                'source' => 'sales',
+                'back_url' => $backUrl,
+                'record' => $record,
+                'sales_documents' => $documents,
+                'sales_summary_quantity' => $salesSummaryQuantity,
+                'sales_summary_total' => $salesSummaryTotal,
+                'sales_document_types' => array_keys($documentTypes),
+            ];
         }
 
         throw new \RuntimeException('Jenis data tidak valid.');

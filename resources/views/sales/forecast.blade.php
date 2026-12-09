@@ -215,13 +215,14 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     <th class="text-center">No.</th>
                     <th>Nomor Produk</th>
                     <th>Nama Produk</th>
-                    <th class="text-end">Forecast (Kg)</th>
+                    <th>Sumber Data</th>
+                    <th class="text-end">Kuantitas (Kg)</th>
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($combined_rows)): ?>
-                    <tr><td colspan="5" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan filter.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan filter.</td></tr>
                 <?php else: ?>
                     <?php foreach ($combined_rows as $rowIndex => $row): ?>
                         <tr>
@@ -233,6 +234,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                                     <div class="small text-muted"><?= htmlspecialchars($row['customer_name']) ?></div>
                                 <?php endif; ?>
                             </td>
+                            <td class="text-nowrap"><?php if ($row['source'] === 'forecast'): ?>Forecast<?php elseif ($row['source'] === 'sales'): ?>Kebutuhan Sales<?php endif; ?></td>
                             <td class="text-end font-monospace fw-bold text-nowrap">
                                 <?= number_format((float)$row['quantity'], 0, ',', '.') ?>
                             </td>
@@ -548,9 +550,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     <th class="text-nowrap">Periode Penjualan</th>
                     <th class="text-nowrap">Kode Pelanggan</th>
                     <th>Nama Pelanggan</th>
-                    <th class="text-end text-nowrap">Kuantitas</th>
-                    <th class="text-nowrap">Satuan Transaksi</th>
-                    <th class="text-end text-nowrap">Kuantitas KG</th>
+                    <th class="text-end text-nowrap">Kuantitas (KG)</th>
                     <th class="text-end text-nowrap">Pendapatan Bersih</th>
                 </tr>
             </thead>
@@ -567,11 +567,11 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 ?>
                 <?php if ($bq_history_error !== null): ?>
                     <tr>
-                        <td colspan="10" class="text-center text-warning py-4" role="status"><?= htmlspecialchars($bq_history_error, ENT_QUOTES, 'UTF-8') ?></td>
+                        <td colspan="8" class="text-center text-warning py-4" role="status"><?= htmlspecialchars($bq_history_error, ENT_QUOTES, 'UTF-8') ?></td>
                     </tr>
                 <?php elseif (empty($bq_history_rows)): ?>
                     <tr>
-                        <td colspan="10" class="text-center text-muted py-4">Tidak ada data penjualan BigQuery yang sesuai dengan filter.</td>
+                        <td colspan="8" class="text-center text-muted py-4">Tidak ada data penjualan BigQuery yang sesuai dengan filter.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($bq_history_rows as $bqRowIndex => $bqRow): ?>
@@ -588,8 +588,6 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                             <td class="text-nowrap"><?= htmlspecialchars($bqPeriodLabel, ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['CUSTOMER'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars((string) ($bqRow['CUSTOMER_NAME'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                            <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['QTY_DELIVERED'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                            <td class="text-nowrap"><?= htmlspecialchars((string) ($bqRow['UN_INVOICE_QTY'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['QTY_DELIVERED_KG'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end font-monospace text-nowrap"><?= htmlspecialchars((string) ($bqRow['NET_REVENUE'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         </tr>

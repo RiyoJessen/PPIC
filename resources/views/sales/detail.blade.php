@@ -6,8 +6,8 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
 @endphp
 @include('layouts.header')
 
-<div class="<?= $isForecast ? 'material-detail-page forecast-detail-page' : 'container-fluid py-4 forecast-detail-page' ?> <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
-    <a href="<?= $escape($back_url ?? '/forecast-sales') ?>" class="<?= $isForecast ? 'material-detail-back' : 'btn btn-outline-secondary btn-sm mb-3' ?>">
+<div class="<?= $isForecast ? 'material-detail-page forecast-detail-page' : 'container-fluid py-4 sales-document-detail' ?> <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
+    <a href="<?= $escape($back_url ?? '/forecast-sales') ?>" class="<?= $isForecast ? 'material-detail-back' : 'sales-document-back' ?>">
         <i class="fas fa-arrow-left me-1"></i> Kembali ke Sales &amp; Forecast
     </a>
 
@@ -397,25 +397,208 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         </script>
         <?php endif; ?>
     <?php else: ?>
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white py-3">
-            <h5 class="fw-bold mb-0">
-                <i class="<?= $isForecast ? 'fas fa-chart-line text-primary' : 'fas fa-file-invoice text-primary' ?> me-2"></i>
-                <?= $isForecast ? 'Detail Forecast' : 'Detail Dokumen Sales' ?>
-            </h5>
-        </div>
-        <div class="card-body p-3 p-md-4">
-            <div class="row g-3">
-                    <div class="col-12 col-md-6"><div class="text-muted small">Dokumen</div><div class="fw-semibold"><?= $escape($record['doc_number'] ?? '') ?></div></div>
-                    <div class="col-12 col-md-6"><div class="text-muted small">Jenis</div><div class="fw-semibold"><?= ($record['doc_type'] ?? '') === 'sales_order' ? 'Sales Order (SO)' : 'Quotation' ?></div></div>
-                    <div class="col-12 col-md-6"><div class="text-muted small">Nomor material</div><div class="fw-semibold"><?= $escape($record['product_code'] ?? '') ?></div></div>
-                    <div class="col-12 col-md-6"><div class="text-muted small">Periode</div><div class="fw-semibold"><?= $escape($record['sale_month'] ?? '') ?></div></div>
-                    <div class="col-12 col-md-6"><div class="text-muted small">Pelanggan</div><div class="fw-semibold"><?= $escape($record['customer_name'] ?? '') ?></div></div>
-                    <div class="col-12 col-md-6"><div class="text-muted small">Total nilai</div><div class="fw-semibold">Rp <?= number_format((float) ($record['total_amount'] ?? 0), 0, ',', '.') ?></div></div>
-                    <div class="col-12"><div class="text-muted small">Catatan</div><div><?= nl2br($escape($record['notes'] ?: 'Tidak ada catatan.')) ?></div></div>
+    <?php
+    $saleMonth = (string) ($record['sale_month'] ?? '');
+    $saleMonthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $saleMonthIndex = (int) substr($saleMonth, 5, 2) - 1;
+    $saleMonthLabel = isset($saleMonthNames[$saleMonthIndex])
+        ? $saleMonthNames[$saleMonthIndex].' '.substr($saleMonth, 0, 4)
+        : $saleMonth;
+    $salesDocumentTypes = $sales_document_types ?? [];
+    $salesDocumentTypeLabels = [];
+    if (in_array('quotation', $salesDocumentTypes, true)) {
+        $salesDocumentTypeLabels[] = 'Quotation';
+    }
+    if (in_array('sales_order', $salesDocumentTypes, true)) {
+        $salesDocumentTypeLabels[] = 'Sales Order';
+    }
+    $salesDocumentTypeLabel = implode(' & ', $salesDocumentTypeLabels);
+    $salesDocuments = $sales_documents ?? [];
+    $salesSummaryQuantity = (float) ($sales_summary_quantity ?? 0);
+    $salesSummaryTotal = (float) ($sales_summary_total ?? 0);
+    ?>
+    <style>
+        .sales-document-detail { max-width: 980px; margin: 0 auto; color: #17233c; background: #f1f5fb; }
+        .sales-document-back { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: 1.1rem; color: #2454de; font-size: .82rem; text-decoration: none; }
+        .sales-document-back:hover { color: #173fb3; }
+        .sales-document-heading { display: flex; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid #dfe6f0; }
+        .sales-document-code { display: inline-block; padding: .3rem .6rem; border-radius: .55rem; background: #dceaff; color: #2563eb; font-size: .9rem; font-weight: 700; }
+        .sales-document-heading h1 { margin: .45rem 0 .4rem; color: #10233f; font-size: 1.45rem; font-weight: 750; }
+        .sales-document-meta { display: flex; flex-wrap: wrap; gap: .45rem; }
+        .sales-document-pill { display: inline-flex; align-items: center; padding: .28rem .65rem; border: 1px solid #d9e2f0; border-radius: 999px; background: #fff; color: #345071; font-size: .74rem; }
+        .sales-document-pill-period { border-color: #d7e6ff; background: #e4efff; color: #2454de; }
+        .sales-document-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin-bottom: 1.25rem; }
+        .sales-document-summary-card { min-width: 0; min-height: 78px; padding: .75rem .85rem; border: 1px solid #dce4ef; border-radius: .8rem; background: #fff; }
+        .sales-document-summary-card span { display: block; margin-bottom: .28rem; color: #62728c; font-size: .75rem; }
+        .sales-document-summary-card strong { display: block; min-height: 1.5rem; color: #10233f; font-size: 1.1rem; font-weight: 750; }
+        .sales-document-summary-card .sales-document-needs-value { color: #10233f; }
+        .sales-document-list-heading { margin-bottom: .55rem; }
+        .sales-document-list-heading h2 { margin: 0; color: #10233f; font-size: 1rem; font-weight: 750; }
+        .sales-document-list-heading p { margin: .15rem 0 0; color: #62728c; font-size: .78rem; }
+        .sales-document-list-card { overflow: hidden; border: 1px solid #dce4ef; border-radius: .8rem; background: #fff; }
+        .sales-document-controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .75rem; border-bottom: 1px solid #dce4ef; }
+        .sales-document-filters { display: inline-flex; gap: .15rem; padding: .18rem; border: 1px solid #dce4ef; border-radius: .55rem; background: #f7f9fc; }
+        .sales-document-filter { padding: .3rem .65rem; border: 0; border-radius: .4rem; background: transparent; color: #566984; font-size: .72rem; }
+        .sales-document-filter.is-active { background: #fff; color: #2454de; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+        .sales-document-search { width: min(230px, 48%); padding: .42rem .65rem; border: 1px solid #dce4ef; border-radius: .5rem; font-size: .75rem; }
+        .sales-document-table-wrap { overflow-x: auto; }
+        .sales-document-table { width: 100%; min-width: 680px; margin: 0; border-collapse: collapse; font-size: .75rem; }
+        .sales-document-table th { padding: .55rem .65rem; border-bottom: 1px solid #dce4ef; background: #f8fafc; color: #52647e; font-size: .68rem; font-weight: 600; white-space: nowrap; }
+        .sales-document-table td { padding: .58rem .65rem; border-bottom: 1px solid #dce4ef; color: #17233c; vertical-align: middle; }
+        .sales-document-table tfoot td { border-bottom: 0; background: #f8fafc; font-weight: 750; }
+        .sales-document-number { color: #112b53; font-weight: 650; }
+        .sales-document-customer { white-space: nowrap; }
+        .sales-document-kind { display: inline-block; padding: .2rem .55rem; border-radius: 999px; background: #fff2c7; color: #8a5a00; font-size: .67rem; font-weight: 650; }
+        .sales-document-kind.is-order { background: #d3f8e8; color: #08734a; }
+        @media (max-width: 767.98px) {
+            .sales-document-detail { padding: 1rem !important; }
+            .sales-document-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .sales-document-controls { align-items: flex-start; flex-direction: column; }
+            .sales-document-search { width: 100%; }
+        }
+        @media (max-width: 420px) { .sales-document-summary { grid-template-columns: 1fr; } }
+    </style>
+
+    <header class="sales-document-heading">
+        <div>
+            <span class="sales-document-code"><?= $escape($record['product_code'] ?? '') ?></span>
+            <h1><?= $escape($record['product_name'] ?? '') ?></h1>
+            <div class="sales-document-meta">
+                <span class="sales-document-pill sales-document-pill-period"><?= $escape($saleMonthLabel) ?></span>
+                <?php if ($salesDocumentTypeLabel !== ''): ?>
+                    <span class="sales-document-pill"><?= $escape($salesDocumentTypeLabel) ?></span>
+                <?php endif; ?>
             </div>
         </div>
-    </div>
+    </header>
+
+    <section class="sales-document-summary" aria-label="Ringkasan kebutuhan sales">
+        <div class="sales-document-summary-card">
+            <span>Kebutuhan sales</span>
+            <strong class="sales-document-needs-value"><?= number_format($salesSummaryQuantity, 0, ',', '.') ?> <?= $escape($record['product_unit'] ?? '') ?></strong>
+        </div>
+        <div class="sales-document-summary-card">
+            <span>Realisasi</span>
+            <strong></strong>
+        </div>
+        <div class="sales-document-summary-card">
+            <span>Selisih</span>
+            <strong></strong>
+        </div>
+        <div class="sales-document-summary-card">
+            <span>Persentase error</span>
+            <strong></strong>
+        </div>
+    </section>
+
+    <section>
+        <div class="sales-document-list-heading">
+            <h2>Daftar Dokumen</h2>
+            <p>Quotation dan Sales Order yang memuat material <?= $escape($record['product_code'] ?? '') ?>.</p>
+        </div>
+        <div class="sales-document-list-card" id="salesDocumentList">
+            <div class="sales-document-controls">
+                <div class="sales-document-filters" role="group" aria-label="Filter jenis dokumen">
+                    <button type="button" class="sales-document-filter is-active" data-sales-document-filter="all" aria-pressed="true">Semua</button>
+                    <button type="button" class="sales-document-filter" data-sales-document-filter="quotation" aria-pressed="false">Quotation</button>
+                    <button type="button" class="sales-document-filter" data-sales-document-filter="sales_order" aria-pressed="false">SO</button>
+                </div>
+                <input type="search" class="sales-document-search" id="salesDocumentSearch" placeholder="Cari pelanggan atau dokumen" aria-label="Cari pelanggan atau dokumen">
+            </div>
+            <div class="sales-document-table-wrap">
+                <table class="sales-document-table">
+                    <thead>
+                        <tr>
+                            <th>No.</th>
+                            <th>Nomor Pelanggan</th>
+                            <th>Nama Pelanggan</th>
+                            <th>Dokumen</th>
+                            <th>Jenis</th>
+                            <th class="text-end">Total Nilai</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($salesDocuments as $documentIndex => $document): ?>
+                            <?php
+                            $documentKind = $document['doc_type'] === 'sales_order' || $document['status'] === 'confirmed_so'
+                                ? 'sales_order'
+                                : 'quotation';
+                            $documentAmount = (float) $document['total_amount'];
+                            ?>
+                            <tr
+                                data-sales-document-row
+                                data-document-kind="<?= $escape($documentKind) ?>"
+                                data-customer-name="<?= $escape($document['customer_name']) ?>"
+                                data-document-number="<?= $escape($document['doc_number']) ?>"
+                                data-total-value="<?= $escape($documentAmount) ?>"
+                            >
+                                <td><span data-row-number><?= $documentIndex + 1 ?></span></td>
+                                <td></td>
+                                <td class="sales-document-customer"><?= $escape($document['customer_name']) ?></td>
+                                <td class="sales-document-number"><?= $escape($document['doc_number']) ?></td>
+                                <td><span class="sales-document-kind <?= $documentKind === 'sales_order' ? 'is-order' : '' ?>"><?= $documentKind === 'sales_order' ? 'SO' : 'Quotation' ?></span></td>
+                                <td class="text-end">Rp <?= number_format($documentAmount, 0, ',', '.') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <tr data-sales-document-no-results hidden>
+                            <td colspan="6" class="text-center text-muted py-3">Tidak ada dokumen yang sesuai dengan pencarian.</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="5" class="text-end">Total</td>
+                            <td class="text-end" id="salesDocumentTotalValue">Rp <?= number_format($salesSummaryTotal, 0, ',', '.') ?></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </section>
+    <script>
+    (() => {
+        const list = document.getElementById('salesDocumentList');
+        if (!list) return;
+        const rows = Array.from(list.querySelectorAll('[data-sales-document-row]'));
+        const search = document.getElementById('salesDocumentSearch');
+        const filters = Array.from(list.querySelectorAll('[data-sales-document-filter]'));
+        const noResults = list.querySelector('[data-sales-document-no-results]');
+        const totalValue = document.getElementById('salesDocumentTotalValue');
+        let activeFilter = 'all';
+        const formatAmount = amount => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount);
+
+        const updateRows = () => {
+            const query = search.value.trim().toLocaleLowerCase('id-ID');
+            let visibleCount = 0;
+            let visibleTotal = 0;
+            rows.forEach(row => {
+                const searchableText = `${row.dataset.customerName} ${row.dataset.documentNumber}`.toLocaleLowerCase('id-ID');
+                const matchesFilter = activeFilter === 'all' || row.dataset.documentKind === activeFilter;
+                const matchesSearch = query === '' || searchableText.includes(query);
+                const visible = matchesFilter && matchesSearch;
+                row.hidden = !visible;
+                if (visible) {
+                    visibleCount++;
+                    visibleTotal += Number(row.dataset.totalValue) || 0;
+                    row.querySelector('[data-row-number]').textContent = String(visibleCount);
+                }
+            });
+            noResults.hidden = visibleCount > 0;
+            totalValue.textContent = `Rp ${formatAmount(visibleTotal)}`;
+        };
+
+        filters.forEach(button => button.addEventListener('click', () => {
+            activeFilter = button.dataset.salesDocumentFilter;
+            filters.forEach(filter => {
+                const selected = filter === button;
+                filter.classList.toggle('is-active', selected);
+                filter.setAttribute('aria-pressed', String(selected));
+            });
+            updateRows();
+        }));
+        search.addEventListener('input', updateRows);
+        updateRows();
+    })();
+    </script>
     <?php endif; ?>
 </div>
 

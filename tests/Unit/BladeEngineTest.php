@@ -94,6 +94,117 @@ class BladeEngineTest extends TestCase
         self::assertSame($comparison_chart_labels, json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR));
     }
 
+    public function test_forecast_needs_table_displays_existing_source_for_each_row(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'forecast.blade.php';
+        $template = file_get_contents($viewPath);
+        self::assertIsString($template);
+        self::assertSame(
+            1,
+            preg_match('/<table[^>]*id="combinedNeedsTable"[^>]*>.*?<tbody>(.*?)<\/tbody>/s', $template, $matches)
+        );
+        self::assertStringContainsString('<th>Sumber Data</th>', $template);
+
+        $combined_rows = [
+            [
+                'source' => 'forecast',
+                'id' => 11,
+                'display_id' => 'FC-11-2026-01',
+                'product_code' => 'P-F',
+                'product_name' => 'Forecast Product',
+                'quantity' => 1200,
+                'period' => '2026-01',
+                'status' => 'forecast',
+            ],
+            [
+                'source' => 'sales',
+                'id' => 12,
+                'display_id' => 'SO-12',
+                'product_code' => 'P-S',
+                'product_name' => 'Sales Product',
+                'customer_name' => 'Customer',
+                'quantity' => 500,
+                'period' => '2026-02',
+                'status' => 'quotation',
+            ],
+        ];
+        $combined_page = 1;
+        $combined_per_page = 40;
+        $year = 2026;
+        $detailReturnTo = '/forecast-sales?section=needs&year=2026';
+
+        ob_start();
+        eval('?>'.BladeEngine::compile($matches[1]));
+        $renderedBody = ob_get_clean();
+
+        self::assertSame(1, substr_count($renderedBody, '>Forecast</td>'));
+        self::assertSame(1, substr_count($renderedBody, '>Kebutuhan Sales</td>'));
+    }
+
+    public function test_sales_document_detail_renders_grouped_documents_and_blank_realization_metrics(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'detail.blade.php';
+        $template = file_get_contents($viewPath);
+        self::assertIsString($template);
+        $template = str_replace("\r\n", "\n", $template);
+        $salesBranchMarker = "    <?php else: ?>\n    <?php\n    \$saleMonth =";
+        $salesBranchStart = strpos($template, $salesBranchMarker);
+        self::assertNotFalse($salesBranchStart);
+        $branchContentStart = $salesBranchStart + strlen('    <?php else: ?>');
+        $branchEnd = strrpos($template, "\n    <?php endif; ?>\n</div>");
+        self::assertNotFalse($branchEnd);
+        $salesBranch = substr($template, $branchContentStart, $branchEnd - $branchContentStart);
+
+        $escape = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        $record = [
+            'product_code' => 'PRD-2',
+            'product_name' => 'VASLINA 680 M',
+            'product_unit' => 'Kg',
+            'sale_month' => '2026-12',
+        ];
+        $sales_document_types = ['quotation', 'sales_order'];
+        $sales_documents = [
+            [
+                'doc_number' => 'SO-202612-0002',
+                'doc_type' => 'sales_order',
+                'status' => 'confirmed_so',
+                'customer_name' => 'PT SM',
+                'quantity' => 2800,
+                'total_amount' => 40000000,
+            ],
+            [
+                'doc_number' => 'QT-202612-0005',
+                'doc_type' => 'quotation',
+                'status' => 'quotation',
+                'customer_name' => 'PT Nusantara Cipta',
+                'quantity' => 4000,
+                'total_amount' => 38500000,
+            ],
+        ];
+        $sales_summary_quantity = 6800;
+        $sales_summary_total = 78500000;
+
+        ob_start();
+        eval('?>'.BladeEngine::compile($salesBranch));
+        $rendered = ob_get_clean();
+
+        self::assertStringContainsString('VASLINA 680 M', $rendered);
+        self::assertStringContainsString('Desember 2026', $rendered);
+        self::assertStringContainsString('6.800 Kg', $rendered);
+        self::assertStringContainsString('SO-202612-0002', $rendered);
+        self::assertStringContainsString('QT-202612-0005', $rendered);
+        self::assertSame(2, substr_count($rendered, 'data-document-kind='));
+        self::assertSame(
+            3,
+            preg_match_all('/<span>(?:Realisasi|Selisih|Persentase error)<\/span>\s*<strong><\/strong>/', $rendered)
+        );
+        self::assertStringContainsString('<td></td>', $rendered);
+    }
+
     public function test_sales_history_table_renders_all_controller_rows_without_empty_state(): void
     {
         $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'

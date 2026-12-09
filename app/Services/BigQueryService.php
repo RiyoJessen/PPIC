@@ -617,6 +617,12 @@ class BigQueryService
     private function buildSalesHistoryConditions(array $filters): array
     {
         $conditions = ['DATA_DATE BETWEEN CAST(@period_start AS DATE) AND CAST(@period_end AS DATE)'];
+        $conditions[] = '(
+            QTY_DELIVERED_KG IS NULL
+            OR QTY_DELIVERED_KG != 0
+            OR NET_REVENUE IS NULL
+            OR NET_REVENUE != 0
+        )';
         $params = [
             'period_start' => $filters['start_date'],
             'period_end' => $filters['end_date'],

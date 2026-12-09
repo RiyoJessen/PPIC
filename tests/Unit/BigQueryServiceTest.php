@@ -223,6 +223,55 @@ class BigQueryServiceTest extends TestCase
         }
     }
 
+    public function test_sales_history_queries_exclude_only_rows_with_zero_quantity_and_revenue(): void
+    {
+        $filters = [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-09-30',
+            'search' => 'resin',
+        ];
+        $expectedParams = [
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-09-30',
+            'search' => 'resin',
+        ];
+        $queryTypes = [
+            'page' => ['sales_history_page', []],
+            'statistics' => ['sales_history_statistics', []],
+            'count' => ['sales_history_count', [['total' => '0']]],
+        ];
+
+        foreach ($queryTypes as $queryType => [$operation, $result]) {
+            $service = $this->getMockBuilder(BigQueryService::class)
+                ->disableOriginalConstructor()
+                ->onlyMethods(['query'])
+                ->getMock();
+            $service->expects(self::once())
+                ->method('query')
+                ->with(
+                    self::callback(static function (string $sql): bool {
+                        self::assertStringContainsString('QTY_DELIVERED_KG IS NULL', $sql);
+                        self::assertStringContainsString('OR QTY_DELIVERED_KG != 0', $sql);
+                        self::assertStringContainsString('OR NET_REVENUE IS NULL', $sql);
+                        self::assertStringContainsString('OR NET_REVENUE != 0', $sql);
+
+                        return true;
+                    }),
+                    $expectedParams,
+                    $operation
+                )
+                ->willReturn($result);
+
+            if ($queryType === 'page') {
+                $service->getSalesHistoryPage($filters, 50);
+            } elseif ($queryType === 'statistics') {
+                $service->getSalesHistoryStatistics($filters);
+            } else {
+                self::assertSame(0, $service->countSalesHistory($filters));
+            }
+        }
+    }
+
     public function test_rejects_empty_product_code_or_invalid_period_before_querying(): void
     {
         $service = $this->getMockBuilder(BigQueryService::class)
