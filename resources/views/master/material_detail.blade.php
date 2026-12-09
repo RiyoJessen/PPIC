@@ -36,47 +36,59 @@ $formatQuantity = static function (float $quantity): string {
         </div>
     </section>
 
-    <?php if (!empty($equivalent_materials)): ?>
-        <section class="material-detail-section">
-            <div class="material-detail-section-heading">
-                <div>
-                    <h2>Material Equivalent</h2>
-                    <p>Material dengan nama inti yang sama tetapi kode berbeda.</p>
-                </div>
-                <span><?= count($equivalent_materials) ?> material</span>
+    <section class="material-detail-section">
+        <div class="material-detail-section-heading">
+            <div>
+                <h2>Material Equivalent</h2>
+                <p>Baris Data Raw Material dengan nama dan nomor material yang sama.</p>
             </div>
-            <div class="material-storage-table-wrap">
-                <div class="table-responsive">
-                    <table class="table material-storage-table align-middle mb-0">
-                        <thead>
+            <span><?= count($equivalent_materials) ?> baris data</span>
+        </div>
+        <div class="material-storage-table-wrap">
+            <div class="table-responsive">
+                <table class="table material-storage-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Jenis Baris</th>
+                            <th>Nama Material</th>
+                            <th>Kode Material</th>
+                            <th>Display SAP</th>
+                            <th>Vendor</th>
+                            <th>Stok (kg)</th>
+                            <th>Posisi Gudang</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($equivalent_materials)): ?>
                             <tr>
-                                <th>Nama Material</th>
-                                <th>Kode Material</th>
-                                <th>Stok (kg)</th>
-                                <th>Posisi Gudang</th>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
+                                <td class="material-storage-empty">-</td>
                             </tr>
-                        </thead>
-                        <tbody>
+                        <?php else: ?>
                             <?php foreach ($equivalent_materials as $equivalent): ?>
                                 <tr>
-                                    <td>
-                                        <a href="/master/materials/detail?id=<?= (int) $equivalent['id'] ?>" class="fw-semibold text-decoration-none">
-                                            <?= htmlspecialchars($equivalent['name']) ?>
-                                        </a>
-                                    </td>
+                                    <td><?= htmlspecialchars($equivalent['record_type']) ?></td>
+                                    <td><?= htmlspecialchars($equivalent['name']) ?></td>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($equivalent['code']) ?></span></td>
+                                    <td><?= htmlspecialchars($equivalent['specification']) ?></td>
+                                    <td><?= htmlspecialchars($equivalent['vendor_name']) ?></td>
                                     <td class="material-detail-numeric-cell font-monospace">
-                                        <?= $formatQuantity((float) $equivalent['available_stock']) ?>
+                                        <?= $equivalent['available_stock'] === null ? '-' : $formatQuantity((float) $equivalent['available_stock']) ?>
                                     </td>
                                     <td><?= htmlspecialchars($equivalent['warehouse_name'] ?? '-') ?></td>
                                 </tr>
                             <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
             </div>
-        </section>
-    <?php endif; ?>
+        </div>
+    </section>
 
     <section class="material-detail-section">
         <div class="material-detail-section-heading">

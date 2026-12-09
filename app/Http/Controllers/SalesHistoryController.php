@@ -50,7 +50,9 @@ class SalesHistoryController extends Controller
         ?int $page = null,
         ?BigQueryService $service = null,
         ?string $diagnosticId = null,
-        ?string $sort = null
+        ?string $sort = null,
+        ?int $requestedPerPage = null,
+        bool $rowsOnly = false
     ): array {
         $diagnosticId = $diagnosticId !== null && preg_match('/^[a-f0-9]{16}$/i', $diagnosticId)
             ? $diagnosticId
@@ -65,39 +67,51 @@ class SalesHistoryController extends Controller
 
         $search = substr(trim((string) $search), 0, 100);
         $page = max(1, $page ?? 1);
+        $perPage = in_array($requestedPerPage, [50, 100, 150], true) ? $requestedPerPage : self::PER_PAGE;
         $selectedStartDate = $requestedStartDate ?? '';
         $selectedEndDate = $requestedEndDate ?? '';
 
         $stage = 'initializing';
         try {
             $service = $service ?? new BigQueryService;
-            $stage = 'date_range';
-            $availableRange = $service->getSalesHistoryDateRange($diagnosticId);
-            $availableStartDate = $availableRange['start_date'] ?? null;
-            $availableEndDate = $availableRange['end_date'] ?? null;
+            $availableStartDate = $selectedStartDate;
+            $availableEndDate = $selectedEndDate;
+            if ($rowsOnly) {
+                $selectedStartDate = $requestedStartDate ?? self::DEFAULT_START_DATE;
+                $selectedEndDate = $requestedEndDate ?? self::DEFAULT_END_DATE;
+            } else {
+                $stage = 'date_range';
+                $availableRange = $service->getSalesHistoryDateRange($diagnosticId);
+                $availableStartDate = $availableRange['start_date'] ?? null;
+                $availableEndDate = $availableRange['end_date'] ?? null;
 
-            if (! $availableStartDate || ! $availableEndDate) {
-                error_log(sprintf(
-                    'Sales history controller request_id=%s stage=date_range rows_received=0',
-                    $diagnosticId ?? 'untracked'
-                ));
+                if (! $availableStartDate || ! $availableEndDate) {
+                    error_log(sprintf(
+                        'Sales history controller request_id=%s stage=date_range rows_received=0',
+                        $diagnosticId ?? 'untracked'
+                    ));
 
-                return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort);
+                    return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort, $perPage);
+                }
+
+                $selectedStartDate = max(
+                    $availableStartDate,
+                    min($requestedStartDate ?? self::DEFAULT_START_DATE, $availableEndDate)
+                );
+                $selectedEndDate = max(
+                    $availableStartDate,
+                    min($requestedEndDate ?? self::DEFAULT_END_DATE, $availableEndDate)
+                );
             }
-
-            $selectedStartDate = max(
-                $availableStartDate,
-                min($requestedStartDate ?? self::DEFAULT_START_DATE, $availableEndDate)
-            );
-            $selectedEndDate = max(
-                $availableStartDate,
-                min($requestedEndDate ?? self::DEFAULT_END_DATE, $availableEndDate)
-            );
             $filters = [
                 'start_date' => $selectedStartDate,
                 'end_date' => $selectedEndDate,
             ];
 
+            $summary = null;
+            $monthLabels = [];
+            $monthlyActualTotals = [];
+            if (! $rowsOnly) {
             $stage = 'statistics';
             $statisticsRows = $service->getSalesHistoryStatistics($filters, $diagnosticId);
             $summary = null;
@@ -154,21 +168,22 @@ class SalesHistoryController extends Controller
                 $monthsWithSales,
                 $zeroFilledMonths
             ));
+            }
 
             $filters['search'] = $search;
             $stage = 'page';
             if ($page > self::COUNT_FIRST_PAGE_THRESHOLD) {
                 $total = $service->countSalesHistory($filters, $diagnosticId);
-                $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+                $lastPage = max(1, (int) ceil($total / $perPage));
                 $page = min($page, $lastPage);
                 $rows = $total > 0
-                    ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId, $sort)
+                    ? $service->getSalesHistoryPage($filters, $perPage, ($page - 1) * $perPage, $diagnosticId, $sort)
                     : [];
             } else {
                 $rows = $service->getSalesHistoryPage(
                     $filters,
-                    self::PER_PAGE,
-                    ($page - 1) * self::PER_PAGE,
+                    $perPage,
+                    ($page - 1) * $perPage,
                     $diagnosticId,
                     $sort
                 );
@@ -179,10 +194,10 @@ class SalesHistoryController extends Controller
                     $total = 0;
                 } else {
                     $total = $service->countSalesHistory($filters, $diagnosticId);
-                    $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+                    $lastPage = max(1, (int) ceil($total / $perPage));
                     $page = min($page, $lastPage);
                     $rows = $total > 0
-                        ? $service->getSalesHistoryPage($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $diagnosticId, $sort)
+                        ? $service->getSalesHistoryPage($filters, $perPage, ($page - 1) * $perPage, $diagnosticId, $sort)
                         : [];
                 }
             }
@@ -204,7 +219,7 @@ class SalesHistoryController extends Controller
             }
             unset($row);
 
-            $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+            $lastPage = max(1, (int) ceil($total / $perPage));
             error_log(sprintf(
                 'Sales history controller request_id=%s stage=before_view rows=%d page=%d total=%d last_page=%d fields=%s',
                 $diagnosticId ?? 'untracked',
@@ -220,7 +235,7 @@ class SalesHistoryController extends Controller
                 'bq_history_diagnostic_id' => $diagnosticId,
                 'bq_history_total' => $total,
                 'bq_history_page' => $page,
-                'bq_history_per_page' => self::PER_PAGE,
+                'bq_history_per_page' => $perPage,
                 'bq_history_last_page' => $lastPage,
                 'bq_history_start_date' => $selectedStartDate,
                 'bq_history_end_date' => $selectedEndDate,
@@ -252,7 +267,8 @@ class SalesHistoryController extends Controller
                 false,
                 'Data Riwayat Penjualan tidak berhasil dimuat dari BigQuery. Periksa koneksi ke sumber data atau coba lagi nanti.',
                 $diagnosticId,
-                $sort
+                $sort,
+                $perPage
             );
         }
     }
@@ -300,14 +316,15 @@ class SalesHistoryController extends Controller
         bool $available,
         ?string $error,
         ?string $diagnosticId = null,
-        string $sort = 'default'
+        string $sort = 'default',
+        int $perPage = self::PER_PAGE
     ): array {
         return [
             'bq_history_rows' => [],
             'bq_history_diagnostic_id' => $diagnosticId,
             'bq_history_total' => 0,
             'bq_history_page' => 1,
-            'bq_history_per_page' => self::PER_PAGE,
+            'bq_history_per_page' => $perPage,
             'bq_history_last_page' => 1,
             'bq_history_start_date' => $startDate,
             'bq_history_end_date' => $endDate,

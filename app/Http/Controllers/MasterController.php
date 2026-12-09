@@ -66,17 +66,34 @@ class MasterController extends Controller
             throw new \RuntimeException('Bahan baku tidak ditemukan.');
         }
 
-        $normalizedMaterialName = self::normalizeMaterialNameForComparison((string) $material['name']);
-        $equivalentMaterials = array_values(array_filter(
-            InventoryService::getMaterialStockSummary(),
-            static fn (array $candidate): bool =>
-                (int) $candidate['id'] !== $materialId
-                && self::normalizeMaterialNameForComparison((string) $candidate['name']) === $normalizedMaterialName
-        ));
-        usort(
-            $equivalentMaterials,
-            static fn (array $left, array $right): int => strcasecmp((string) $left['name'], (string) $right['name'])
-        );
+        // The Raw Material list expands a material into one row per vendor.
+        // Those vendor rows share the same material name and code.
+        $equivalentMaterials = Database::select("
+            SELECT
+                m.id AS material_id,
+                m.name,
+                m.code,
+                'Vendor' AS record_type,
+                COALESCE(s.name, 'Vendor tidak terdaftar') AS vendor_name,
+                COALESCE(ms.material_specification, '-') AS specification,
+                COALESCE(ms.lead_time_days, 0) AS lead_time_days,
+                COALESCE(w.name, '-') AS warehouse_name,
+                :vendor_stock AS available_stock
+            FROM material_suppliers ms
+            JOIN materials m ON m.id = ms.material_id
+            LEFT JOIN suppliers s ON s.id = ms.supplier_id
+            LEFT JOIN warehouses w ON w.id = m.warehouse_id
+            WHERE m.id = :vendor_material_id
+              AND (
+                  SELECT COUNT(*)
+                  FROM material_suppliers matching_rows
+                  WHERE matching_rows.material_id = m.id
+              ) > 1
+            ORDER BY record_type ASC, warehouse_name ASC, vendor_name ASC
+        ", [
+            'vendor_material_id' => $materialId,
+            'vendor_stock' => $material['available_stock'],
+        ]);
 
         $arrivals = Database::select("
             SELECT b.*, w.name as warehouse_name,

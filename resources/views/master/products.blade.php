@@ -84,7 +84,7 @@ foreach ($products as $product) {
                     <th>Stok finish good (Kg)</th>
                     <th>Stok minimum (Kg)</th>
                     <th>Formula BOM</th>
-                    <th>Aksi</th>
+                    <th class="text-center">Aksi</th>
                 </tr>
             </thead>
             <tbody>
@@ -138,9 +138,9 @@ foreach ($products as $product) {
                                     <span class="finish-product-no-formula"><i class="fas fa-triangle-exclamation"></i> Belum ada</span>
                                 <?php endif; ?>
                             </td>
-                            <td>
+                            <td class="text-center">
                                 <div class="finish-product-actions">
-                                    <a href="/master/products/detail?id=<?= (int) $p['id'] ?>" class="finish-product-link">Detail <i class="fas fa-arrow-right"></i></a>
+                                    <a href="/master/products/detail?id=<?= (int) $p['id'] ?>" class="finish-product-link detail-action-button">Detail <i class="fas fa-arrow-right"></i></a>
                                 </div>
                             </td>
                         </tr>

@@ -275,7 +275,7 @@ class SalesForecastController extends Controller
                 ) {
                     $backQuery = ['section' => $section, 'year' => (int) $year];
 
-                    foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page'] as $key) {
+                    foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page'] as $key) {
                         if (! isset($query[$key]) || ! is_string($query[$key])) {
                             continue;
                         }
@@ -291,6 +291,8 @@ class SalesForecastController extends Controller
                         } elseif ($key === 'search') {
                             $backQuery[$key] = substr($value, 0, 100);
                         } elseif ($key === 'page' && ctype_digit($value) && (int) $value > 0) {
+                            $backQuery[$key] = (int) $value;
+                        } elseif ($key === 'per_page' && in_array((int) $value, [10, 25, 50], true)) {
                             $backQuery[$key] = (int) $value;
                         }
                     }
@@ -340,15 +342,16 @@ class SalesForecastController extends Controller
             [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
         }
         $selectedProductId = $selectedProductId !== null && $selectedProductId > 0 ? $selectedProductId : null;
-        $sourceFilter = in_array($sourceFilter, ['all', 'sales', 'forecast'], true) ? $sourceFilter : 'forecast';
+        $sourceFilter = in_array($sourceFilter, ['all', 'sales', 'forecast'], true) ? $sourceFilter : 'all';
         if ($periodStart === null && $periodEnd === null) {
             $periodStart = sprintf('%04d-01', $year);
             $periodEnd = sprintf('%04d-12', $year);
         }
         $search = trim((string) $search);
         $search = $search !== '' ? substr($search, 0, 100) : '';
-        $page = max(1, $page ?? 1);
-        $perPage = 40;
+        $page = max(1, $page ?? (isset($_GET['page']) ? (int) $_GET['page'] : 1));
+        $requestedPerPage = isset($_GET['per_page']) ? (int) $_GET['per_page'] : 10;
+        $perPage = in_array($requestedPerPage, [10, 25, 50], true) ? $requestedPerPage : 10;
         $products = Database::select('SELECT * FROM products ORDER BY id ASC');
 
         $salesSummary = Database::selectOne("
@@ -374,16 +377,15 @@ class SalesForecastController extends Controller
             $salesConditions[] = 'sh.product_id = :combined_product_id';
             $salesParams['combined_product_id'] = $selectedProductId;
         }
-        if ($sourceFilter !== 'forecast') {
-            $salesRows = Database::select('
+        $salesRows = Database::select('
                 SELECT sh.*, p.code as product_code, p.name as product_name, p.unit as product_unit
                 FROM sales_histories sh
                 JOIN products p ON p.id = sh.product_id
                 WHERE '.implode(' AND ', $salesConditions).'
                 ORDER BY sh.sale_month DESC, sh.id DESC
-            ', $salesParams);
-            foreach ($salesRows as $row) {
-                $combinedRows[] = [
+        ', $salesParams);
+        foreach ($salesRows as $row) {
+            $combinedRows[] = [
                     'source' => 'sales',
                     'id' => (int) $row['id'],
                     'display_id' => $row['doc_number'],
@@ -399,8 +401,7 @@ class SalesForecastController extends Controller
                     'status' => $row['status'],
                     'total_amount' => (float) $row['total_amount'],
                     'notes' => $row['notes'] ?? '',
-                ];
-            }
+            ];
         }
 
         $allForecasts = Database::select('
@@ -465,13 +466,7 @@ class SalesForecastController extends Controller
                     'method' => $forecast['method'],
                     'notes' => $forecast['notes'] ?? '',
                 ];
-                if ($forecastRow['quantity'] > 0 && $sourceFilter !== 'sales' && (
-                    $search === ''
-                    || stripos((string) $forecastRow['product_code'], $search) !== false
-                    || stripos((string) $forecastRow['product_name'], $search) !== false
-                    || stripos((string) $forecastRow['method'], $search) !== false
-                    || stripos((string) $forecastRow['notes'], $search) !== false
-                )) {
+                if ($forecastRow['quantity'] > 0) {
                     $combinedRows[] = [
                         'source' => 'forecast',
                         'id' => $forecastRow['forecast_id'],
@@ -494,16 +489,6 @@ class SalesForecastController extends Controller
             }
         }
 
-        if ($search !== '' && $sourceFilter !== 'forecast') {
-            $combinedRows = array_values(array_filter($combinedRows, static function (array $row) use ($search): bool {
-                return stripos((string) $row['display_id'], $search) !== false
-                    || stripos((string) $row['product_code'], $search) !== false
-                    || stripos((string) $row['product_name'], $search) !== false
-                    || stripos((string) ($row['customer_name'] ?? ''), $search) !== false
-                    || stripos((string) ($row['method'] ?? ''), $search) !== false
-                    || stripos((string) ($row['notes'] ?? ''), $search) !== false;
-            }));
-        }
         usort($combinedRows, static function (array $left, array $right): int {
             $periodOrder = strcmp($right['period'], $left['period']);
             if ($periodOrder !== 0) {
@@ -515,7 +500,7 @@ class SalesForecastController extends Controller
         $combinedTotal = count($combinedRows);
         $combinedLastPage = max(1, (int) ceil($combinedTotal / $perPage));
         $page = min($page, $combinedLastPage);
-        $paginatedCombinedRows = array_slice($combinedRows, ($page - 1) * $perPage, $perPage);
+        $paginatedCombinedRows = $combinedRows;
 
         return [
             'year' => $year,

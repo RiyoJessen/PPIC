@@ -74,8 +74,8 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
             <thead class="table-light small">
                 <tr>
                     <th>Nomor Material</th>
+                    <th>Display SAP</th>
                     <th>Nama Material</th>
-                    <th>Material</th>
                     <th class="text-end">Stok Tersedia (Kg)</th>
                     <th class="text-center">Status</th>
                     <th class="text-end">Minimum Stok (Kg)</th>
@@ -131,8 +131,8 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                                 <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
                             </td>
                             <td class="text-center text-nowrap">
-                                <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="btn btn-outline-primary btn-sm" title="Detail bahan baku">
-                                    <i class="fas fa-eye"></i> Detail
+                                <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="detail-action-button" title="Detail bahan baku">
+                                    Detail <i class="fas fa-arrow-right"></i>
                                 </a>
                             </td>
                         </tr>

@@ -540,7 +540,7 @@ class BigQueryService
     ): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
-        $limit = max(1, min($limit, 100));
+        $limit = max(1, min($limit, 200));
         $offset = max(0, $offset);
         $defaultOrder = '
                 DATA_DATE DESC,

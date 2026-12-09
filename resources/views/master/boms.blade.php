@@ -158,9 +158,9 @@ foreach ($formula_groups as $formulaGroup) {
                                     </td>
                                     <td class="text-end">
                                         <?php if (! empty($variant['catalog_variant_id'])): ?>
-                                            <a class="formula-detail-button" href="/master/formulas/catalog-variant?id=<?= rawurlencode($variant['catalog_variant_id']) ?>&amp;from=boms">Detail</a>
+                                            <a class="formula-detail-button detail-action-button" href="/master/formulas/catalog-variant?id=<?= rawurlencode($variant['catalog_variant_id']) ?>&amp;from=boms">Detail <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                         <?php else: ?>
-                                            <a class="formula-detail-button" href="/master/formulas/variant-detail?bom_id=<?= (int) $variant['bom_id'] ?>&amp;formula_id=<?= (int) $variant['formula_id'] ?><?= $selectedFamily ? '&amp;family='.rawurlencode($selectedFamily['id']) : '' ?>">Detail</a>
+                                            <a class="formula-detail-button detail-action-button" href="/master/formulas/variant-detail?bom_id=<?= (int) $variant['bom_id'] ?>&amp;formula_id=<?= (int) $variant['formula_id'] ?><?= $selectedFamily ? '&amp;family='.rawurlencode($selectedFamily['id']) : '' ?>">Detail <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                         <?php endif; ?>
                                         <?php if ($variant['bom_id'] > 0): ?>
                                             <div class="dropdown d-inline-block">
@@ -170,7 +170,6 @@ foreach ($formula_groups as $formulaGroup) {
                                                 <ul class="dropdown-menu dropdown-menu-end formula-actions-menu">
                                                     <li><a class="dropdown-item" href="/ai/forecast"><i class="fas fa-chart-line me-2"></i>Analisis kebutuhan</a></li>
                                                     <li><hr class="dropdown-divider"></li>
-                                                    <li><a class="dropdown-item text-danger" href="/master/boms/delete?id=<?= (int) $variant['bom_id'] ?><?= $selectedFamily ? '&amp;family='.rawurlencode($selectedFamily['id']) : '' ?>" onclick="return confirm('Yakin ingin menghapus formula BOM <?= htmlspecialchars($variant['version']) ?> ini?')"><i class="fas fa-trash-alt me-2"></i>Hapus BOM</a></li>
                                                 </ul>
                                             </div>
                                         <?php endif; ?>

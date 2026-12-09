@@ -6,7 +6,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
 @endphp
 @include('layouts.header')
 
-<div class="<?= $isForecast ? 'material-detail-page forecast-detail-page' : 'container-fluid py-4 sales-document-detail' ?> <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
+<div class="<?= $isForecast ? 'material-detail-page forecast-detail-page' : 'material-detail-page sales-document-detail' ?> <?= !empty($_GET['edit']) && $_GET['edit'] === '1' ? 'is-editing' : '' ?>">
     <a href="<?= $escape($back_url ?? '/forecast-sales') ?>" class="<?= $isForecast ? 'material-detail-back' : 'sales-document-back' ?>">
         <i class="fas fa-arrow-left me-1"></i> Kembali ke Sales &amp; Forecast
     </a>
@@ -419,37 +419,37 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
     $salesSummaryTotal = (float) ($sales_summary_total ?? 0);
     ?>
     <style>
-        .sales-document-detail { max-width: 980px; margin: 0 auto; color: #17233c; background: #f1f5fb; }
-        .sales-document-back { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: 1.1rem; color: #2454de; font-size: .82rem; text-decoration: none; }
+        .sales-document-detail { color: #17233c; }
+        .sales-document-back { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: 1.1rem; color: #2454de; font-size: .95rem; text-decoration: none; }
         .sales-document-back:hover { color: #173fb3; }
         .sales-document-heading { display: flex; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid #dfe6f0; }
         .sales-document-code { display: inline-block; padding: .3rem .6rem; border-radius: .55rem; background: #dceaff; color: #2563eb; font-size: .9rem; font-weight: 700; }
-        .sales-document-heading h1 { margin: .45rem 0 .4rem; color: #10233f; font-size: 1.45rem; font-weight: 750; }
-        .sales-document-meta { display: flex; flex-wrap: wrap; gap: .45rem; }
-        .sales-document-pill { display: inline-flex; align-items: center; padding: .28rem .65rem; border: 1px solid #d9e2f0; border-radius: 999px; background: #fff; color: #345071; font-size: .74rem; }
+        .sales-document-heading h1 { margin: .45rem 0 .4rem; color: #10233f; font-size: 1.7rem; font-weight: 750; }
+        .sales-document-meta { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .sales-document-pill { display: inline-flex; align-items: center; padding: .42rem .8rem; border: 1px solid #d9e2f0; border-radius: 999px; background: #fff; color: #345071; font-size: .9rem; }
         .sales-document-pill-period { border-color: #d7e6ff; background: #e4efff; color: #2454de; }
-        .sales-document-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin-bottom: 1.25rem; }
-        .sales-document-summary-card { min-width: 0; min-height: 78px; padding: .75rem .85rem; border: 1px solid #dce4ef; border-radius: .8rem; background: #fff; }
-        .sales-document-summary-card span { display: block; margin-bottom: .28rem; color: #62728c; font-size: .75rem; }
-        .sales-document-summary-card strong { display: block; min-height: 1.5rem; color: #10233f; font-size: 1.1rem; font-weight: 750; }
+        .sales-document-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-bottom: 1.7rem; }
+        .sales-document-summary-card { min-width: 0; min-height: 135px; padding: 1rem 1.1rem; border: 1px solid #dce4ef; border-radius: .8rem; background: #fff; }
+        .sales-document-summary-card span { display: block; margin-bottom: .35rem; color: #62728c; font-size: 1rem; }
+        .sales-document-summary-card strong { display: block; min-height: 1.5rem; color: #10233f; font-size: 1.35rem; font-weight: 750; }
         .sales-document-summary-card .sales-document-needs-value { color: #10233f; }
         .sales-document-list-heading { margin-bottom: .55rem; }
-        .sales-document-list-heading h2 { margin: 0; color: #10233f; font-size: 1rem; font-weight: 750; }
-        .sales-document-list-heading p { margin: .15rem 0 0; color: #62728c; font-size: .78rem; }
+        .sales-document-list-heading h2 { margin: 0; color: #10233f; font-size: 1.3rem; font-weight: 750; }
+        .sales-document-list-heading p { margin: .15rem 0 0; color: #62728c; font-size: 1rem; }
         .sales-document-list-card { overflow: hidden; border: 1px solid #dce4ef; border-radius: .8rem; background: #fff; }
-        .sales-document-controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .75rem; border-bottom: 1px solid #dce4ef; }
+        .sales-document-controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .8rem .9rem; border-bottom: 1px solid #dce4ef; }
         .sales-document-filters { display: inline-flex; gap: .15rem; padding: .18rem; border: 1px solid #dce4ef; border-radius: .55rem; background: #f7f9fc; }
-        .sales-document-filter { padding: .3rem .65rem; border: 0; border-radius: .4rem; background: transparent; color: #566984; font-size: .72rem; }
+        .sales-document-filter { padding: .4rem .75rem; border: 0; border-radius: .4rem; background: transparent; color: #566984; font-size: .9rem; }
         .sales-document-filter.is-active { background: #fff; color: #2454de; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
-        .sales-document-search { width: min(230px, 48%); padding: .42rem .65rem; border: 1px solid #dce4ef; border-radius: .5rem; font-size: .75rem; }
+        .sales-document-search { width: min(280px, 48%); padding: .55rem .75rem; border: 1px solid #dce4ef; border-radius: .5rem; font-size: .9rem; }
         .sales-document-table-wrap { overflow-x: auto; }
-        .sales-document-table { width: 100%; min-width: 680px; margin: 0; border-collapse: collapse; font-size: .75rem; }
-        .sales-document-table th { padding: .55rem .65rem; border-bottom: 1px solid #dce4ef; background: #f8fafc; color: #52647e; font-size: .68rem; font-weight: 600; white-space: nowrap; }
-        .sales-document-table td { padding: .58rem .65rem; border-bottom: 1px solid #dce4ef; color: #17233c; vertical-align: middle; }
+        .sales-document-table { width: 100%; min-width: 760px; margin: 0; border-collapse: collapse; font-size: .9rem; }
+        .sales-document-table th { padding: .75rem .8rem; border-bottom: 1px solid #dce4ef; background: #f8fafc; color: #52647e; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+        .sales-document-table td { padding: .8rem; border-bottom: 1px solid #dce4ef; color: #17233c; vertical-align: middle; }
         .sales-document-table tfoot td { border-bottom: 0; background: #f8fafc; font-weight: 750; }
         .sales-document-number { color: #112b53; font-weight: 650; }
         .sales-document-customer { white-space: nowrap; }
-        .sales-document-kind { display: inline-block; padding: .2rem .55rem; border-radius: 999px; background: #fff2c7; color: #8a5a00; font-size: .67rem; font-weight: 650; }
+        .sales-document-kind { display: inline-block; padding: .28rem .65rem; border-radius: 999px; background: #fff2c7; color: #8a5a00; font-size: .82rem; font-weight: 650; }
         .sales-document-kind.is-order { background: #d3f8e8; color: #08734a; }
         @media (max-width: 767.98px) {
             .sales-document-detail { padding: 1rem !important; }

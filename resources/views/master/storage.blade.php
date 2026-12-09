@@ -104,7 +104,7 @@ $pageTitle = $storageConfig['title'];
                                     </td>
                                     <td><?= htmlspecialchars($material['storage_condition'] ?: 'Penyimpanan standar') ?></td>
                                     <td class="text-end">
-                                        <a href="/master/materials/detail?id=<?= (int) $material['id'] ?>" class="material-storage-detail-link">
+                                        <a href="/master/materials/detail?id=<?= (int) $material['id'] ?>" class="material-storage-detail-link detail-action-button">
                                             Detail <i class="fas fa-arrow-right"></i>
                                         </a>
                                     </td>
@@ -164,7 +164,7 @@ $pageTitle = $storageConfig['title'];
                                     </td>
                                     <td class="text-end">
                                         <?php if ((int) $product['has_active_bom'] > 0): ?>
-                                            <a href="/master/products/formula?id=<?= (int) $product['id'] ?>" class="material-storage-detail-link">
+                                            <a href="/master/products/formula?id=<?= (int) $product['id'] ?>" class="material-storage-detail-link detail-action-button">
                                                 Hitung kebutuhan <i class="fas fa-arrow-right"></i>
                                             </a>
                                         <?php else: ?>

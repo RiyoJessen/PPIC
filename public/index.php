@@ -183,6 +183,29 @@ try {
         $periodEnd = isset($_GET['period_end']) && is_string($_GET['period_end']) ? $_GET['period_end'] : null;
         $search = isset($_GET['search']) && is_string($_GET['search']) ? $_GET['search'] : null;
         $page = isset($_GET['page']) && is_scalar($_GET['page']) ? (int) $_GET['page'] : null;
+        if ($section === 'history' && ($_GET['ajax'] ?? '') === 'history-data') {
+            $historyData = SalesHistoryController::index(
+                isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
+                isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
+                isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
+                isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
+                null,
+                bin2hex(random_bytes(8)),
+                isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null,
+                isset($_GET['bq_per_page']) && is_scalar($_GET['bq_per_page']) ? (int) $_GET['bq_per_page'] : null,
+                true
+            );
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'rows' => $historyData['bq_history_rows'],
+                'total' => $historyData['bq_history_total'],
+                'page' => $historyData['bq_history_page'],
+                'per_page' => $historyData['bq_history_per_page'],
+                'last_page' => $historyData['bq_history_last_page'],
+                'error' => $historyData['bq_history_error'],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            exit;
+        }
         $data = SalesForecastController::index(
             $year,
             $pid,
@@ -200,7 +223,8 @@ try {
                 isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
                 null,
                 $historyDiagnosticId,
-                isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null
+                isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null,
+                isset($_GET['bq_per_page']) && is_scalar($_GET['bq_per_page']) ? (int) $_GET['bq_per_page'] : null
             ));
             $historyRowsForView = $data['bq_history_rows'] ?? [];
             $historyStatus = ($data['bq_history_error'] ?? null) !== null

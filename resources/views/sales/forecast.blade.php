@@ -12,7 +12,7 @@ $selectedForecastMonth = isset($period_start, $period_end)
     ? $period_start
     : '';
 $detailReturnQuery = ['section' => $activeSection, 'year' => (int) $year];
-foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page'] as $returnKey) {
+foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page'] as $returnKey) {
     if (isset($_GET[$returnKey]) && is_string($_GET[$returnKey])) {
         $detailReturnQuery[$returnKey] = $_GET[$returnKey];
     }
@@ -21,6 +21,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 @endphp
 @include('layouts.header')
 
+<div class="sales-forecast-page-sticky">
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body p-3 p-md-4">
         <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
@@ -75,6 +76,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         </div>
     </div>
 <?php endif; ?>
+</div>
 
 <?php if ($activeSection === 'needs'): ?>
 
@@ -172,43 +174,94 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
     </div>
 
     <!-- ============ 3. DAFTAR FORECAST (pencarian + tabel) ============ -->
-    <div class="px-3 py-3 border-bottom">
+    <div class="px-3 py-3 border-bottom sales-forecast-list-sticky">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
             <span class="fw-semibold">Daftar Forecast<?= $selectedForecastMonth !== '' ? ' ' . htmlspecialchars($monthNames[(int)substr($selectedForecastMonth, 5, 2) - 1] . ' ' . substr($selectedForecastMonth, 0, 4)) : '' ?></span>
-            <span class="small text-muted"><?= number_format((int)$combined_total, 0, ',', '.') ?> data</span>
+            <span class="small text-muted" id="combinedDataCount"><?= number_format((int)$combined_total, 0, ',', '.') ?> data</span>
         </div>
-        <form method="GET" action="/forecast-sales" class="row g-2">
-            <input type="hidden" name="section" value="needs">
-            <input type="hidden" name="year" value="<?= (int)$year ?>">
-            <?php if ($selected_product_id !== null): ?>
-                <input type="hidden" name="product_id" value="<?= (int)$selected_product_id ?>">
-            <?php endif; ?>
-            <?php if (!empty($period_start)): ?>
-                <input type="hidden" name="period_start" value="<?= htmlspecialchars($period_start) ?>">
-            <?php endif; ?>
-            <?php if (!empty($period_end)): ?>
-                <input type="hidden" name="period_end" value="<?= htmlspecialchars($period_end) ?>">
-            <?php endif; ?>
-            <div class="col-12 col-md-8">
+        <div class="row g-2" id="combinedFilterForm">
+            <div class="col-12 col-md-10">
                 <label for="combinedSearch" class="visually-hidden">Cari nomor atau nama material</label>
                 <input type="search" id="combinedSearch" name="search" class="form-control form-control-sm rounded-pill" value="<?= htmlspecialchars($search) ?>" placeholder="Cari nomor atau nama material...">
             </div>
-            <div class="col-7 col-md-2">
+            <div class="col-12 col-md-2">
                 <label for="combinedSource" class="visually-hidden">Sumber data</label>
-                <select id="combinedSource" name="source" class="form-select form-select-sm">
+                <select id="combinedSource" class="form-select form-select-sm rounded-pill">
                     <option value="all" <?= $source_filter === 'all' ? 'selected' : '' ?>>Semua sumber data</option>
                     <option value="forecast" <?= $source_filter === 'forecast' ? 'selected' : '' ?>>Forecast</option>
                     <option value="sales" <?= $source_filter === 'sales' ? 'selected' : '' ?>>Kebutuhan Sales</option>
                 </select>
             </div>
-            <div class="col-5 col-md-2 d-flex gap-1">
-                <button type="submit" class="btn btn-primary btn-sm flex-grow-1" title="Cari"><i class="fas fa-magnifying-glass"></i></button>
-                <a href="/forecast-sales?section=needs&year=<?= (int)$year ?>" class="btn btn-outline-secondary btn-sm" title="Reset filter"><i class="fas fa-rotate-left"></i></a>
-            </div>
-        </form>
+        </div>
     </div>
 
-    <div class="table-responsive">
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const filterForm = document.getElementById('combinedFilterForm');
+        const searchInput = document.getElementById('combinedSearch');
+        const sourceSelect = document.getElementById('combinedSource');
+        const table = document.getElementById('combinedNeedsTable');
+        const pageSizeSelect = document.getElementById('combinedPageSize');
+        const pagination = document.getElementById('combinedPagination');
+        if (!filterForm || !searchInput || !sourceSelect || !table || !pageSizeSelect || !pagination) return;
+        const rows = Array.from(table.querySelectorAll('[data-combined-row]'));
+        const noResults = document.getElementById('combinedNoResults');
+        const pageStatus = document.getElementById('combinedPageStatus');
+        const pageNumber = document.getElementById('combinedPageNumber');
+        const dataCount = document.getElementById('combinedDataCount');
+        const previousPage = document.getElementById('combinedPreviousPage');
+        const nextPage = document.getElementById('combinedNextPage');
+        let currentPage = 1;
+
+        function changeCombinedPage(pageDelta) {
+            const paginationTopBeforeUpdate = pagination.getBoundingClientRect().top;
+            currentPage += pageDelta;
+            updateCombinedList();
+            window.requestAnimationFrame(() => {
+                const paginationTopAfterUpdate = pagination.getBoundingClientRect().top;
+                const scrollAdjustment = paginationTopAfterUpdate - paginationTopBeforeUpdate;
+                window.scrollTo({top: Math.max(0, window.scrollY + scrollAdjustment), behavior: 'auto'});
+            });
+        }
+
+        function updateCombinedList() {
+            const query = searchInput.value.trim().toLowerCase();
+            const source = sourceSelect.value;
+            const matches = rows.filter(row => {
+                const matchesSource = source === 'all' || row.dataset.source === source;
+                const matchesSearch = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
+                return matchesSource && matchesSearch;
+            });
+            const pageSize = Number(pageSizeSelect.value);
+            const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+            currentPage = Math.min(currentPage, pageCount);
+            const start = (currentPage - 1) * pageSize;
+            const visibleRows = new Set(matches.slice(start, start + pageSize));
+            rows.forEach(row => { row.hidden = !visibleRows.has(row); });
+            matches.forEach((row, index) => {
+                row.querySelector('[data-combined-row-number]').textContent = String(index + 1);
+            });
+            if (noResults) noResults.hidden = matches.length > 0;
+            dataCount.textContent = `${matches.length.toLocaleString('id-ID')} data`;
+            pageStatus.textContent = matches.length
+                ? `Menampilkan ${(start + 1).toLocaleString('id-ID')}–${Math.min(start + pageSize, matches.length).toLocaleString('id-ID')} dari ${matches.length.toLocaleString('id-ID')} data`
+                : 'Tidak ada data yang ditampilkan';
+            pageNumber.textContent = `${currentPage} / ${pageCount}`;
+            previousPage.disabled = currentPage <= 1 || matches.length === 0;
+            nextPage.disabled = currentPage >= pageCount || matches.length === 0;
+            pagination.hidden = rows.length === 0;
+        }
+
+        searchInput.addEventListener('input', () => { currentPage = 1; updateCombinedList(); });
+        sourceSelect.addEventListener('change', () => { currentPage = 1; updateCombinedList(); });
+        pageSizeSelect.addEventListener('change', () => { currentPage = 1; updateCombinedList(); });
+        previousPage.addEventListener('click', () => changeCombinedPage(-1));
+        nextPage.addEventListener('click', () => changeCombinedPage(1));
+        updateCombinedList();
+    });
+    </script>
+
+    <div class="table-responsive sales-forecast-table-responsive">
         <table class="table table-hover align-middle mb-0 small" id="combinedNeedsTable">
             <thead class="table-light">
                 <tr>
@@ -221,12 +274,9 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 </tr>
             </thead>
             <tbody>
-                <?php if (empty($combined_rows)): ?>
-                    <tr><td colspan="6" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan filter.</td></tr>
-                <?php else: ?>
-                    <?php foreach ($combined_rows as $rowIndex => $row): ?>
-                        <tr>
-                            <td class="text-center text-muted"><?= (($combined_page - 1) * $combined_per_page) + $rowIndex + 1 ?></td>
+                <?php foreach ($combined_rows as $rowIndex => $row): ?>
+                        <tr data-combined-row data-source="<?= htmlspecialchars($row['source'], ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars(implode(' ', [(string) $row['display_id'], (string) $row['product_code'], (string) $row['product_name'], (string) ($row['customer_name'] ?? ''), (string) ($row['method'] ?? ''), (string) ($row['notes'] ?? '')]), ENT_QUOTES, 'UTF-8') ?>">
+                            <td class="text-center text-muted"><span data-combined-row-number><?= $rowIndex + 1 ?></span></td>
                             <td class="font-monospace"><?= htmlspecialchars($row['product_code']) ?></td>
                             <td>
                                 <div class="fw-semibold text-dark"><?= htmlspecialchars($row['product_name']) ?></div>
@@ -240,7 +290,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                             </td>
                             <td class="text-center">
                                 <div class="d-flex justify-content-center align-items-center gap-1">
-                                    <a href="/forecast-sales/detail?source=<?= urlencode($row['source']) ?>&id=<?= (int)$row['id'] ?>&period=<?= urlencode($row['period']) ?>&amp;return_to=<?= rawurlencode($detailReturnTo) ?>" class="btn btn-outline-secondary btn-sm py-1">Detail</a>
+                                    <a href="/forecast-sales/detail?source=<?= urlencode($row['source']) ?>&id=<?= (int)$row['id'] ?>&period=<?= urlencode($row['period']) ?>&amp;return_to=<?= rawurlencode($detailReturnTo) ?>" class="detail-action-button">Detail <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                     <?php if ($row['source'] === 'sales'): ?>
                                         <div class="btn-group btn-group-sm">
                                             <?php if ($row['status'] === 'quotation'): ?>
@@ -256,27 +306,44 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                                 </div>
                             </td>
                         </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
+                <?php endforeach; ?>
+                <tr id="combinedNoResults" hidden><td colspan="6" class="text-center text-muted py-4">Tidak ada data yang sesuai dengan pencarian atau sumber data.</td></tr>
             </tbody>
         </table>
     </div>
 
-    <?php if ($combined_last_page > 1): ?>
-        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <small class="text-muted">Halaman <?= (int)$combined_page ?> dari <?= (int)$combined_last_page ?></small>
-            <nav aria-label="Pagination kebutuhan dan forecast">
-                <ul class="pagination pagination-sm mb-0">
-                    <?php for ($pageNumber = 1; $pageNumber <= $combined_last_page; $pageNumber++): ?>
-                        <?php $pageQuery = $_GET; $pageQuery['page'] = $pageNumber; ?>
-                        <li class="page-item <?= $pageNumber === (int)$combined_page ? 'active' : '' ?>">
-                            <a class="page-link" href="/forecast-sales?<?= htmlspecialchars(http_build_query($pageQuery), ENT_QUOTES, 'UTF-8') ?>"><?= $pageNumber ?></a>
-                        </li>
-                    <?php endfor; ?>
-                </ul>
-            </nav>
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const pageHeader = document.querySelector('.sales-forecast-page-sticky');
+        const listHeader = document.querySelector('.sales-forecast-list-sticky');
+        if (!pageHeader || !listHeader) return;
+        const updateSalesForecastTableOffset = () => {
+            const listTop = 92 + pageHeader.offsetHeight;
+            document.documentElement.style.setProperty('--sales-forecast-list-header-top', `${listTop}px`);
+            document.documentElement.style.setProperty('--sales-forecast-table-header-top', `${listTop + listHeader.offsetHeight}px`);
+        };
+        updateSalesForecastTableOffset();
+        window.addEventListener('resize', updateSalesForecastTableOffset);
+    });
+    </script>
+
+    <div class="finish-product-pagination px-3" id="combinedPagination" <?= $combined_total === 0 ? 'hidden' : '' ?>>
+        <div class="finish-product-page-size">
+            <label for="combinedPageSize">Tampilkan</label>
+            <select id="combinedPageSize" aria-label="Jumlah data per halaman">
+                <?php foreach ([10, 25, 50] as $pageSizeOption): ?>
+                    <option value="<?= $pageSizeOption ?>" <?= (int) $combined_per_page === $pageSizeOption ? 'selected' : '' ?>><?= $pageSizeOption ?></option>
+                <?php endforeach; ?>
+            </select>
+            <span>data</span>
         </div>
-    <?php endif; ?>
+        <span class="finish-product-page-status" id="combinedPageStatus" aria-live="polite"></span>
+        <div class="finish-product-page-controls">
+            <button type="button" id="combinedPreviousPage" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
+            <span id="combinedPageNumber"></span>
+            <button type="button" id="combinedNextPage" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
+        </div>
+    </div>
 
 </div><!-- penutup satu kartu utama -->
 
@@ -375,19 +442,15 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 
 <?php if ($activeSection === 'history'): ?>
 <div class="card border-0 shadow-sm mb-4" id="bigquerySalesHistory">
-    <?php
-    $bqResetQuery = ['section' => 'history', 'year' => (int)$year];
-    $bqResetUrl = '/forecast-sales?' . http_build_query($bqResetQuery) . '#bigquerySalesHistory';
-    ?>
     <div class="card-header bg-white py-3">
         <div class="fw-bold"><i class="fas fa-database text-primary me-2"></i>Riwayat Penjualan</div>
         <div class="small text-muted mt-1">Menampilkan data transaksi penjualan berdasarkan periode, produk, dan pelanggan sebagai dasar analisis kebutuhan serta perencanaan persediaan.</div>
     </div>
     <div class="px-3 py-3 bg-light border-bottom sales-history-filter-panel">
-        <form method="GET" action="/forecast-sales" class="row g-3 align-items-end sales-history-filter-form">
+        <form method="GET" action="/forecast-sales" class="row g-3 align-items-end sales-history-filter-form" id="salesHistoryFilterForm">
             <input type="hidden" name="section" value="history">
             <input type="hidden" name="year" value="<?= (int)$year ?>">
-            <div class="col-12 col-md-6 col-lg-3">
+            <div class="col-12 col-md-6 col-lg-4">
                 <label for="bigquerySalesSearch" class="form-label sales-history-filter-label">Nomor material atau nama produk</label>
                 <input
                     type="search"
@@ -505,14 +568,13 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     </div>
                 </div>
             </div>
-            <div class="col-12 col-md-6 col-lg-3">
+            <div class="col-12 col-md-6 col-lg-4">
                 <label for="bigquerySalesHistorySort" class="form-label sales-history-filter-label">Sort By</label>
                 <select
                     id="bigquerySalesHistorySort"
                     name="bq_sort"
                     class="form-select form-select-sm sales-history-filter-control"
                     aria-label="Urutkan riwayat penjualan"
-                    onchange="this.form.submit()"
                 >
                     <option value="default" <?= $bq_history_sort === 'default' ? 'selected' : '' ?>>Urutan standar</option>
                     <option value="product-asc" <?= $bq_history_sort === 'product-asc' ? 'selected' : '' ?>>Nama Produk A-Z</option>
@@ -525,22 +587,144 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     <option value="revenue-desc" <?= $bq_history_sort === 'revenue-desc' ? 'selected' : '' ?>>Pendapatan Bersih Tertinggi</option>
                 </select>
             </div>
-            <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm flex-grow-1 sales-history-filter-submit">
-                    <i class="fas fa-magnifying-glass me-1"></i> Cari
-                </button>
-                <a href="<?= htmlspecialchars($bqResetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm sales-history-filter-reset" title="Reset filter" aria-label="Reset filter">
-                    <i class="fas fa-rotate-left"></i>
-                </a>
-            </div>
         </form>
     </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const pageHeader = document.querySelector('.sales-forecast-page-sticky');
+        const filterPanel = document.querySelector('.sales-history-filter-panel');
+        const updateHistoryStickyOffsets = () => {
+            if (!pageHeader || !filterPanel) return;
+            const filterTop = 92 + pageHeader.offsetHeight;
+            document.documentElement.style.setProperty('--sales-history-filter-top', `${filterTop}px`);
+            document.documentElement.style.setProperty('--sales-history-table-top', `${filterTop + filterPanel.offsetHeight}px`);
+        };
+        updateHistoryStickyOffsets();
+        window.addEventListener('resize', updateHistoryStickyOffsets);
+
+        const form = document.getElementById('salesHistoryFilterForm');
+        const body = document.getElementById('bigquerySalesHistoryTableBody');
+        const previous = document.getElementById('bigquerySalesHistoryPrevious');
+        const next = document.getElementById('bigquerySalesHistoryNext');
+        const status = document.getElementById('bigquerySalesHistoryPageStatus');
+        const pageNumber = document.getElementById('bigquerySalesHistoryPageNumber');
+        const pagination = document.getElementById('bigquerySalesHistoryPagination');
+        const pageSizeSelect = document.getElementById('bigquerySalesHistoryPageSize');
+        const searchInput = document.getElementById('bigquerySalesSearch');
+        const startDateInput = document.getElementById('bigquerySalesStartDate');
+        const endDateInput = document.getElementById('bigquerySalesEndDate');
+        const sortSelect = document.getElementById('bigquerySalesHistorySort');
+        if (!form || !body || !previous || !next || !status || !pageNumber || !pagination || !pageSizeSelect || !searchInput || !startDateInput || !endDateInput || !sortSelect) return;
+
+        let currentPage = <?= (int) $bq_history_page ?>;
+        let lastPage = <?= (int) $bq_history_last_page ?>;
+        let total = <?= (int) $bq_history_total ?>;
+        let perPage = <?= (int) $bq_history_per_page ?>;
+        let searchTimer;
+        let activeRequest;
+
+        const showMessage = message => {
+            body.replaceChildren();
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 8;
+            cell.className = 'text-center text-muted py-4';
+            cell.textContent = message;
+            row.appendChild(cell);
+            body.appendChild(row);
+        };
+        const renderRows = rows => {
+            body.replaceChildren();
+            if (!rows.length) {
+                showMessage('Tidak ada data penjualan BigQuery yang sesuai dengan filter.');
+                return;
+            }
+            const columns = ['PRODUCT_NUMBER', 'PRODUCT_NAME', 'DATA_DATE', 'CUSTOMER', 'CUSTOMER_NAME', 'QTY_DELIVERED_KG', 'NET_REVENUE'];
+            rows.forEach((item, index) => {
+                const row = document.createElement('tr');
+                row.dataset.bqHistoryRow = '1';
+                const dateText = String(item.DATA_DATE || '');
+                const dateParts = dateText.split('-');
+                const period = dateParts.length >= 2 ? `${dateParts[1]}/${dateParts[0]}` : dateText;
+                const values = [String((currentPage - 1) * perPage + index + 1), String(item[columns[0]] ?? ''), String(item[columns[1]] ?? ''), period, String(item[columns[3]] ?? ''), String(item[columns[4]] ?? ''), String(item[columns[5]] ?? ''), String(item[columns[6]] ?? '')];
+                values.forEach((value, cellIndex) => {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    if (cellIndex === 0) cell.className = 'text-center text-muted';
+                    if (cellIndex === 1 || cellIndex === 4) cell.className = 'font-monospace text-nowrap';
+                    if (cellIndex === 3) cell.className = 'text-nowrap';
+                    if (cellIndex === 6 || cellIndex === 7) cell.className = 'text-end font-monospace text-nowrap';
+                    row.appendChild(cell);
+                });
+                body.appendChild(row);
+            });
+        };
+        const updatePagination = () => {
+            const first = total ? (currentPage - 1) * perPage + 1 : 0;
+            const last = Math.min(currentPage * perPage, total);
+            status.textContent = `Menampilkan ${first.toLocaleString('id-ID')}–${last.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} baris`;
+            pageNumber.textContent = `${currentPage} / ${lastPage}`;
+            previous.disabled = currentPage <= 1;
+            next.disabled = currentPage >= lastPage;
+            pagination.hidden = total === 0;
+        };
+        const loadHistory = async page => {
+            activeRequest?.abort();
+            activeRequest = new AbortController();
+            const params = new URLSearchParams({
+                section: 'history', ajax: 'history-data', year: '<?= (int) $year ?>',
+                bq_search: searchInput.value,
+                bq_start_date: startDateInput.value,
+                bq_end_date: endDateInput.value,
+                bq_sort: sortSelect.value,
+                bq_per_page: String(perPage),
+                bq_page: String(page),
+            });
+            body.setAttribute('aria-busy', 'true');
+            try {
+                const response = await fetch(`/forecast-sales?${params.toString()}`, {headers: {'Accept': 'application/json'}, cache: 'no-store', signal: activeRequest.signal});
+                if (!response.ok) throw new Error('Data riwayat penjualan tidak dapat dimuat.');
+                const result = await response.json();
+                currentPage = Number(result.page) || 1;
+                lastPage = Number(result.last_page) || 1;
+                total = Number(result.total) || 0;
+                perPage = Number(result.per_page) || perPage;
+                pageSizeSelect.value = String(perPage);
+                if (result.error) {
+                    showMessage(result.error);
+                } else {
+                    renderRows(Array.isArray(result.rows) ? result.rows : []);
+                }
+                updatePagination();
+            } catch (error) {
+                if (error.name !== 'AbortError') showMessage(error.message || 'Terjadi kendala saat memuat data.');
+            } finally {
+                body.removeAttribute('aria-busy');
+            }
+        };
+
+        form.addEventListener('submit', event => { event.preventDefault(); loadHistory(1); });
+        searchInput.addEventListener('input', () => {
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(() => loadHistory(1), 450);
+        });
+        startDateInput.addEventListener('change', () => loadHistory(1));
+        endDateInput.addEventListener('change', () => loadHistory(1));
+        sortSelect.addEventListener('change', () => loadHistory(1));
+        pageSizeSelect.addEventListener('change', () => {
+            perPage = Number(pageSizeSelect.value) || 50;
+            loadHistory(1);
+        });
+        previous.addEventListener('click', () => { if (currentPage > 1) loadHistory(currentPage - 1); });
+        next.addEventListener('click', () => { if (currentPage < lastPage) loadHistory(currentPage + 1); });
+    });
+    </script>
     <?php
     $bqFirstRow = $bq_history_total > 0
         ? (($bq_history_page - 1) * $bq_history_per_page) + 1
         : 0;
     ?>
-    <div class="table-responsive">
+    <div class="table-responsive sales-history-sticky-table-wrap">
         <table class="table table-hover align-middle mb-0 small" id="bigquerySalesHistoryTable">
             <thead class="table-light">
                 <tr>
@@ -554,7 +738,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     <th class="text-end text-nowrap">Pendapatan Bersih</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="bigquerySalesHistoryTableBody">
                 <?php
                 $bqRenderedRowCount = is_array($bq_history_rows) ? count($bq_history_rows) : -1;
                 error_log(sprintf(
@@ -596,41 +780,26 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
             </tbody>
         </table>
     </div>
-    <?php if ($bq_history_last_page > 1): ?>
-        <?php
-        $bqPageStart = max(1, $bq_history_page - 2);
-        $bqPageEnd = min($bq_history_last_page, $bq_history_page + 2);
-        $bqPageUrl = static function (int $pageNumber) use ($year, $bq_history_search, $bq_history_start_date, $bq_history_end_date, $bq_history_sort): string {
-            return '/forecast-sales?' . http_build_query([
-                'section' => 'history',
-                'year' => (int)$year,
-                'bq_search' => $bq_history_search,
-                'bq_start_date' => $bq_history_start_date,
-                'bq_end_date' => $bq_history_end_date,
-                'bq_sort' => $bq_history_sort,
-                'bq_page' => $pageNumber,
-            ]) . '#bigquerySalesHistory';
-        };
-        ?>
-        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <small class="text-muted">Halaman <?= (int)$bq_history_page ?> dari <?= (int)$bq_history_last_page ?></small>
-            <nav aria-label="Pagination riwayat penjualan BigQuery">
-                <ul class="pagination pagination-sm mb-0">
-                    <li class="page-item <?= $bq_history_page <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link" href="<?= htmlspecialchars($bqPageUrl(max(1, $bq_history_page - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Halaman sebelumnya">Sebelumnya</a>
-                    </li>
-                    <?php for ($bqPageNumber = $bqPageStart; $bqPageNumber <= $bqPageEnd; $bqPageNumber++): ?>
-                        <li class="page-item <?= $bqPageNumber === $bq_history_page ? 'active' : '' ?>">
-                            <a class="page-link" href="<?= htmlspecialchars($bqPageUrl($bqPageNumber), ENT_QUOTES, 'UTF-8') ?>" aria-current="<?= $bqPageNumber === $bq_history_page ? 'page' : 'false' ?>"><?= $bqPageNumber ?></a>
-                        </li>
-                    <?php endfor; ?>
-                    <li class="page-item <?= $bq_history_page >= $bq_history_last_page ? 'disabled' : '' ?>">
-                        <a class="page-link" href="<?= htmlspecialchars($bqPageUrl(min($bq_history_last_page, $bq_history_page + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Halaman berikutnya">Berikutnya</a>
-                    </li>
-                </ul>
-            </nav>
+    <div class="finish-product-pagination sales-history-pagination px-3" id="bigquerySalesHistoryPagination" <?= $bq_history_total === 0 ? 'hidden' : '' ?>>
+        <div class="finish-product-page-size">
+            <label for="bigquerySalesHistoryPageSize">Tampilkan</label>
+            <select id="bigquerySalesHistoryPageSize" aria-label="Jumlah baris riwayat per halaman">
+                <?php foreach ([50, 100, 150] as $historyPageSize): ?>
+                    <option value="<?= $historyPageSize ?>" <?= (int) $bq_history_per_page === $historyPageSize ? 'selected' : '' ?>><?= $historyPageSize ?></option>
+                <?php endforeach; ?>
+            </select>
+            <span>data</span>
         </div>
-    <?php endif; ?>
+        <span class="finish-product-page-status" id="bigquerySalesHistoryPageStatus" aria-live="polite">
+            <?php $bqVisibleStart = $bq_history_total > 0 ? (($bq_history_page - 1) * $bq_history_per_page) + 1 : 0; ?>
+            Menampilkan <?= number_format($bqVisibleStart, 0, ',', '.') ?>–<?= number_format(min($bq_history_page * $bq_history_per_page, $bq_history_total), 0, ',', '.') ?> dari <?= number_format((int) $bq_history_total, 0, ',', '.') ?> baris
+        </span>
+        <div class="finish-product-page-controls">
+            <button type="button" id="bigquerySalesHistoryPrevious" aria-label="Halaman sebelumnya" <?= $bq_history_page <= 1 ? 'disabled' : '' ?>><i class="fas fa-chevron-left"></i></button>
+            <span id="bigquerySalesHistoryPageNumber"><?= (int) $bq_history_page ?> / <?= (int) $bq_history_last_page ?></span>
+            <button type="button" id="bigquerySalesHistoryNext" aria-label="Halaman berikutnya" <?= $bq_history_page >= $bq_history_last_page ? 'disabled' : '' ?>><i class="fas fa-chevron-right"></i></button>
+        </div>
+    </div>
 </div>
 <?php endif; ?>
 
