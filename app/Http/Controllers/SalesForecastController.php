@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Database\Database;
-use App\Services\AccessControl;
 use App\Services\BigQueryService;
 use App\Services\SalesForecastService;
 
@@ -35,6 +34,10 @@ class SalesForecastController extends Controller
             || $quantity === false || $quantity < 0 || $quantity > 999999999) {
             throw new \InvalidArgumentException('Data forecast tidak valid.');
         }
+        $updatedByName = $_SESSION['user_name'] ?? null;
+        if (! is_string($updatedByName) || trim($updatedByName) === '' || mb_strlen(trim($updatedByName), 'UTF-8') > 120) {
+            throw new \RuntimeException('Identitas pengguna tidak tersedia untuk mencatat perubahan Forecast.');
+        }
 
         $year = (int) substr($oldPeriod, 0, 4);
         $newYear = (int) substr($period, 0, 4);
@@ -58,15 +61,13 @@ class SalesForecastController extends Controller
             $months[$column] = (float) ($target[$column] ?? 0);
         }
         $months[$newMonth] = (float) $quantity;
-        $updatedByName = AccessControl::getCurrentRole();
         $updatedAt = date('Y-m-d H:i:s');
-        $notes = trim((string) ($post['notes'] ?? ''));
         $payload = array_merge($months, [
             'product_id' => $productId,
             'forecast_year' => $newYear,
             'total_12m_qty' => round(array_sum($months), 2),
-            'notes' => $notes,
-            'updated_by_name' => $updatedByName,
+            'notes' => 'Diperbarui melalui sistem',
+            'updated_by_name' => trim($updatedByName),
             'updated_at' => $updatedAt,
         ]);
 

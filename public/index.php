@@ -245,7 +245,12 @@ try {
         $id = SalesForecastController::updateForecastDetail($_POST, (int) $_SESSION['user_id']);
         $period = (string) ($_POST['period'] ?? '');
         $_SESSION['flash_success'] = 'Data forecast berhasil ditambahkan atau diperbarui.';
-        header('Location: /forecast-sales/detail?source=forecast&id='.$id.'&period='.urlencode($period));
+        $detailUrl = '/forecast-sales/detail?source=forecast&id='.$id.'&period='.urlencode($period);
+        $returnTo = $_POST['return_to'] ?? null;
+        if (is_string($returnTo) && $returnTo !== '') {
+            $detailUrl .= '&return_to='.rawurlencode($returnTo);
+        }
+        header('Location: '.$detailUrl);
         exit;
     }
 
@@ -305,7 +310,7 @@ try {
                 (string) $upload['tmp_name'],
                 $yr,
                 (int) $_SESSION['user_id'],
-                (string) ($_POST['uploader_name'] ?? '')
+                (string) ($_SESSION['user_name'] ?? '')
             );
             $newProducts = (int) ($result['created_products'] ?? 0);
             $_SESSION['flash_success'] = "Berhasil mengimpor forecast {$yr} untuk {$result['products']} produk pada bulan "

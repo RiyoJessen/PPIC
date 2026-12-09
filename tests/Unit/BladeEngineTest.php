@@ -143,6 +143,33 @@ class BladeEngineTest extends TestCase
         self::assertSame(1, substr_count($renderedBody, '>Kebutuhan Sales</td>'));
     }
 
+    public function test_forecast_detail_keeps_edit_controls_in_header_and_uses_automatic_activity_notes(): void
+    {
+        $detailPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'detail.blade.php';
+        $detailTemplate = file_get_contents($detailPath);
+        self::assertIsString($detailTemplate);
+        $forecastStart = strpos($detailTemplate, '<?php if ($isForecast): ?>');
+        $salesBranchStart = strpos($detailTemplate, '    <?php else: ?>'."\n".'    <?php'."\n".'    $saleMonth =');
+        self::assertNotFalse($forecastStart);
+        self::assertNotFalse($salesBranchStart);
+        $forecastBranch = substr($detailTemplate, $forecastStart, $salesBranchStart - $forecastStart);
+
+        self::assertStringContainsString('Mode pengeditan Forecast', $forecastBranch);
+        self::assertStringContainsString('Simpan Perubahan', $forecastBranch);
+        self::assertStringContainsString('>Batal</a>', $forecastBranch);
+        self::assertStringNotContainsString('forecast-edit-toolbar', $forecastBranch);
+        self::assertStringNotContainsString('<textarea name="notes"', $forecastBranch);
+
+        $forecastPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'forecast.blade.php';
+        $forecastTemplate = file_get_contents($forecastPath);
+        self::assertIsString($forecastTemplate);
+        self::assertStringNotContainsString('name="uploader_name"', $forecastTemplate);
+    }
+
     public function test_sales_document_detail_renders_grouped_documents_and_blank_realization_metrics(): void
     {
         $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'

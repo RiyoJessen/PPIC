@@ -647,10 +647,6 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                         <label for="forecastImportYear" class="form-label small fw-semibold">Tahun Forecast</label>
                         <input type="number" id="forecastImportYear" name="forecast_year" class="form-control form-control-sm" min="2000" max="2100" value="<?= (int)$year ?>" required>
                     </div>
-                    <div class="mb-3">
-                        <label for="forecastUploaderName" class="form-label small fw-semibold">Upload by</label>
-                        <input type="text" id="forecastUploaderName" name="uploader_name" class="form-control form-control-sm" maxlength="120" autocomplete="name" placeholder="Nama pengunggah" required>
-                    </div>
                     <div class="mb-2">
                         <label for="forecastImportFile" class="form-label small fw-semibold">File Excel (.xlsx)</label>
                         <input type="file" id="forecastImportFile" name="forecast_file" class="form-control form-control-sm" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>

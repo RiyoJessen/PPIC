@@ -126,14 +126,14 @@ class SalesForecastWorkbookImportService
                     static fn (int $month): string => self::MONTH_NAMES[$month],
                     array_keys($productValues['months'])
                 );
+                $firstUploaderName = trim((string) ($existing['uploader_name'] ?? ''));
                 $payload = array_merge($payload, [
                     'product_id' => (int) $productId,
                     'forecast_year' => $year,
                     'method' => 'excel_import',
-                    'uploader_name' => $uploaderName,
-                    'notes' => ! empty($existing['notes'])
-                        ? $existing['notes']
-                        : 'Diimpor dari Excel: '.implode(', ', $monthLabels),
+                    'uploader_name' => $firstUploaderName !== '' ? $firstUploaderName : $uploaderName,
+                    'updated_by_name' => $uploaderName,
+                    'notes' => 'Diimpor dari Excel: '.implode(', ', $monthLabels),
                     'updated_at' => date('Y-m-d H:i:s'),
                 ]);
 

@@ -33,6 +33,10 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
         $productId = (int) ($record['product_id'] ?? 0);
         $forecastId = (int) ($_GET['id'] ?? 0);
         $periodValue = (string) ($record['period'] ?? '');
+        $detailBaseUrl = '/forecast-sales/detail?source=forecast&id='.$forecastId
+            .'&period='.rawurlencode($periodValue)
+            .'&return_to='.rawurlencode((string) ($back_url ?? '/forecast-sales'));
+        $editUrl = $detailBaseUrl.'&edit=1';
         $monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         $monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         $selectedMonthIndex = (int) substr($periodValue, 5, 2) - 1;
@@ -61,7 +65,8 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             .forecast-insight .small { font-size: 1rem; line-height: 1.5; }
             .forecast-detail-page .material-detail-section-heading h2 { font-size: 1.3rem; }
             .forecast-detail-page .material-detail-section-heading p { font-size: 1rem; }
-            .forecast-edit-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+            .forecast-edit-header-state { color: #64748b; font-size: .82rem; font-weight: 600; }
+            .forecast-edit-header-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
             .forecast-period-editor { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; gap: 2rem; max-width: 820px; padding: 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 12px 30px rgba(15, 23, 42, .08); }
             .forecast-period-picker { min-width: 0; }
             .forecast-period-picker > label { display: block; margin-bottom: .45rem; color: #64748b; font-size: .82rem; font-weight: 600; }
@@ -99,7 +104,6 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             @media (max-width: 767.98px) {
                 .forecast-info-panel { grid-template-columns: 1fr; }
                 .forecast-detail-header-actions { align-items: flex-start; }
-                .forecast-edit-toolbar { align-items: flex-start; }
                 .forecast-period-editor { grid-template-columns: 1fr; gap: .5rem; }
                 .forecast-period-legend { padding-top: .5rem; }
             }
@@ -111,6 +115,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             <input type="hidden" name="id" value="<?= $forecastId ?>">
             <input type="hidden" name="old_period" value="<?= $escape($periodValue) ?>">
             <input type="hidden" name="product_id" value="<?= $productId ?>">
+            <input type="hidden" name="return_to" value="<?= $escape($back_url ?? '') ?>">
         <?php endif; ?>
 
         <header class="material-detail-heading forecast-detail-heading">
@@ -118,17 +123,20 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 <span class="material-detail-code"><?= $escape($record['product_code'] ?? '') ?></span>
                 <h1><?= $escape($record['product_name'] ?? '') ?></h1>
                 <div class="forecast-detail-header-meta">
-                    <?php if ($editing): ?>
-                        <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><span id="forecastHeaderPeriod"><?= $escape($monthNames[$selectedMonthIndex] . ' ' . $calendarYear) ?></span></span>
-                    <?php else: ?>
-                        <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><?= $escape($periodLabel) ?></span>
-                        <span class="forecast-detail-pill border text-dark"><i class="far fa-file-alt"></i><?= $escape($record['method'] ?? '') ?></span>
-                    <?php endif; ?>
+                    <span class="forecast-detail-pill bg-primary-subtle text-primary"><i class="far fa-calendar"></i><span id="forecastHeaderPeriod"><?= $editing ? $escape($monthNames[$selectedMonthIndex].' '.$calendarYear) : $escape($periodLabel) ?></span></span>
+                    <span class="forecast-detail-pill border text-dark"><i class="far fa-file-alt"></i><?= $escape($record['method'] ?? '') ?></span>
+                    <?php if ($editing): ?><span class="forecast-detail-pill bg-warning-subtle text-warning-emphasis fw-semibold"><i class="fas fa-pen"></i>Mode pengeditan Forecast</span><?php endif; ?>
                 </div>
             </div>
             <div class="forecast-detail-header-actions">
-                <?php if (!$editing): ?>
-                    <a class="btn btn-primary" href="/forecast-sales/detail?source=forecast&amp;id=<?= $forecastId ?>&amp;period=<?= urlencode($periodValue) ?>&amp;edit=1"><i class="fas fa-pen me-2"></i>Edit Data</a>
+                <?php if ($editing): ?>
+                    <div class="forecast-edit-header-state">Perubahan belum disimpan</div>
+                    <div class="forecast-edit-header-controls">
+                        <a class="btn btn-outline-secondary" href="<?= $escape($detailBaseUrl) ?>">Batal</a>
+                        <button class="btn btn-success" type="submit"><i class="fas fa-check me-1"></i>Simpan Perubahan</button>
+                    </div>
+                <?php else: ?>
+                    <a class="btn btn-primary" href="<?= $escape($editUrl) ?>"><i class="fas fa-pen me-2"></i>Edit Data</a>
                 <?php endif; ?>
                 <div class="text-md-end">
                     <div class="forecast-detail-kicker mb-2">Keterangan evaluasi</div>
@@ -189,13 +197,6 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             </section>
         <?php endif; ?>
 
-        <?php if ($editing): ?>
-            <div class="forecast-detail-card forecast-edit-toolbar">
-                <div><strong><i class="fas fa-pen text-primary me-2"></i>Edit Data</strong><div class="small text-muted">Klik Simpan Perubahan untuk memperbarui data.</div></div>
-                <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="/forecast-sales/detail?source=forecast&amp;id=<?= $forecastId ?>&amp;period=<?= urlencode($periodValue) ?>">Batal</a><button class="btn btn-success" type="submit"><i class="fas fa-check me-1"></i>Simpan Perubahan</button></div>
-            </div>
-        <?php endif; ?>
-
         <section class="material-detail-summary forecast-detail-summary">
             <div>
                 <span>Forecast</span>
@@ -241,7 +242,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 </div>
                 <div class="forecast-info-row">
                     <span class="forecast-info-icon"><i class="far fa-sticky-note"></i></span>
-                    <div class="flex-grow-1"><div class="forecast-detail-kicker">Catatan</div><div class="fw-semibold forecast-view-only"><?= nl2br($escape($record['notes'] ?: 'Tidak ada catatan.')) ?></div><?php if ($editing): ?><textarea name="notes" class="form-control forecast-edit-only" rows="2"><?= $escape($record['notes'] ?? '') ?></textarea><?php endif; ?></div>
+                    <div class="flex-grow-1"><div class="forecast-detail-kicker">Catatan</div><div class="fw-semibold"><?= nl2br($escape($record['notes'] ?: 'Tidak ada catatan.')) ?></div></div>
                 </div>
             </div>
         </section>
