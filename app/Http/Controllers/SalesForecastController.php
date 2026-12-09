@@ -410,6 +410,29 @@ class SalesForecastController extends Controller
             JOIN products p ON p.id = sf.product_id
             ORDER BY sf.forecast_year DESC, sf.id DESC
         ');
+        $bulkForecastByProduct = [];
+        foreach ($allForecasts as $forecast) {
+            if ((int) $forecast['forecast_year'] === $year) {
+                $bulkForecastByProduct[(int) $forecast['product_id']] = $forecast;
+            }
+        }
+        $bulkForecastRows = [];
+        foreach ($products as $product) {
+            $existingForecast = $bulkForecastByProduct[(int) $product['id']] ?? [];
+            $months = [];
+            for ($month = 1; $month <= 12; $month++) {
+                $months['m'.$month] = (float) ($existingForecast['m'.$month] ?? 0);
+            }
+            $bulkForecastRows[] = [
+                'product_id' => (int) $product['id'],
+                'code' => (string) ($product['code'] ?? ''),
+                'name' => (string) ($product['name'] ?? ''),
+                'unit' => (string) ($product['unit'] ?? ''),
+                'forecast_id' => (int) ($existingForecast['id'] ?? 0),
+                'method' => (string) ($existingForecast['method'] ?? 'manual'),
+                'months' => $months,
+            ];
+        }
         $availableForecastMonths = [];
         if ($sourceFilter !== 'sales') {
             foreach ($allForecasts as $forecast) {
@@ -506,6 +529,7 @@ class SalesForecastController extends Controller
             'year' => $year,
             'selected_product_id' => $selectedProductId,
             'products' => $products,
+            'bulk_forecast_rows' => $bulkForecastRows,
             'total_sales_records' => (int) ($salesSummary['total_sales_records'] ?? 0),
             'total_sales_qty' => (float) ($salesSummary['total_sales_qty'] ?? 0),
             'open_quotation_so' => (int) ($salesSummary['open_quotation_so'] ?? 0),
@@ -828,6 +852,102 @@ class SalesForecastController extends Controller
         $payload['created_at'] = date('Y-m-d H:i:s');
 
         return Database::insert('sales_forecasts', $payload);
+    }
+
+    public static function updateForecastBulk(array $post, int $userId): int
+    {
+        $year = (int) ($post['forecast_year'] ?? 0);
+        $mode = (string) ($post['mode'] ?? 'replace');
+        $changes = $post['changes'] ?? [];
+        if ($year < 2000 || $year > 2100 || ! in_array($mode, ['replace', 'add', 'subtract'], true) || ! is_array($changes)) {
+            throw new \InvalidArgumentException('Pengaturan edit massal tidak valid.');
+        }
+        $userName = trim((string) ($_SESSION['user_name'] ?? ''));
+        if ($userName === '' || mb_strlen($userName, 'UTF-8') > 120) {
+            throw new \RuntimeException('Identitas pengguna tidak tersedia untuk mencatat perubahan Forecast.');
+        }
+
+        $validProducts = [];
+        foreach (Database::select('SELECT id FROM products') as $product) {
+            $validProducts[(int) $product['id']] = true;
+        }
+        $updates = [];
+        foreach ($changes as $productId => $monthChanges) {
+            $productId = (int) $productId;
+            if (! isset($validProducts[$productId]) || ! is_array($monthChanges)) {
+                throw new \InvalidArgumentException('Produk pada perubahan Forecast tidak valid.');
+            }
+            $normalized = [];
+            foreach ($monthChanges as $monthKey => $rawValue) {
+                if (! preg_match('/^m(?:[1-9]|1[0-2])$/', (string) $monthKey) || ! is_scalar($rawValue)) {
+                    throw new \InvalidArgumentException('Bulan pada perubahan Forecast tidak valid.');
+                }
+                $rawValue = trim((string) $rawValue);
+                if ($rawValue === '') continue;
+                if (! is_numeric($rawValue) || (float) $rawValue < 0 || (float) $rawValue > 999999999) {
+                    throw new \InvalidArgumentException('Nilai Forecast harus berupa angka dari 0 hingga 999.999.999.');
+                }
+                $normalized[$monthKey] = (float) $rawValue;
+            }
+            if ($normalized !== []) $updates[$productId] = $normalized;
+        }
+        if ($updates === []) {
+            throw new \InvalidArgumentException('Masukkan setidaknya satu nilai perubahan Forecast.');
+        }
+
+        Database::beginTransaction();
+        try {
+            $changedCells = 0;
+            foreach ($updates as $productId => $monthChanges) {
+                $existing = Database::selectOne(
+                    'SELECT * FROM sales_forecasts WHERE product_id = :product AND forecast_year = :year ORDER BY id ASC LIMIT 1',
+                    ['product' => $productId, 'year' => $year]
+                );
+                $months = [];
+                for ($month = 1; $month <= 12; $month++) {
+                    $monthKey = 'm'.$month;
+                    $months[$monthKey] = (float) ($existing[$monthKey] ?? 0);
+                    if (! array_key_exists($monthKey, $monthChanges)) continue;
+                    $value = $monthChanges[$monthKey];
+                    if ($mode === 'add') $value = $months[$monthKey] + $value;
+                    if ($mode === 'subtract') $value = $months[$monthKey] - $value;
+                    if ($value < 0 || $value > 999999999) {
+                        throw new \InvalidArgumentException('Hasil perubahan Forecast harus berada di antara 0 hingga 999.999.999. Periksa nilai produk ID '.$productId.', bulan '.$month.'.');
+                    }
+                    $months[$monthKey] = round($value, 2);
+                    $changedCells++;
+                }
+                $payload = array_merge($months, [
+                    'product_id' => $productId,
+                    'forecast_year' => $year,
+                    'method' => $existing['method'] ?? 'manual',
+                    'total_12m_qty' => round(array_sum($months), 2),
+                    'notes' => 'Diperbarui melalui edit Forecast massal',
+                    'updated_by_name' => $userName,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ]);
+                if ($existing) {
+                    Database::update('sales_forecasts', $payload, 'id = :id', ['id' => $existing['id']]);
+                } else {
+                    $payload['created_by'] = $userId;
+                    $payload['created_at'] = date('Y-m-d H:i:s');
+                    Database::insert('sales_forecasts', $payload);
+                }
+            }
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'BULK_UPDATE_FORECAST',
+                'module' => 'Forecast Sales',
+                'description' => "Edit massal Forecast tahun {$year}: {$changedCells} nilai bulan pada ".count($updates).' produk (mode '.$mode.').',
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Database::commit();
+            return $changedCells;
+        } catch (\Throwable $exception) {
+            Database::rollBack();
+            throw $exception;
+        }
     }
 
     public static function deleteForecast(int $id, int $userId): void

@@ -26,34 +26,6 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
 <div class="finish-product-toolbar">
     <div class="finish-product-search-row">
         <div class="finish-product-search"><i class="fas fa-search" aria-hidden="true"></i><input type="search" id="rawMasterSearch" placeholder="Cari bahan, kode, vendor, atau kategori" aria-label="Cari raw material"></div>
-        <div class="finish-product-sort">
-            <select id="rawMasterSort" aria-label="Urutkan raw material">
-                <option value="all">Semua Data</option>
-                <optgroup label="Nama Material">
-                    <option value="name-asc">Alfabetis A-Z</option>
-                    <option value="name-desc">Alfabetis Z-A</option>
-                </optgroup>
-                <optgroup label="Stok Tersedia">
-                    <option value="stock-asc">Terendah</option>
-                    <option value="stock-desc">Tertinggi</option>
-                </optgroup>
-                <optgroup label="Status Persediaan">
-                    <option value="status">Kelompokkan berdasarkan status</option>
-                </optgroup>
-                <optgroup label="Minimum Stok">
-                    <option value="minimum-asc">Terkecil</option>
-                    <option value="minimum-desc">Terbesar</option>
-                </optgroup>
-                <optgroup label="Lead Time">
-                    <option value="lead-time-asc">Tercepat</option>
-                    <option value="lead-time-desc">Terlama</option>
-                </optgroup>
-                <optgroup label="Harga Satuan">
-                    <option value="price-asc">Termurah</option>
-                    <option value="price-desc">Termahal</option>
-                </optgroup>
-            </select>
-        </div>
     </div>
     <div class="finish-product-filters" role="group" aria-label="Filter raw material">
         <button type="button" class="finish-product-filter is-active" data-master-filter="all" aria-pressed="true">Semua <span><?= count($materials) ?></span></button>
@@ -74,13 +46,13 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
             <thead class="table-light small">
                 <tr>
                     <th>Nomor Material</th>
-                    <th>Display SAP</th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="name" aria-label="Pilih urutan Display SAP / Nama Material" aria-sort="none" aria-haspopup="true" aria-expanded="false">Display SAP / Nama Material <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">A-Z</button><button type="button" role="menuitem" data-sort-direction="-1">Z-A</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th>Nama Material</th>
-                    <th class="text-end">Stok Tersedia (Kg)</th>
-                    <th class="text-center">Status</th>
-                    <th class="text-end">Minimum Stok (Kg)</th>
-                    <th class="text-center">Lead Time</th>
-                    <th class="text-end">Harga Satuan (Rp)</th>
+                    <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok Tersedia" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok Tersedia (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah &rarr; Tertinggi</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi &rarr; Terendah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="status" aria-label="Pilih urutan Status" aria-sort="none" aria-haspopup="true" aria-expanded="false">Status <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-status-first="Kritis">Kritis</button><button type="button" role="menuitem" data-status-first="Waspada">Waspada</button><button type="button" role="menuitem" data-status-first="Aman">Aman</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="minimumStock" aria-label="Pilih urutan Minimum Stok" aria-sort="none" aria-haspopup="true" aria-expanded="false">Minimum Stok (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="leadTime" aria-label="Pilih urutan Lead Time" aria-sort="none" aria-haspopup="true" aria-expanded="false">Lead Time <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Tercepat &rarr; Terlama</button><button type="button" role="menuitem" data-sort-direction="-1">Terlama &rarr; Tercepat</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="unitCost" aria-label="Pilih urutan Harga Satuan" aria-sort="none" aria-haspopup="true" aria-expanded="false">Harga Satuan (Rp) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Termurah &rarr; Termahal</button><button type="button" role="menuitem" data-sort-direction="-1">Termahal &rarr; Termurah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th>Vendor</th>
                     <th class="text-center">Aksi</th>
                 </tr>
@@ -107,7 +79,7 @@ $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (
                             $rawLow = in_array($m['stock_status'] ?? '', ['Kritis', 'Waspada'], true);
                             $rawMinUnset = (float) ($m['minimum_stock'] ?? 0) <= 0;
                         ?>
-                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= is_numeric($m['available_stock'] ?? null) ? (float) $m['available_stock'] : '' ?>" data-minimum-stock="<?= is_numeric($m['minimum_stock'] ?? null) ? (float) $m['minimum_stock'] : '' ?>" data-lead-time="<?= is_numeric($vendor['lead_time_days'] ?? null) ? (float) $vendor['lead_time_days'] : '' ?>" data-unit-cost="<?= is_numeric($m['unit_cost'] ?? null) ? (float) $m['unit_cost'] : '' ?>" data-stock-status="<?= htmlspecialchars((string) ($m['stock_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-material-name="<?= htmlspecialchars($vendor['material_specification'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= is_numeric($m['available_stock'] ?? null) ? (float) $m['available_stock'] : '' ?>" data-minimum-stock="<?= is_numeric($m['minimum_stock'] ?? null) ? (float) $m['minimum_stock'] : '' ?>" data-lead-time="<?= is_numeric($vendor['lead_time_days'] ?? null) ? (float) $vendor['lead_time_days'] : '' ?>" data-unit-cost="<?= is_numeric($m['unit_cost'] ?? null) ? (float) $m['unit_cost'] : '' ?>" data-stock-status="<?= htmlspecialchars((string) ($m['stock_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                             <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($m['code']) ?></td>
                             <td>
                                 <div class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></div>
@@ -163,56 +135,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const table = document.getElementById('materialsMasterTable');
     const search = document.getElementById('rawMasterSearch');
-    const sort = document.getElementById('rawMasterSort');
     const size = document.getElementById('rawMasterPageSize');
     const pagination = document.getElementById('rawMasterPagination');
     const rows = Array.from(table.querySelectorAll('[data-master-row]'));
     const originalOrder = new Map(rows.map((row, index) => [row, index]));
     const noResults = document.getElementById('rawMasterNoResults');
-    let filter = 'all', page = 1;
-    const numericSorts = {
-        'stock-asc': ['stock', 1],
-        'stock-desc': ['stock', -1],
-        'minimum-asc': ['minimumStock', 1],
-        'minimum-desc': ['minimumStock', -1],
-        'lead-time-asc': ['leadTime', 1],
-        'lead-time-desc': ['leadTime', -1],
-        'price-asc': ['unitCost', 1],
-        'price-desc': ['unitCost', -1],
-    };
+    let filter = 'all', page = 1, activeSort = null;
+    const sortHeaders = Array.from(table.querySelectorAll('[data-sort-key]'));
     function update() {
         const query = search.value.trim().toLowerCase();
         const matches = rows.filter(row => {
             const filterMatch = filter === 'all' || (filter === 'low-stock' && row.dataset.lowStock === '1') || (filter === 'minimum-unset' && row.dataset.minimumUnset === '1');
             return filterMatch && (`${row.dataset.search || ''} ${row.textContent}`).toLowerCase().includes(query);
         });
-        if (numericSorts[sort.value]) {
-            const [key, direction] = numericSorts[sort.value];
+        if (activeSort) {
+            const {key, direction} = activeSort;
             matches.sort((a, b) => {
-                const left = a.dataset[key] === '' ? NaN : Number(a.dataset[key]);
-                const right = b.dataset[key] === '' ? NaN : Number(b.dataset[key]);
-                const leftValid = Number.isFinite(left), rightValid = Number.isFinite(right);
-                if (!leftValid || !rightValid) {
-                    if (leftValid !== rightValid) return leftValid ? -1 : 1;
-                    return originalOrder.get(a) - originalOrder.get(b);
+                let order = 0;
+                if (key === 'name') {
+                    order = (a.dataset.name || '').localeCompare(b.dataset.name || '', 'id', {sensitivity: 'base'})
+                        || (a.dataset.materialName || '').localeCompare(b.dataset.materialName || '', 'id', {sensitivity: 'base'});
+                } else if (key === 'status') {
+                    const statusOrder = {Kritis: 0, Waspada: 1, Aman: 2};
+                    const firstStatus = activeSort.firstStatus || 'Kritis';
+                    const priority = [firstStatus, ...Object.keys(statusOrder).filter(status => status !== firstStatus)];
+                    order = (priority.indexOf(a.dataset.stockStatus) < 0 ? 3 : priority.indexOf(a.dataset.stockStatus)) - (priority.indexOf(b.dataset.stockStatus) < 0 ? 3 : priority.indexOf(b.dataset.stockStatus));
+                    if (!order && (statusOrder[a.dataset.stockStatus] ?? 3) === 3) {
+                        order = (a.dataset.stockStatus || '').localeCompare(b.dataset.stockStatus || '', 'id', {sensitivity: 'base'});
+                    }
+                } else {
+                    const left = a.dataset[key] === '' ? NaN : Number(a.dataset[key]);
+                    const right = b.dataset[key] === '' ? NaN : Number(b.dataset[key]);
+                    const leftValid = Number.isFinite(left), rightValid = Number.isFinite(right);
+                    if (!leftValid || !rightValid) {
+                        if (leftValid !== rightValid) return leftValid ? -1 : 1;
+                        return originalOrder.get(a) - originalOrder.get(b);
+                    }
+                    order = left - right;
                 }
-                return (left - right) * direction || originalOrder.get(a) - originalOrder.get(b);
-            });
-        } else if (sort.value === 'status') {
-            const statusOrder = {Kritis: 0, Waspada: 1, Aman: 2};
-            matches.sort((a, b) => {
-                const left = statusOrder[a.dataset.stockStatus] ?? 3;
-                const right = statusOrder[b.dataset.stockStatus] ?? 3;
-                if (left !== right) return left - right;
-                if (left === 3 && a.dataset.stockStatus !== b.dataset.stockStatus) {
-                    return (a.dataset.stockStatus || '').localeCompare(b.dataset.stockStatus || '', 'id', {sensitivity: 'base'});
-                }
-                return originalOrder.get(a) - originalOrder.get(b);
-            });
-        } else if (sort.value === 'name-asc' || sort.value === 'name-desc') {
-            matches.sort((a, b) => {
-                const order = (a.dataset.name || '').localeCompare(b.dataset.name || '', 'id', {sensitivity: 'base'});
-                return (sort.value === 'name-desc' ? -order : order) || originalOrder.get(a) - originalOrder.get(b);
+                return order * direction || originalOrder.get(a) - originalOrder.get(b);
             });
         } else {
             matches.sort((a, b) => originalOrder.get(a) - originalOrder.get(b));
@@ -231,7 +192,45 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('rawMasterNext').disabled = page >= pageCount || !matches.length;
     }
     search.addEventListener('input', () => { page = 1; update(); });
-    sort.addEventListener('change', () => { page = 1; update(); });
+    function closeSortMenus() {
+        sortHeaders.forEach(header => {
+            header.setAttribute('aria-expanded', 'false');
+            header.parentElement.querySelector('.raw-sort-menu').hidden = true;
+        });
+    }
+    function renderSortState() {
+        sortHeaders.forEach(header => {
+            const isActive = activeSort?.key === header.dataset.sortKey;
+            header.classList.toggle('is-active', isActive);
+            header.setAttribute('aria-sort', isActive ? (activeSort.direction === 1 ? 'ascending' : 'descending') : 'none');
+            header.querySelector('.raw-sort-icon').textContent = isActive ? (activeSort.direction === 1 ? '\u25B2' : '\u25BC') : '\u25BC';
+        });
+    }
+    sortHeaders.forEach(header => {
+        header.addEventListener('click', () => {
+            const menu = header.parentElement.querySelector('.raw-sort-menu');
+            const open = menu.hidden;
+            closeSortMenus();
+            menu.hidden = !open;
+            header.setAttribute('aria-expanded', String(open));
+        });
+        const menu = header.parentElement.querySelector('.raw-sort-menu');
+        menu.querySelectorAll('[data-sort-direction]').forEach(option => option.addEventListener('click', () => {
+            activeSort = {key: header.dataset.sortKey, direction: Number(option.dataset.sortDirection)};
+            closeSortMenus(); renderSortState(); page = 1; update();
+        }));
+        menu.querySelectorAll('[data-status-first]').forEach(option => option.addEventListener('click', () => {
+            activeSort = {key: header.dataset.sortKey, direction: 1, firstStatus: option.dataset.statusFirst};
+            closeSortMenus(); renderSortState(); page = 1; update();
+        }));
+        const resetOption = menu.querySelector('[data-sort-reset]');
+        if (resetOption) resetOption.addEventListener('click', () => {
+            activeSort = null;
+            closeSortMenus(); renderSortState(); page = 1; update();
+        });
+    });
+    document.addEventListener('click', event => { if (!event.target.closest('.raw-sort-control')) closeSortMenus(); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSortMenus(); });
     size.addEventListener('change', () => { page = 1; update(); });
     document.querySelectorAll('[data-master-filter]').forEach(button => button.addEventListener('click', () => {
         filter = button.dataset.masterFilter; page = 1;

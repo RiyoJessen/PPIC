@@ -48,7 +48,7 @@ foreach ($products as $product) {
             <select id="productSort" aria-label="Filter kategori atau urutkan produk">
                 <option value="all">Semua Kategori</option>
                 <?php if ($formulaCategories !== []): ?>
-                    <optgroup label="Kategori Produk">
+                    <optgroup label="Semua Kategori Produk">
                         <?php foreach ($formulaCategories as $categoryName => $categoryCount): ?>
                             <option value="category:<?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?>">
                                 Kategori <?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $categoryCount ?>)
@@ -56,11 +56,6 @@ foreach ($products as $product) {
                         <?php endforeach; ?>
                     </optgroup>
                 <?php endif; ?>
-                <optgroup label="Urutkan Produk">
-                    <option value="stock-desc">Stok maksimum</option>
-                    <option value="stock-asc">Stok minimum</option>
-                    <option value="batch-asc">Minimum Produksi per Batch Terkecil</option>
-                </optgroup>
             </select>
         </div>
     </div>
@@ -79,10 +74,10 @@ foreach ($products as $product) {
         <table class="table finish-product-table align-middle mb-0" id="finishProductTable">
             <thead>
                 <tr>
-                    <th>Produk</th>
-                    <th>Minimum Produksi per Batch (Kg)</th>
-                    <th>Stok finish good (Kg)</th>
-                    <th>Stok minimum (Kg)</th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="name" aria-label="Pilih urutan Produk" aria-sort="none" aria-haspopup="true" aria-expanded="false">Produk <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">A-Z</button><button type="button" role="menuitem" data-sort-direction="-1">Z-A</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="batch" aria-label="Pilih urutan Minimum Produksi per Batch" aria-sort="none" aria-haspopup="true" aria-expanded="false">Minimum Produksi per Batch (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok finish good" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok finish good (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah &rarr; Tertinggi</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi &rarr; Terendah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="minimumStock" aria-label="Pilih urutan Stok minimum" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok minimum (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th>Formula BOM</th>
                     <th class="text-center">Aksi</th>
                 </tr>
@@ -100,7 +95,7 @@ foreach ($products as $product) {
                         $hasFormula = (int) $p['has_active_bom'] > 0;
                         $searchText = strtolower($p['name'] . ' ' . $p['code'] . ' ' . ($p['category'] ?? ''));
                     ?>
-                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-formula-category="<?= htmlspecialchars($p['formula_family_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>">
+                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-formula-category="<?= htmlspecialchars($p['formula_family_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>" data-minimum-stock="<?= $minimumStock ?>">
                             <td>
                                 <div class="finish-product-name">
                                     <strong><?= htmlspecialchars($p['name']) ?></strong>
@@ -196,8 +191,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const nextPage = document.getElementById('productNextPage');
     const productRows = Array.from(table.querySelectorAll('[data-product-row]'));
     const originalOrder = new Map(productRows.map((row, index) => [row, index]));
+    const sortHeaders = Array.from(table.querySelectorAll('[data-sort-key]'));
     let activeFilter = 'all';
     let currentPage = 1;
+    let activeSort = null;
 
     function updateProductList() {
         const query = searchInput.value.trim().toLowerCase();
@@ -215,16 +212,19 @@ document.addEventListener('DOMContentLoaded', () => {
             return matchesFilter && matchesCategory && matchesSearch;
         });
 
-        const sortKey = sortSelect.value;
-        if (sortKey === 'all') {
+        if (!activeSort) {
             filteredRows.sort((left, right) => originalOrder.get(left) - originalOrder.get(right));
         } else {
             filteredRows.sort((left, right) => {
-                if (sortKey === 'stock-desc') return Number(right.dataset.stock) - Number(left.dataset.stock);
-                if (sortKey === 'stock-asc') return Number(left.dataset.stock) - Number(right.dataset.stock);
-                if (sortKey === 'batch-asc') return Number(left.dataset.batch) - Number(right.dataset.batch);
-                const nameOrder = (left.dataset.name || '').localeCompare(right.dataset.name || '', 'id', { sensitivity: 'base' });
-                return nameOrder;
+                const key = activeSort.key;
+                const direction = activeSort.direction;
+                if (key === 'name') {
+                    return (left.dataset.name || '').localeCompare(right.dataset.name || '', 'id', {sensitivity: 'base'}) * direction
+                        || originalOrder.get(left) - originalOrder.get(right);
+                }
+                const valueKey = key === 'minimumStock' ? 'minimumStock' : key;
+                return (Number(left.dataset[valueKey]) - Number(right.dataset[valueKey])) * direction
+                    || originalOrder.get(left) - originalOrder.get(right);
             });
         }
 
@@ -261,6 +261,40 @@ document.addEventListener('DOMContentLoaded', () => {
         currentPage = 1;
         updateProductList();
     });
+    function closeSortMenus() {
+        sortHeaders.forEach(header => {
+            header.setAttribute('aria-expanded', 'false');
+            header.parentElement.querySelector('.raw-sort-menu').hidden = true;
+        });
+    }
+    function renderSortState() {
+        sortHeaders.forEach(header => {
+            const isActive = activeSort?.key === header.dataset.sortKey;
+            header.classList.toggle('is-active', isActive);
+            header.setAttribute('aria-sort', isActive ? (activeSort.direction === 1 ? 'ascending' : 'descending') : 'none');
+            header.querySelector('.raw-sort-icon').textContent = isActive ? (activeSort.direction === 1 ? '\u25B2' : '\u25BC') : '\u25BC';
+        });
+    }
+    sortHeaders.forEach(header => {
+        header.addEventListener('click', () => {
+            const menu = header.parentElement.querySelector('.raw-sort-menu');
+            const open = menu.hidden;
+            closeSortMenus();
+            menu.hidden = !open;
+            header.setAttribute('aria-expanded', String(open));
+        });
+        const menu = header.parentElement.querySelector('.raw-sort-menu');
+        menu.querySelectorAll('[data-sort-direction]').forEach(option => option.addEventListener('click', () => {
+            activeSort = {key: header.dataset.sortKey, direction: Number(option.dataset.sortDirection)};
+            closeSortMenus(); renderSortState(); currentPage = 1; updateProductList();
+        }));
+        menu.querySelector('[data-sort-reset]').addEventListener('click', () => {
+            activeSort = null;
+            closeSortMenus(); renderSortState(); currentPage = 1; updateProductList();
+        });
+    });
+    document.addEventListener('click', event => { if (!event.target.closest('.raw-sort-control')) closeSortMenus(); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSortMenus(); });
     pageSizeSelect.addEventListener('change', () => {
         currentPage = 1;
         updateProductList();

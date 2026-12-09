@@ -66,6 +66,9 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportForecast">
                     <i class="fas fa-file-excel me-1"></i> Upload Forecast Excel
                 </button>
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalBulkForecast">
+                    <i class="fas fa-table-cells-large me-1"></i> Edit Forecast Massal
+                </button>
                 <form action="/forecast-sales/delete-all" method="POST" class="d-inline" onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
                     <input type="hidden" name="year" value="<?= (int)$year ?>">
                     <button type="submit" class="btn btn-outline-danger btn-sm">
@@ -77,6 +80,59 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
     </div>
 <?php endif; ?>
 </div>
+
+<?php if ($activeSection === 'needs'): ?>
+<div class="modal fade" id="modalBulkForecast" tabindex="-1" aria-labelledby="modalBulkForecastLabel" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen-xl-down modal-lg">
+        <div class="modal-content">
+            <form action="/forecast-sales/update-bulk" method="POST" id="bulkForecastForm">
+                <input type="hidden" name="forecast_year" value="<?= (int) $year ?>">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="modalBulkForecastLabel">Edit Forecast Massal</h5>
+                        <div class="small text-muted">Tahun <?= (int) $year ?> &middot; Perubahan dilakukan melalui unggahan file.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="border rounded-3 p-3 mb-3 bg-light">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-8">
+                                <label for="bulkForecastFile" class="form-label small fw-semibold">File perubahan Forecast (CSV atau Excel .xlsx)</label>
+                                <input type="file" id="bulkForecastFile" class="form-control form-control-sm" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+                            </div>
+                            <div class="col-6 col-md-2"><button type="button" class="btn btn-outline-primary btn-sm w-100" id="bulkForecastLoadFile"><i class="fas fa-upload me-1"></i>Muat file</button></div>
+                            <div class="col-6 col-md-2"><button type="button" class="btn btn-link btn-sm px-0" id="bulkForecastDownloadTemplate"><i class="fas fa-download me-1"></i>Template CSV</button></div>
+                        </div>
+                        <div class="small text-muted mt-2">CSV: Kode Produk, Nama Produk (opsional), Januari sampai Desember. Kode harus terdaftar. Bulan kosong tidak mengubah Forecast. XLSX dapat memakai format kolom yang sama atau format sheet per bulan yang sudah tersedia.</div>
+                        <div id="bulkForecastUploadFeedback" class="small mt-2" aria-live="polite"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="bulkForecastMode" class="form-label small fw-semibold">Terapkan nilai file sebagai</label>
+                        <select id="bulkForecastMode" name="mode" class="form-select form-select-sm">
+                            <option value="replace">Ganti dengan nilai dari file</option>
+                            <option value="add">Tambahkan ke nilai saat ini</option>
+                            <option value="subtract">Kurangi dari nilai saat ini</option>
+                        </select>
+                    </div>
+                    <div class="alert alert-info py-2 small" id="bulkForecastPreview" aria-live="polite">Unggah file untuk melihat pratinjau perubahan.</div>
+                    <div class="table-responsive" id="bulkForecastPreviewWrap" hidden>
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>Kode Produk</th><th>Nama Produk</th><th>Bulan</th><th class="text-end">Nilai Saat Ini</th><th class="text-end">Nilai File</th><th class="text-end">Hasil</th></tr></thead>
+                            <tbody id="bulkForecastPreviewRows"></tbody>
+                        </table>
+                    </div>
+                    <div id="bulkForecastChanges"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="bulkForecastSubmit" disabled><i class="fas fa-check me-1"></i>Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <?php if ($activeSection === 'needs'): ?>
 
@@ -802,6 +858,117 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
     </div>
 </div>
 <?php endif; ?>
+
+<script>
+(() => {
+    const form = document.getElementById('bulkForecastForm');
+    if (!form) return;
+    const mode = document.getElementById('bulkForecastMode');
+    const fileInput = document.getElementById('bulkForecastFile');
+    const loadButton = document.getElementById('bulkForecastLoadFile');
+    const templateButton = document.getElementById('bulkForecastDownloadTemplate');
+    const feedback = document.getElementById('bulkForecastUploadFeedback');
+    const preview = document.getElementById('bulkForecastPreview');
+    const previewWrap = document.getElementById('bulkForecastPreviewWrap');
+    const previewRows = document.getElementById('bulkForecastPreviewRows');
+    const hiddenChanges = document.getElementById('bulkForecastChanges');
+    const submitButton = document.getElementById('bulkForecastSubmit');
+    const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const templateProducts = <?= json_encode(array_map(static fn (array $item): array => ['code' => $item['code'], 'name' => $item['name']], $bulk_forecast_rows ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    let uploadedChanges = [];
+    const numberFormat = value => new Intl.NumberFormat('id-ID', {maximumFractionDigits: 2}).format(value);
+
+    function renderPreview() {
+        previewRows.innerHTML = '';
+        hiddenChanges.innerHTML = '';
+        let invalid = false;
+        const products = new Set();
+        uploadedChanges.forEach(change => {
+            const current = Number(change.current || 0);
+            const entered = Number(change.value);
+            let result = entered;
+            if (mode.value === 'add') result = current + entered;
+            if (mode.value === 'subtract') result = current - entered;
+            if (!Number.isFinite(entered) || entered < 0 || result < 0 || result > 999999999) invalid = true;
+            products.add(change.product_id);
+            const row = document.createElement('tr');
+            [change.code, change.name, monthNames[Number(change.month.slice(1)) - 1] || change.month,
+                numberFormat(current), numberFormat(entered), numberFormat(result)].forEach((value, index) => {
+                const cell = document.createElement('td');
+                cell.textContent = String(value);
+                if (index >= 3) cell.className = 'text-end';
+                row.appendChild(cell);
+            });
+            if (result < 0 || result > 999999999) row.classList.add('table-danger');
+            previewRows.appendChild(row);
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = `changes[${change.product_id}][${change.month}]`;
+            hidden.value = String(entered);
+            hiddenChanges.appendChild(hidden);
+        });
+        previewWrap.hidden = uploadedChanges.length === 0;
+        submitButton.disabled = uploadedChanges.length === 0 || invalid;
+        preview.classList.toggle('alert-danger', invalid);
+        preview.classList.toggle('alert-info', !invalid);
+        preview.textContent = invalid
+            ? 'Hasil perubahan tidak valid. Periksa nilai; pengurangan tidak boleh menghasilkan angka negatif.'
+            : uploadedChanges.length === 0
+                ? 'Unggah file untuk melihat pratinjau perubahan.'
+                : `${uploadedChanges.length} nilai bulan dari ${products.size} produk akan diperbarui. Pastikan nilai saat ini, nilai file, dan hasil sudah sesuai.`;
+    }
+
+    mode.addEventListener('change', renderPreview);
+    loadButton.addEventListener('click', async () => {
+        const file = fileInput.files[0];
+        if (!file) {
+            feedback.textContent = 'Pilih file CSV atau Excel terlebih dahulu.';
+            feedback.className = 'small mt-2 text-danger';
+            return;
+        }
+        if (uploadedChanges.length && !window.confirm('Pratinjau file sebelumnya akan diganti. Lanjutkan?')) return;
+        const data = new FormData();
+        data.append('forecast_bulk_file', file);
+        data.append('forecast_year', form.querySelector('[name="forecast_year"]').value);
+        loadButton.disabled = true;
+        feedback.textContent = 'Membaca file dan mencocokkan kode produk...';
+        feedback.className = 'small mt-2 text-muted';
+        try {
+            const response = await fetch('/forecast-sales/preview-bulk-upload', {method: 'POST', body: data, cache: 'no-store'});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'File tidak dapat diproses.');
+            uploadedChanges = result.changes;
+            renderPreview();
+            feedback.textContent = `${result.cells} nilai bulan dari ${result.products} produk berhasil dimuat.`;
+            feedback.className = 'small mt-2 text-success';
+        } catch (error) {
+            feedback.textContent = error.message;
+            feedback.className = 'small mt-2 text-danger';
+        } finally {
+            loadButton.disabled = false;
+        }
+    });
+    templateButton.addEventListener('click', () => {
+        const header = ['Kode Produk', 'Nama Produk', ...monthNames];
+        const quote = value => `"${String(value).replaceAll('"', '""')}"`;
+        const lines = [header, ...templateProducts.map(product => [product.code, product.name, ...Array(12).fill('')])];
+        const csv = '\uFEFF' + lines.map(line => line.map(quote).join(',')).join('\r\n');
+        const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'template-edit-forecast-massal.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+    });
+    form.addEventListener('submit', event => {
+        if (submitButton.disabled || uploadedChanges.length === 0) {
+            event.preventDefault();
+            return;
+        }
+        if (!window.confirm(`Simpan ${uploadedChanges.length} perubahan forecast dengan mode ${mode.options[mode.selectedIndex].text}?`)) event.preventDefault();
+    });
+})();
+</script>
 
 <div class="modal fade" id="modalImportForecast" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">

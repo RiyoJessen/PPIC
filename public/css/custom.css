@@ -1904,6 +1904,34 @@ body {
     color: #0f172a;
 }
 
+.raw-sort-header {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+
+.raw-sort-header:hover,
+.raw-sort-header.is-active {
+    color: #0d6efd;
+}
+
+.raw-sort-icon {
+    color: #8792a2;
+    font-size: .8em;
+}
+
+.raw-sort-header.is-active .raw-sort-icon {
+    color: #0d6efd;
+}
+
 .finish-product-filter {
     display: inline-flex;
     align-items: center;
@@ -3392,4 +3420,46 @@ body {
     .sales-history-calendar-range {
         font-size: 0.58rem;
     }
+}
+
+.raw-sort-control {
+    position: relative;
+    display: inline-block;
+}
+
+.raw-sort-menu {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    z-index: 30;
+    min-width: 190px;
+    padding: 0.4rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.55rem;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+    text-align: left;
+}
+
+.raw-sort-menu[hidden] {
+    display: none;
+}
+
+.raw-sort-menu button {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border: 0;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: #334155;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.raw-sort-menu button:hover,
+.raw-sort-menu button:focus-visible {
+    background: #eff6ff;
+    color: #2563eb;
 }

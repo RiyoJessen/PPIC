@@ -37,7 +37,7 @@ foreach ($formula_groups as $formulaGroup) {
         </div>
         <div class="d-flex gap-2">
             <?php if ($selectedFamily): ?>
-                <a href="/master/formulas" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">Pilih kategori</a>
+                <a href="/master/formulas" class="btn formula-create-button btn-sm px-3 fw-semibold">Pilih kategori</a>
             <?php endif; ?>
             <?php if (! $selectedFamily): ?>
                 <a href="/master/boms/ai-advisor" class="btn formula-ai-button btn-sm px-3 fw-semibold">

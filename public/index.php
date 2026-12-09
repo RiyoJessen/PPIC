@@ -18,6 +18,7 @@ use App\Services\FormulaCatalogService;
 use App\Services\FormulaFamilyCatalogService;
 use App\Services\NotificationService;
 use App\Services\SalesForecastService;
+use App\Services\SalesForecastBulkEditImportService;
 use App\Services\SalesForecastWorkbookImportService;
 
 // Definisikan helper view custom sebelum Composer dimuat
@@ -275,6 +276,71 @@ try {
             $detailUrl .= '&return_to='.rawurlencode($returnTo);
         }
         header('Location: '.$detailUrl);
+        exit;
+    }
+
+    if ($uri === '/forecast-sales/update-bulk' && $method === 'POST') {
+        $changedCells = SalesForecastController::updateForecastBulk($_POST, (int) $_SESSION['user_id']);
+        $year = (int) ($_POST['forecast_year'] ?? date('Y'));
+        $_SESSION['flash_success'] = "Edit Forecast massal berhasil disimpan ({$changedCells} bulan diperbarui).";
+        header('Location: /forecast-sales?section=needs&year='.$year);
+        exit;
+    }
+
+    if ($uri === '/forecast-sales/preview-bulk-upload' && $method === 'POST') {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $upload = $_FILES['forecast_bulk_file'] ?? null;
+            if (! is_array($upload) || (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new InvalidArgumentException('Pilih file CSV atau Excel .xlsx yang valid.');
+            }
+            if ((int) ($upload['size'] ?? 0) > 10 * 1024 * 1024) {
+                throw new InvalidArgumentException('Ukuran file maksimal 10 MB.');
+            }
+            $forecastYear = (int) ($_POST['forecast_year'] ?? 0);
+            if ($forecastYear < 2000 || $forecastYear > 2100) throw new InvalidArgumentException('Tahun forecast harus antara 2000 dan 2100.');
+            $extension = strtolower(pathinfo((string) ($upload['name'] ?? ''), PATHINFO_EXTENSION));
+            $parsedRows = SalesForecastBulkEditImportService::parse((string) $upload['tmp_name'], $extension);
+            $currentForecasts = [];
+            foreach (Database::select('SELECT * FROM sales_forecasts WHERE forecast_year = :year ORDER BY id ASC', ['year' => $forecastYear]) as $forecast) {
+                $currentForecasts[(int) $forecast['product_id']] ??= $forecast;
+            }
+            $productsByCode = [];
+            foreach (Database::select('SELECT id, code, name FROM products') as $product) {
+                $productsByCode[trim((string) $product['code'])] = $product;
+            }
+            $changes = [];
+            $unknownCodes = [];
+            foreach ($parsedRows as $row) {
+                $code = trim((string) $row['code']);
+                if (! isset($productsByCode[$code])) {
+                    $unknownCodes[] = $code;
+                    continue;
+                }
+                foreach ($row['months'] as $month => $value) {
+                    $changes[] = [
+                        'product_id' => (int) $productsByCode[$code]['id'],
+                        'code' => $code,
+                        'name' => (string) $productsByCode[$code]['name'],
+                        'month' => (string) $month,
+                        'value' => (float) $value,
+                        'current' => (float) ($currentForecasts[(int) $productsByCode[$code]['id']][$month] ?? 0),
+                    ];
+                }
+            }
+            if ($unknownCodes !== []) {
+                throw new InvalidArgumentException('Kode produk tidak ditemukan di master: '.implode(', ', array_slice($unknownCodes, 0, 20)).(count($unknownCodes) > 20 ? ', dan lainnya.' : '.'));
+            }
+            if ($changes === []) throw new InvalidArgumentException('Tidak ditemukan perubahan forecast yang dapat diterapkan.');
+            echo json_encode(['changes' => $changes, 'products' => count($parsedRows), 'cells' => count($changes)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (InvalidArgumentException $exception) {
+            http_response_code(422);
+            echo json_encode(['error' => $exception->getMessage()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (Throwable $exception) {
+            error_log('Gagal membaca file edit Forecast massal: '.$exception->getMessage());
+            http_response_code(500);
+            echo json_encode(['error' => 'File Forecast gagal diproses. Periksa format file dan coba lagi.'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
         exit;
     }
 
