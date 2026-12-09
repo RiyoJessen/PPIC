@@ -282,7 +282,7 @@ try {
     if ($uri === '/forecast-sales/update-bulk' && $method === 'POST') {
         $changedCells = SalesForecastController::updateForecastBulk($_POST, (int) $_SESSION['user_id']);
         $year = (int) ($_POST['forecast_year'] ?? date('Y'));
-        $_SESSION['flash_success'] = "Edit Forecast massal berhasil disimpan ({$changedCells} bulan diperbarui).";
+        $_SESSION['flash_success'] = "Edit Forecast berhasil disimpan ({$changedCells} bulan diperbarui).";
         header('Location: /forecast-sales?section=needs&year='.$year);
         exit;
     }

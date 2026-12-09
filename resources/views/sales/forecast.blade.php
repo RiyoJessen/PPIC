@@ -67,7 +67,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     <i class="fas fa-file-excel me-1"></i> Upload Forecast Excel
                 </button>
                 <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalBulkForecast">
-                    <i class="fas fa-table-cells-large me-1"></i> Edit Forecast Massal
+                    <i class="fas fa-table-cells-large me-1"></i> Edit Forecast
                 </button>
                 <form action="/forecast-sales/delete-all" method="POST" class="d-inline" onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
                     <input type="hidden" name="year" value="<?= (int)$year ?>">
@@ -89,7 +89,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <input type="hidden" name="forecast_year" value="<?= (int) $year ?>">
                 <div class="modal-header">
                     <div>
-                        <h5 class="modal-title fw-bold" id="modalBulkForecastLabel">Edit Forecast Massal</h5>
+                        <h5 class="modal-title fw-bold" id="modalBulkForecastLabel">Edit Forecast</h5>
                         <div class="small text-muted">Tahun <?= (int) $year ?> &middot; Perubahan dilakukan melalui unggahan file.</div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>

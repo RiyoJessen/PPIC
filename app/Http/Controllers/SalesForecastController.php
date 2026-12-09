@@ -922,7 +922,7 @@ class SalesForecastController extends Controller
                     'forecast_year' => $year,
                     'method' => $existing['method'] ?? 'manual',
                     'total_12m_qty' => round(array_sum($months), 2),
-                    'notes' => 'Diperbarui melalui edit Forecast massal',
+                    'notes' => 'Diperbarui melalui edit Forecast',
                     'updated_by_name' => $userName,
                     'updated_at' => date('Y-m-d H:i:s'),
                 ]);
