@@ -5,7 +5,7 @@ $compositionComplete = abs($totalPercentage - 100) <= 0.01;
 @endphp
 @include('layouts.header')
 
-<div class="material-detail-page">
+<div class="material-detail-page formula-detail-page">
     <a href="/master/boms" class="material-detail-back">
         <i class="fas fa-arrow-left"></i> Kembali ke Data Formula
     </a>

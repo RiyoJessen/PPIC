@@ -129,63 +129,10 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Riwayat Barang Datang</h2>
-                <p>Daftar batch yang pernah dicatat masuk ke persediaan bahan.</p>
+                <h2>Riwayat Barang Masuk dan Keluar</h2>
+                <p>Riwayat pergerakan stok bahan baku, diurutkan dari transaksi terbaru.</p>
             </div>
-            <span><?= count($arrivals) ?> batch</span>
-        </div>
-        <div class="material-storage-table-wrap">
-            <div class="table-responsive">
-                <table class="table material-storage-table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Tanggal kedatangan</th>
-                            <th>No. batch / lot</th>
-                            <th>Jumlah diterima (kg)</th>
-                            <th>Gudang</th>
-                            <th>Tanggal kedaluwarsa</th>
-                            <th>Catatan</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($arrivals)): ?>
-                            <tr><td colspan="6" class="material-storage-empty">Belum ada riwayat batch kedatangan yang tercatat.</td></tr>
-                        <?php else: ?>
-                            <?php foreach ($arrivals as $arrival): ?>
-                                <tr>
-                                    <td>
-                                        <?= !empty($arrival['received_date']) ? htmlspecialchars(date('d-m-Y', strtotime($arrival['received_date']))) : 'Tanggal tidak tercatat' ?>
-                                    </td>
-                                    <td>
-                                        <span class="material-storage-code"><?= htmlspecialchars($arrival['batch_number']) ?></span>
-                                        <?php if (!empty($arrival['coa_number'])): ?>
-                                            <div class="material-storage-meta">COA: <?= htmlspecialchars($arrival['coa_number']) ?></div>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="material-detail-numeric-cell font-monospace">
-                                        <strong><?= number_format((float) $arrival['initial_qty'], 0, ',', '.') ?></strong>
-                                    </td>
-                                    <td><?= htmlspecialchars($arrival['warehouse_name'] ?? '-') ?></td>
-                                    <td>
-                                        <?= !empty($arrival['expired_date']) ? htmlspecialchars(date('d-m-Y', strtotime($arrival['expired_date']))) : '-' ?>
-                                    </td>
-                                    <td><?= htmlspecialchars($arrival['movement_notes'] ?: ($arrival['reference_number'] ?? '-')) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <section class="material-detail-section">
-        <div class="material-detail-section-heading">
-            <div>
-                <h2>Riwayat Barang Keluar</h2>
-                <p>Transaksi pengurangan persediaan bahan baku, baik untuk kebutuhan produksi, perpindahan stok, maupun penyesuaian inventaris.</p>
-            </div>
-            <span><?= count($outgoing_movements ?? []) ?> transaksi</span>
+            <span><?= count($stock_history) ?> transaksi</span>
         </div>
         <div class="material-storage-table-wrap">
             <div class="table-responsive">
@@ -193,37 +140,33 @@ $formatQuantity = static function (float $quantity): string {
                     <thead>
                         <tr>
                             <th>Tanggal</th>
-                            <th>Jenis pengeluaran</th>
+                            <th>Jenis transaksi</th>
                             <th>No. referensi</th>
-                            <th>Batch / Lot</th>
-                            <th>Jumlah keluar (kg)</th>
+                            <th>No. batch / lot</th>
+                            <th>Jumlah (kg)</th>
                             <th>Gudang</th>
+                            <th>Tanggal kedaluwarsa</th>
                             <th>Catatan</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($outgoing_movements)): ?>
-                            <tr><td colspan="7" class="material-storage-empty">Belum ada riwayat pengeluaran barang yang tercatat.</td></tr>
+                        <?php if (empty($stock_history)): ?>
+                            <tr><td colspan="8" class="material-storage-empty">Belum ada riwayat barang masuk atau keluar.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($outgoing_movements as $movement): ?>
-                                <?php
-                                $movementLabels = [
-                                    'out_production' => 'Pemakaian produksi',
-                                    'out_transfer' => 'Transfer keluar',
-                                    'out_adjustment' => 'Penyesuaian stok',
-                                ];
-                                ?>
+                            <?php foreach ($stock_history as $transaction): ?>
                                 <tr>
-                                    <td><?= !empty($movement['created_at']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($movement['created_at']))) : '-' ?></td>
-                                    <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
-                                    <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
-                                    <td><?= htmlspecialchars($movement['batch_number'] ?? '-') ?></td>
-                                    <td class="material-detail-numeric-cell font-monospace"><strong class="text-danger">−<?= $formatQuantity((float) $movement['quantity']) ?></strong></td>
-                                    <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
                                     <td>
-                                        <?= htmlspecialchars($movement['notes'] ?: '-') ?>
-                                        <?php if (!empty($movement['user_name'])): ?><div class="material-storage-meta">Oleh <?= htmlspecialchars($movement['user_name']) ?></div><?php endif; ?>
+                                        <?= !empty($transaction['date']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($transaction['date']))) : 'Tanggal tidak tercatat' ?>
                                     </td>
+                                    <td><?= htmlspecialchars($transaction['type']) ?></td>
+                                    <td><span class="material-storage-code"><?= htmlspecialchars($transaction['reference']) ?></span></td>
+                                    <td><span class="material-storage-code"><?= htmlspecialchars($transaction['batch_number']) ?></span></td>
+                                    <td class="material-detail-numeric-cell font-monospace">
+                                        <strong class="<?= $transaction['quantity'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $transaction['quantity'] < 0 ? '−' : '+' ?><?= $formatQuantity(abs((float) $transaction['quantity'])) ?></strong>
+                                    </td>
+                                    <td><?= htmlspecialchars($transaction['warehouse_name']) ?></td>
+                                    <td><?= !empty($transaction['expired_date']) ? htmlspecialchars(date('d-m-Y', strtotime($transaction['expired_date']))) : '-' ?></td>
+                                    <td><?= htmlspecialchars($transaction['notes']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -236,7 +179,7 @@ $formatQuantity = static function (float $quantity): string {
     <section class="material-detail-section">
         <div class="material-detail-section-heading">
             <div>
-                <h2>Daftar Produk dan Formula Pengguna Bahan Baku</h2>
+                <h2>Daftar Produk dan Formula Bahan Baku</h2>
                 <p>Menampilkan produk yang menggunakan bahan baku ini beserta komposisi, versi BOM, dan jumlah kebutuhan bahan dalam setiap batch produksi.</p>
             </div>
             <span><?= count($products) ?> formula</span>

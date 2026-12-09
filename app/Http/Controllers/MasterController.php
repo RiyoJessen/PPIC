@@ -118,6 +118,40 @@ class MasterController extends Controller
             ORDER BY sm.created_at DESC, sm.id DESC
         ", ['material_id' => $materialId]);
 
+        $movementLabels = [
+            'out_production' => 'Pemakaian produksi',
+            'out_transfer' => 'Transfer keluar',
+            'out_adjustment' => 'Penyesuaian stok',
+        ];
+        $stockHistory = [];
+        foreach ($arrivals as $arrival) {
+            $stockHistory[] = [
+                'date' => $arrival['received_date'] ?? null,
+                'type' => 'Barang masuk',
+                'reference' => $arrival['reference_number'] ?? '-',
+                'batch_number' => $arrival['batch_number'] ?? '-',
+                'quantity' => (float) ($arrival['initial_qty'] ?? 0),
+                'warehouse_name' => $arrival['warehouse_name'] ?? '-',
+                'expired_date' => $arrival['expired_date'] ?? null,
+                'notes' => $arrival['movement_notes'] ?: '-',
+            ];
+        }
+        foreach ($outgoingMovements as $movement) {
+            $stockHistory[] = [
+                'date' => $movement['created_at'] ?? null,
+                'type' => $movementLabels[$movement['movement_type']] ?? $movement['movement_type'],
+                'reference' => $movement['reference_number'] ?: '-',
+                'batch_number' => $movement['batch_number'] ?? '-',
+                'quantity' => -(float) ($movement['quantity'] ?? 0),
+                'warehouse_name' => $movement['warehouse_name'] ?? '-',
+                'expired_date' => null,
+                'notes' => trim(($movement['notes'] ?: '-') . (!empty($movement['user_name']) ? ' · Oleh ' . $movement['user_name'] : '')),
+            ];
+        }
+        usort($stockHistory, static fn (array $left, array $right): int =>
+            strcmp((string) ($right['date'] ?? ''), (string) ($left['date'] ?? ''))
+        );
+
         $products = Database::select('
             SELECT p.name as product_name, p.code as product_code,
                    b.version, b.batch_size, b.unit as batch_unit,
@@ -134,6 +168,7 @@ class MasterController extends Controller
             'equivalent_materials' => $equivalentMaterials,
             'arrivals' => $arrivals,
             'outgoing_movements' => $outgoingMovements,
+            'stock_history' => $stockHistory,
             'products' => $products,
         ];
     }

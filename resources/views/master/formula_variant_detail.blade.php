@@ -28,7 +28,7 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
 @endphp
 @include('layouts.header')
 
-<div class="material-detail-page">
+<div class="material-detail-page formula-detail-page">
     <a href="<?= !empty($return_family) ? '/master/boms?family='.rawurlencode($return_family) : '/master/boms' ?>" class="material-detail-back">
         <i class="fas fa-arrow-left"></i> Kembali ke Data Formula
     </a>

@@ -2888,6 +2888,80 @@ body {
     color: #17233c;
 }
 
+/* Keep raw material and finished good details as readable as forecast details. */
+.material-raw-detail-page .material-detail-back,
+.finish-good-detail-page .material-detail-back,
+.material-raw-detail-page .material-detail-heading p,
+.finish-good-detail-page .material-detail-heading p,
+.material-raw-detail-page .material-detail-summary span,
+.finish-good-detail-page .material-detail-summary span,
+.material-raw-detail-page .material-detail-section-heading p,
+.finish-good-detail-page .material-detail-section-heading p,
+.material-raw-detail-page .material-storage-table > thead > tr > th,
+.finish-good-detail-page .material-storage-table > thead > tr > th,
+.material-raw-detail-page .material-storage-table > tbody > tr > td,
+.finish-good-detail-page .material-storage-table > tbody > tr > td,
+.finish-good-detail-page .product-detail-material-use,
+.finish-good-detail-page .product-detail-source,
+.finish-good-detail-page .product-detail-source-name,
+.finish-good-detail-page .product-detail-formula-notes,
+.finish-good-detail-page .product-detail-formula-meta {
+    font-size: 1rem;
+}
+
+.material-raw-detail-page .material-detail-summary strong,
+.finish-good-detail-page .material-detail-summary strong {
+    font-size: 1.35rem;
+}
+
+.material-raw-detail-page .material-detail-section-heading h2,
+.finish-good-detail-page .material-detail-section-heading h2 {
+    font-size: 1.3rem;
+}
+
+.material-raw-detail-page .material-detail-section-heading > span,
+.finish-good-detail-page .material-detail-section-heading > span,
+.finish-good-detail-page .product-data-source,
+.finish-good-detail-page .product-detail-formula-batch {
+    font-size: 0.9rem;
+}
+
+.material-raw-detail-page .material-detail-code,
+.finish-good-detail-page .material-detail-code {
+    font-size: 1.7rem;
+}
+
+.finish-good-detail-page .product-detail-summary small {
+    font-size: 0.9rem;
+}
+
+.formula-detail-page .material-detail-back,
+.formula-detail-page .material-detail-heading p,
+.formula-detail-page .material-detail-summary span,
+.formula-detail-page .material-detail-section-heading p,
+.formula-detail-page .material-storage-table > thead > tr > th,
+.formula-detail-page .material-storage-table > tbody > tr > td,
+.formula-detail-page .formula-info-label,
+.formula-detail-page .formula-product-meta,
+.formula-detail-page .material-storage-meta {
+    font-size: 1rem;
+}
+
+.formula-detail-page .material-detail-summary strong,
+.formula-detail-page .formula-info-row .fw-semibold {
+    font-size: 1.1rem;
+}
+
+.formula-detail-page .material-detail-section-heading h2 {
+    font-size: 1.3rem;
+}
+
+.formula-detail-page .material-detail-section-heading > span,
+.formula-detail-page .formula-status-badge,
+.formula-detail-page .formula-composition-label {
+    font-size: 0.9rem;
+}
+
 .product-detail-items-wrap {
     border: 1px solid #e8edf3;
     border-radius: 0.65rem;
