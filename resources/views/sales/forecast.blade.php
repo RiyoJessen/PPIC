@@ -264,32 +264,23 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
             <span class="fw-semibold">Daftar Forecast<?= $selectedForecastMonth !== '' ? ' ' . htmlspecialchars($monthNames[(int)substr($selectedForecastMonth, 5, 2) - 1] . ' ' . substr($selectedForecastMonth, 0, 4)) : '' ?></span>
             <span class="small text-muted" id="combinedDataCount"><?= number_format((int)$combined_total, 0, ',', '.') ?> data</span>
         </div>
-        <div class="row g-2" id="combinedFilterForm">
-            <div class="col-12 col-md-10">
+        <div class="row g-2">
+            <div class="col-12">
                 <label for="combinedSearch" class="visually-hidden">Cari nomor atau nama material</label>
                 <input type="search" id="combinedSearch" name="search" class="form-control form-control-sm rounded-pill" value="<?= htmlspecialchars($search) ?>" placeholder="Cari nomor atau nama material...">
-            </div>
-            <div class="col-12 col-md-2">
-                <label for="combinedSource" class="visually-hidden">Sumber data</label>
-                <select id="combinedSource" class="form-select form-select-sm rounded-pill">
-                    <option value="all" <?= $source_filter === 'all' ? 'selected' : '' ?>>Semua sumber data</option>
-                    <option value="forecast" <?= $source_filter === 'forecast' ? 'selected' : '' ?>>Forecast</option>
-                    <option value="sales" <?= $source_filter === 'sales' ? 'selected' : '' ?>>Kebutuhan Sales</option>
-                </select>
             </div>
         </div>
     </div>
 
     <script>
     document.addEventListener('DOMContentLoaded', () => {
-        const filterForm = document.getElementById('combinedFilterForm');
         const searchInput = document.getElementById('combinedSearch');
-        const sourceSelect = document.getElementById('combinedSource');
         const table = document.getElementById('combinedNeedsTable');
         const pageSizeSelect = document.getElementById('combinedPageSize');
         const pagination = document.getElementById('combinedPagination');
-        if (!filterForm || !searchInput || !sourceSelect || !table || !pageSizeSelect || !pagination) return;
+        if (!searchInput || !table || !pageSizeSelect || !pagination) return;
         const rows = Array.from(table.querySelectorAll('[data-combined-row]'));
+        const originalIndexes = new Map(rows.map((row, index) => [row, index]));
         const noResults = document.getElementById('combinedNoResults');
         const pageStatus = document.getElementById('combinedPageStatus');
         const pageNumber = document.getElementById('combinedPageNumber');
@@ -297,6 +288,128 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         const previousPage = document.getElementById('combinedPreviousPage');
         const nextPage = document.getElementById('combinedNextPage');
         let currentPage = 1;
+        let currentSort = null;
+        let currentSourceFilter = ['all', 'forecast', 'sales'].includes(table.dataset.initialSourceFilter)
+            ? table.dataset.initialSourceFilter
+            : 'all';
+        let activeHeaderMenu = null;
+
+        function closeHeaderMenu() {
+            if (!activeHeaderMenu) return;
+            activeHeaderMenu.trigger.setAttribute('aria-expanded', 'false');
+            activeHeaderMenu.menu.remove();
+            activeHeaderMenu = null;
+        }
+
+        function openHeaderMenu(trigger, populateMenu) {
+            if (activeHeaderMenu && activeHeaderMenu.trigger === trigger) {
+                closeHeaderMenu();
+                return;
+            }
+            closeHeaderMenu();
+
+            const menu = document.createElement('div');
+            menu.className = 'dropdown-menu show shadow';
+            menu.setAttribute('role', 'menu');
+            menu.style.position = 'fixed';
+            menu.style.zIndex = '1090';
+            menu.style.display = 'block';
+            menu.style.minWidth = '170px';
+            populateMenu(menu);
+
+            document.body.appendChild(menu);
+            const triggerRect = trigger.getBoundingClientRect();
+            const menuRect = menu.getBoundingClientRect();
+            const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuRect.width - 8));
+            const top = Math.min(triggerRect.bottom + 4, window.innerHeight - menuRect.height - 8);
+            menu.style.left = `${left}px`;
+            menu.style.top = `${Math.max(8, top)}px`;
+            trigger.setAttribute('aria-expanded', 'true');
+            activeHeaderMenu = { trigger, menu };
+        }
+
+        function createMenuItem(label, isActive, onClick, indicateActive = false) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = `dropdown-item small${indicateActive && isActive ? ' active' : ''}`;
+            item.setAttribute('role', 'menuitem');
+            if (indicateActive) item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            item.textContent = label;
+            item.addEventListener('click', onClick);
+            return item;
+        }
+
+        function openSortMenu(trigger, sortKey, sortType) {
+            const options = sortType === 'number'
+                ? [
+                    { label: 'Terkecil – Terbesar', direction: 'asc' },
+                    { label: 'Terbesar – Terkecil', direction: 'desc' },
+                ]
+                : [
+                    { label: 'A – Z', direction: 'asc' },
+                    { label: 'Z – A', direction: 'desc' },
+                ];
+            openHeaderMenu(trigger, menu => {
+                options.forEach(option => {
+                    menu.appendChild(createMenuItem(
+                        option.label,
+                        currentSort && currentSort.key === sortKey && currentSort.direction === option.direction,
+                        () => {
+                            currentSort = { key: sortKey, type: sortType, direction: option.direction };
+                            closeHeaderMenu();
+                            trigger.focus();
+                            currentPage = 1;
+                            updateCombinedList();
+                        }
+                    ));
+                });
+
+                const divider = document.createElement('div');
+                divider.className = 'dropdown-divider';
+                menu.appendChild(divider);
+                menu.appendChild(createMenuItem('Reset urutan', !currentSort, () => {
+                    currentSort = null;
+                    closeHeaderMenu();
+                    trigger.focus();
+                    currentPage = 1;
+                    updateCombinedList();
+                }));
+            });
+        }
+
+        function openSourceFilterMenu(trigger) {
+            const options = [
+                { label: 'Semua Data', value: 'all' },
+                { label: 'Forecast', value: 'forecast' },
+                { label: 'Kebutuhan Sales', value: 'sales' },
+            ];
+            openHeaderMenu(trigger, menu => {
+                options.forEach(option => {
+                    menu.appendChild(createMenuItem(option.label, currentSourceFilter === option.value, () => {
+                        currentSourceFilter = option.value;
+                        closeHeaderMenu();
+                        trigger.focus();
+                        currentPage = 1;
+                        updateCombinedList();
+                    }, true));
+                });
+            });
+        }
+
+        document.addEventListener('pointerdown', event => {
+            if (activeHeaderMenu && !activeHeaderMenu.menu.contains(event.target) && !activeHeaderMenu.trigger.contains(event.target)) {
+                closeHeaderMenu();
+            }
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && activeHeaderMenu) {
+                const trigger = activeHeaderMenu.trigger;
+                closeHeaderMenu();
+                trigger.focus();
+            }
+        });
+        window.addEventListener('scroll', closeHeaderMenu, true);
+        window.addEventListener('resize', closeHeaderMenu);
 
         function changeCombinedPage(pageDelta) {
             const paginationTopBeforeUpdate = pagination.getBoundingClientRect().top;
@@ -311,9 +424,22 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 
         function updateCombinedList() {
             const query = searchInput.value.trim().toLowerCase();
-            const source = sourceSelect.value;
-            const matches = rows.filter(row => {
-                const matchesSource = source === 'all' || row.dataset.source === source;
+            const orderedRows = rows.slice();
+            if (currentSort) {
+                const direction = currentSort.direction === 'asc' ? 1 : -1;
+                orderedRows.sort((left, right) => {
+                    const leftValue = left.dataset[currentSort.key] || '';
+                    const rightValue = right.dataset[currentSort.key] || '';
+                    const comparison = currentSort.type === 'number'
+                        ? Number(leftValue) - Number(rightValue)
+                        : leftValue.localeCompare(rightValue, 'id', { sensitivity: 'base' });
+                    return comparison === 0
+                        ? originalIndexes.get(left) - originalIndexes.get(right)
+                        : comparison * direction;
+                });
+            }
+            const matches = orderedRows.filter(row => {
+                const matchesSource = currentSourceFilter === 'all' || row.dataset.source === currentSourceFilter;
                 const matchesSearch = `${row.dataset.search || ''} ${row.textContent}`.toLowerCase().includes(query);
                 return matchesSource && matchesSearch;
             });
@@ -322,7 +448,25 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
             currentPage = Math.min(currentPage, pageCount);
             const start = (currentPage - 1) * pageSize;
             const visibleRows = new Set(matches.slice(start, start + pageSize));
-            rows.forEach(row => { row.hidden = !visibleRows.has(row); });
+            orderedRows.forEach(row => {
+                row.hidden = !visibleRows.has(row);
+                table.tBodies[0].insertBefore(row, noResults);
+            });
+            table.querySelectorAll('[data-combined-sort]').forEach(trigger => {
+                const header = trigger.closest('th');
+                const isActive = currentSort && currentSort.key === trigger.dataset.combinedSort;
+                if (header) header.setAttribute('aria-sort', isActive ? (currentSort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
+            });
+            const sourceFilterTrigger = table.querySelector('[data-combined-filter-toggle="source"]');
+            if (sourceFilterTrigger) {
+                const activeFilterLabel = currentSourceFilter === 'forecast'
+                    ? 'Forecast'
+                    : currentSourceFilter === 'sales'
+                        ? 'Kebutuhan Sales'
+                        : 'Semua Data';
+                sourceFilterTrigger.setAttribute('aria-label', `Filter Sumber Data: ${activeFilterLabel}`);
+                sourceFilterTrigger.title = `Filter Sumber Data: ${activeFilterLabel}`;
+            }
             matches.forEach((row, index) => {
                 row.querySelector('[data-combined-row-number]').textContent = String(index + 1);
             });
@@ -338,29 +482,39 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         }
 
         searchInput.addEventListener('input', () => { currentPage = 1; updateCombinedList(); });
-        sourceSelect.addEventListener('change', () => { currentPage = 1; updateCombinedList(); });
         pageSizeSelect.addEventListener('change', () => { currentPage = 1; updateCombinedList(); });
         previousPage.addEventListener('click', () => changeCombinedPage(-1));
         nextPage.addEventListener('click', () => changeCombinedPage(1));
+        table.querySelectorAll('[data-combined-sort]').forEach(trigger => {
+            trigger.addEventListener('click', () => {
+                openSortMenu(trigger, trigger.dataset.combinedSort, trigger.dataset.sortType);
+            });
+        });
+        const sourceFilterTrigger = table.querySelector('[data-combined-filter-toggle="source"]');
+        if (sourceFilterTrigger) {
+            sourceFilterTrigger.addEventListener('click', () => {
+                openSourceFilterMenu(sourceFilterTrigger);
+            });
+        }
         updateCombinedList();
     });
     </script>
 
     <div class="table-responsive sales-forecast-table-responsive">
-        <table class="table table-hover align-middle mb-0 small" id="combinedNeedsTable">
+        <table class="table table-hover align-middle mb-0 small" id="combinedNeedsTable" data-initial-source-filter="<?= htmlspecialchars($source_filter, ENT_QUOTES, 'UTF-8') ?>">
             <thead class="table-light">
                 <tr>
                     <th class="text-center">No.</th>
                     <th>Nomor Produk</th>
-                    <th>Nama Produk</th>
-                    <th>Sumber Data</th>
-                    <th class="text-end">Kuantitas (Kg)</th>
+                    <th aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-combined-sort="productName" data-sort-type="text" aria-haspopup="true" aria-expanded="false">Nama Produk <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-combined-filter-toggle="source" aria-haspopup="true" aria-expanded="false" aria-label="Filter Sumber Data: Semua Data">Sumber Data <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
+                    <th class="text-end" aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-combined-sort="quantity" data-sort-type="number" aria-haspopup="true" aria-expanded="false">Kuantitas (Kg) <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($combined_rows as $rowIndex => $row): ?>
-                        <tr data-combined-row data-source="<?= htmlspecialchars($row['source'], ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars(implode(' ', [(string) $row['display_id'], (string) $row['product_code'], (string) $row['product_name'], (string) ($row['customer_name'] ?? ''), (string) ($row['method'] ?? ''), (string) ($row['notes'] ?? '')]), ENT_QUOTES, 'UTF-8') ?>">
+                        <tr data-combined-row data-source="<?= htmlspecialchars($row['source'], ENT_QUOTES, 'UTF-8') ?>" data-product-name="<?= htmlspecialchars((string) $row['product_name'], ENT_QUOTES, 'UTF-8') ?>" data-quantity="<?= htmlspecialchars((string) $row['quantity'], ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars(implode(' ', [(string) $row['display_id'], (string) $row['product_code'], (string) $row['product_name'], (string) ($row['customer_name'] ?? ''), (string) ($row['method'] ?? ''), (string) ($row['notes'] ?? '')]), ENT_QUOTES, 'UTF-8') ?>">
                             <td class="text-center text-muted"><span data-combined-row-number><?= $rowIndex + 1 ?></span></td>
                             <td class="font-monospace"><?= htmlspecialchars($row['product_code']) ?></td>
                             <td>
@@ -535,7 +689,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         <form method="GET" action="/forecast-sales" class="row g-3 align-items-end sales-history-filter-form" id="salesHistoryFilterForm">
             <input type="hidden" name="section" value="history">
             <input type="hidden" name="year" value="<?= (int)$year ?>">
-            <div class="col-12 col-md-6 col-lg-4">
+            <div class="col-12 col-md-6 col-lg-6">
                 <label for="bigquerySalesSearch" class="form-label sales-history-filter-label">Nomor material atau nama produk</label>
                 <input
                     type="search"
@@ -547,7 +701,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     placeholder="Cari nomor material atau nama produk"
                 >
             </div>
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="col-6 col-md-3 col-lg-3">
                 <label id="bigquerySalesStartDateLabel" for="bigquerySalesStartDate" class="form-label sales-history-filter-label">Periode mulai</label>
                 <div class="sales-history-date-picker" data-sales-date-picker data-date-role="start"
                      data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
@@ -600,7 +754,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     </div>
                 </div>
             </div>
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="col-6 col-md-3 col-lg-3">
                 <label id="bigquerySalesEndDateLabel" for="bigquerySalesEndDate" class="form-label sales-history-filter-label">Periode sampai</label>
                 <div class="sales-history-date-picker sales-history-date-picker--end" data-sales-date-picker data-date-role="end"
                      data-range-min="<?= htmlspecialchars($bq_history_min_date, ENT_QUOTES, 'UTF-8') ?>"
@@ -653,25 +807,12 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                     </div>
                 </div>
             </div>
-            <div class="col-12 col-md-6 col-lg-4">
-                <label for="bigquerySalesHistorySort" class="form-label sales-history-filter-label">Sort By</label>
-                <select
+            <input
+                    type="hidden"
                     id="bigquerySalesHistorySort"
                     name="bq_sort"
-                    class="form-select form-select-sm sales-history-filter-control"
-                    aria-label="Urutkan riwayat penjualan"
+                    value="<?= htmlspecialchars($bq_history_sort, ENT_QUOTES, 'UTF-8') ?>"
                 >
-                    <option value="default" <?= $bq_history_sort === 'default' ? 'selected' : '' ?>>Urutan standar</option>
-                    <option value="product-asc" <?= $bq_history_sort === 'product-asc' ? 'selected' : '' ?>>Nama Produk A-Z</option>
-                    <option value="product-desc" <?= $bq_history_sort === 'product-desc' ? 'selected' : '' ?>>Nama Produk Z-A</option>
-                    <option value="customer-asc" <?= $bq_history_sort === 'customer-asc' ? 'selected' : '' ?>>Nama Pelanggan A-Z</option>
-                    <option value="customer-desc" <?= $bq_history_sort === 'customer-desc' ? 'selected' : '' ?>>Nama Pelanggan Z-A</option>
-                    <option value="quantity-asc" <?= $bq_history_sort === 'quantity-asc' ? 'selected' : '' ?>>Kuantitas KG Terendah</option>
-                    <option value="quantity-desc" <?= $bq_history_sort === 'quantity-desc' ? 'selected' : '' ?>>Kuantitas KG Tertinggi</option>
-                    <option value="revenue-asc" <?= $bq_history_sort === 'revenue-asc' ? 'selected' : '' ?>>Pendapatan Bersih Terendah</option>
-                    <option value="revenue-desc" <?= $bq_history_sort === 'revenue-desc' ? 'selected' : '' ?>>Pendapatan Bersih Tertinggi</option>
-                </select>
-            </div>
         </form>
     </div>
     <script>
@@ -698,8 +839,9 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         const searchInput = document.getElementById('bigquerySalesSearch');
         const startDateInput = document.getElementById('bigquerySalesStartDate');
         const endDateInput = document.getElementById('bigquerySalesEndDate');
-        const sortSelect = document.getElementById('bigquerySalesHistorySort');
-        if (!form || !body || !previous || !next || !status || !pageNumber || !pagination || !pageSizeSelect || !searchInput || !startDateInput || !endDateInput || !sortSelect) return;
+        const sortInput = document.getElementById('bigquerySalesHistorySort');
+        if (!form || !body || !previous || !next || !status || !pageNumber || !pagination || !pageSizeSelect || !searchInput || !startDateInput || !endDateInput || !sortInput) return;
+        const sortTriggers = Array.from(document.querySelectorAll('#bigquerySalesHistoryTable [data-bq-history-sort]'));
 
         let currentPage = <?= (int) $bq_history_page ?>;
         let lastPage = <?= (int) $bq_history_last_page ?>;
@@ -707,6 +849,117 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         let perPage = <?= (int) $bq_history_per_page ?>;
         let searchTimer;
         let activeRequest;
+        let activeHistorySortMenu = null;
+
+        const closeHistorySortMenu = () => {
+            if (!activeHistorySortMenu) return;
+            activeHistorySortMenu.trigger.setAttribute('aria-expanded', 'false');
+            activeHistorySortMenu.menu.remove();
+            activeHistorySortMenu = null;
+        };
+        const openHistorySortMenu = trigger => {
+            if (activeHistorySortMenu && activeHistorySortMenu.trigger === trigger) {
+                closeHistorySortMenu();
+                return;
+            }
+            closeHistorySortMenu();
+
+            const sortField = trigger.dataset.bqHistorySort;
+            const sortType = trigger.dataset.sortType;
+            const options = sortType === 'number'
+                ? [
+                    { label: 'Terkecil – Terbesar', value: `${sortField}-asc` },
+                    { label: 'Terbesar – Terkecil', value: `${sortField}-desc` },
+                ]
+                : [
+                    { label: 'A – Z', value: `${sortField}-asc` },
+                    { label: 'Z – A', value: `${sortField}-desc` },
+                ];
+            const menu = document.createElement('div');
+            menu.className = 'dropdown-menu show shadow';
+            menu.setAttribute('role', 'menu');
+            menu.style.position = 'fixed';
+            menu.style.zIndex = '1090';
+            menu.style.display = 'block';
+            menu.style.minWidth = '170px';
+
+            options.forEach(option => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'dropdown-item small';
+                item.setAttribute('role', 'menuitem');
+                item.textContent = option.label;
+                item.addEventListener('click', () => {
+                    sortInput.value = option.value;
+                    updateHistorySortIndicators();
+                    closeHistorySortMenu();
+                    trigger.focus();
+                    loadHistory(1);
+                });
+                menu.appendChild(item);
+            });
+
+            const divider = document.createElement('div');
+            divider.className = 'dropdown-divider';
+            menu.appendChild(divider);
+            const reset = document.createElement('button');
+            reset.type = 'button';
+            reset.className = 'dropdown-item small';
+            reset.setAttribute('role', 'menuitem');
+            reset.textContent = 'Reset urutan';
+            reset.addEventListener('click', () => {
+                sortInput.value = 'default';
+                updateHistorySortIndicators();
+                closeHistorySortMenu();
+                trigger.focus();
+                loadHistory(1);
+            });
+            menu.appendChild(reset);
+            document.body.appendChild(menu);
+
+            const triggerRect = trigger.getBoundingClientRect();
+            const menuRect = menu.getBoundingClientRect();
+            const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuRect.width - 8));
+            const top = Math.min(triggerRect.bottom + 4, window.innerHeight - menuRect.height - 8);
+            menu.style.left = `${left}px`;
+            menu.style.top = `${Math.max(8, top)}px`;
+            trigger.setAttribute('aria-expanded', 'true');
+            activeHistorySortMenu = { trigger, menu };
+        };
+        const updateHistorySortIndicators = () => {
+            sortTriggers.forEach(trigger => {
+                const header = trigger.closest('th');
+                const prefix = `${trigger.dataset.bqHistorySort}-`;
+                const isActive = sortInput.value.startsWith(prefix);
+                const direction = isActive ? sortInput.value.slice(prefix.length) : '';
+                if (header) {
+                    header.setAttribute(
+                        'aria-sort',
+                        direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'
+                    );
+                }
+            });
+        };
+        document.addEventListener('pointerdown', event => {
+            if (activeHistorySortMenu
+                && !activeHistorySortMenu.menu.contains(event.target)
+                && !activeHistorySortMenu.trigger.contains(event.target)) {
+                closeHistorySortMenu();
+            }
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && activeHistorySortMenu) {
+                const trigger = activeHistorySortMenu.trigger;
+                closeHistorySortMenu();
+                trigger.focus();
+            }
+        });
+        window.addEventListener('scroll', closeHistorySortMenu, true);
+        window.addEventListener('resize', closeHistorySortMenu);
+        sortTriggers.forEach(trigger => {
+            trigger.addEventListener('click', () => openHistorySortMenu(trigger));
+        });
+        updateHistorySortIndicators();
 
         const showMessage = message => {
             body.replaceChildren();
@@ -761,7 +1014,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 bq_search: searchInput.value,
                 bq_start_date: startDateInput.value,
                 bq_end_date: endDateInput.value,
-                bq_sort: sortSelect.value,
+                bq_sort: sortInput.value,
                 bq_per_page: String(perPage),
                 bq_page: String(page),
             });
@@ -795,7 +1048,6 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         });
         startDateInput.addEventListener('change', () => loadHistory(1));
         endDateInput.addEventListener('change', () => loadHistory(1));
-        sortSelect.addEventListener('change', () => loadHistory(1));
         pageSizeSelect.addEventListener('change', () => {
             perPage = Number(pageSizeSelect.value) || 50;
             loadHistory(1);
@@ -815,12 +1067,12 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <tr>
                     <th class="text-center text-nowrap">Nomor</th>
                     <th class="text-nowrap">Nomor Material</th>
-                    <th>Nama Produk</th>
+                    <th aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-bq-history-sort="product" data-sort-type="text" aria-haspopup="true" aria-expanded="false">Nama Produk <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
                     <th class="text-nowrap">Periode Penjualan</th>
                     <th class="text-nowrap">Kode Pelanggan</th>
-                    <th>Nama Pelanggan</th>
-                    <th class="text-end text-nowrap">Kuantitas (KG)</th>
-                    <th class="text-end text-nowrap">Pendapatan Bersih</th>
+                    <th aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-bq-history-sort="customer" data-sort-type="text" aria-haspopup="true" aria-expanded="false">Nama Pelanggan <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
+                    <th class="text-end text-nowrap" aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-bq-history-sort="quantity" data-sort-type="number" aria-haspopup="true" aria-expanded="false">Kuantitas (KG) <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
+                    <th class="text-end text-nowrap" aria-sort="none"><button type="button" class="btn btn-link p-0 text-decoration-none text-dark fw-semibold" data-bq-history-sort="revenue" data-sort-type="number" aria-haspopup="true" aria-expanded="false">Pendapatan Bersih (Rp) <i class="fas fa-caret-down small text-secondary" aria-hidden="true"></i></button></th>
                 </tr>
             </thead>
             <tbody id="bigquerySalesHistoryTableBody">

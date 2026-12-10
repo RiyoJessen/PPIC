@@ -2138,6 +2138,52 @@ body {
     background-color: #f8f9fa;
 }
 
+#combinedNeedsTable,
+#bigquerySalesHistoryTable {
+    color: #212529;
+    font-family: inherit;
+    font-size: 0.875rem;
+}
+
+#combinedNeedsTable thead th,
+#bigquerySalesHistoryTable thead th {
+    color: #212529;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 600;
+}
+
+#combinedNeedsTable thead th > button,
+#bigquerySalesHistoryTable thead th > button {
+    color: inherit !important;
+    font-family: inherit !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+}
+
+#combinedNeedsTable thead th > button > i,
+#bigquerySalesHistoryTable thead th > button > i {
+    font-size: 0.875rem;
+}
+
+#combinedNeedsTable tbody td,
+#bigquerySalesHistoryTable tbody td {
+    color: #212529;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 400;
+}
+
+#bigquerySalesHistoryTable tbody td:nth-child(3),
+#bigquerySalesHistoryTable tbody td:nth-child(6) {
+    font-weight: 600;
+}
+
+#bigquerySalesHistoryTable tbody td:nth-child(7),
+#bigquerySalesHistoryTable tbody td:nth-child(8) {
+    font-weight: 700;
+}
+
 #combinedNeedsTable thead th {
     position: sticky;
     top: var(--sales-forecast-table-header-top, 240px);

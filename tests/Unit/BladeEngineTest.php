@@ -105,7 +105,27 @@ class BladeEngineTest extends TestCase
             1,
             preg_match('/<table[^>]*id="combinedNeedsTable"[^>]*>.*?<tbody>(.*?)<\/tbody>/s', $template, $matches)
         );
-        self::assertStringContainsString('<th>Sumber Data</th>', $template);
+        self::assertStringContainsString('id="combinedSearch"', $template);
+        self::assertStringNotContainsString('data-combined-source-filter', $template);
+        self::assertStringContainsString('data-combined-filter-toggle="source"', $template);
+        self::assertStringContainsString("{ label: 'Semua Data', value: 'all' }", $template);
+        self::assertStringContainsString("{ label: 'Forecast', value: 'forecast' }", $template);
+        self::assertStringContainsString("{ label: 'Kebutuhan Sales', value: 'sales' }", $template);
+        self::assertStringNotContainsString('data-combined-sort-toggle="source"', $template);
+        self::assertStringNotContainsString('data-combined-sort="productCode"', $template);
+        self::assertStringContainsString('currentSourceFilter === \'all\' || row.dataset.source === currentSourceFilter', $template);
+        self::assertStringContainsString('Sumber Data <i class="fas fa-caret-down small text-secondary"', $template);
+        foreach (['productName', 'quantity'] as $sortKey) {
+            self::assertStringContainsString('data-combined-sort="'.$sortKey.'"', $template);
+        }
+        self::assertLessThan(
+            strpos($template, 'const matches = orderedRows.filter'),
+            strpos($template, 'orderedRows.sort')
+        );
+        self::assertLessThan(
+            strpos($template, 'matches.slice(start, start + pageSize)'),
+            strpos($template, 'const matches = orderedRows.filter')
+        );
 
         $combined_rows = [
             [
@@ -230,6 +250,44 @@ class BladeEngineTest extends TestCase
             preg_match_all('/<span>(?:Realisasi|Selisih|Persentase error)<\/span>\s*<strong><\/strong>/', $rendered)
         );
         self::assertStringContainsString('<td></td>', $rendered);
+    }
+
+    public function test_sales_history_sorting_is_available_only_on_supported_headers(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'forecast.blade.php';
+        $template = file_get_contents($viewPath);
+        self::assertIsString($template);
+        self::assertSame(
+            1,
+            preg_match('/<table[^>]*id="bigquerySalesHistoryTable"[^>]*>.*?<thead[^>]*>(.*?)<\/thead>/s', $template, $matches)
+        );
+
+        $headers = $matches[1];
+        self::assertSame(4, substr_count($headers, 'data-bq-history-sort='));
+        foreach ([
+            'product' => 'text',
+            'customer' => 'text',
+            'quantity' => 'number',
+            'revenue' => 'number',
+        ] as $field => $type) {
+            self::assertStringContainsString(
+                'data-bq-history-sort="'.$field.'" data-sort-type="'.$type.'"',
+                $headers
+            );
+        }
+        self::assertMatchesRegularExpression(
+            '/<input\s+type="hidden"\s+id="bigquerySalesHistorySort"\s+name="bq_sort"/',
+            $template
+        );
+        self::assertDoesNotMatchRegularExpression(
+            '/<select[^>]*id="bigquerySalesHistorySort"/',
+            $template
+        );
+        foreach (['A – Z', 'Z – A', 'Terkecil – Terbesar', 'Terbesar – Terkecil', 'Reset urutan'] as $label) {
+            self::assertStringContainsString($label, $template);
+        }
     }
 
     public function test_sales_history_table_renders_all_controller_rows_without_empty_state(): void
