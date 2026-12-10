@@ -125,6 +125,7 @@ foreach ($formula_groups as $formulaGroup) {
                                 <th>Komposisi</th>
                                 <th class="text-end">Basis batch (Kg)</th>
                                 <th class="text-center">Status</th>
+                                <th class="text-end text-nowrap">Estimasi Produksi (Kg)</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -155,6 +156,11 @@ foreach ($formula_groups as $formulaGroup) {
                                         <?php if (! empty($variant['source_status_label'])): ?>
                                             <small class="d-block text-secondary mt-1"><?= htmlspecialchars($variant['source_status_label'], ENT_QUOTES, 'UTF-8') ?></small>
                                         <?php endif; ?>
+                                    </td>
+                                    <td class="text-end font-monospace text-nowrap">
+                                        <?= isset($variant['production_capacity_kg']) && is_numeric($variant['production_capacity_kg'])
+                                            ? number_format((float) $variant['production_capacity_kg'], 2, ',', '.')
+                                            : '—' ?>
                                     </td>
                                     <td class="text-end">
                                         <?php if (! empty($variant['catalog_variant_id'])): ?>

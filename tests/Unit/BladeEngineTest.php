@@ -190,6 +190,78 @@ class BladeEngineTest extends TestCase
         self::assertStringNotContainsString('name="uploader_name"', $forecastTemplate);
     }
 
+    public function test_bom_table_places_production_estimate_after_status(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'master'
+            .DIRECTORY_SEPARATOR.'boms.blade.php';
+        $template = file_get_contents($viewPath);
+
+        self::assertIsString($template);
+        self::assertSame(
+            1,
+            preg_match('/<table class="table formula-table unified-variant-table.*?<thead>(.*?)<\/thead>/s', $template, $matches)
+        );
+        self::assertLessThan(
+            strpos($matches[1], '<th class="text-end text-nowrap">Estimasi Produksi (Kg)</th>'),
+            strpos($matches[1], '<th class="text-center">Status</th>')
+        );
+        self::assertStringContainsString("production_capacity_kg", $template);
+        self::assertStringContainsString(": '—'", $template);
+    }
+
+    public function test_finish_good_production_history_has_activity_column_after_formula_version(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'master'
+            .DIRECTORY_SEPARATOR.'product_detail.blade.php';
+        $template = file_get_contents($viewPath);
+
+        self::assertIsString($template);
+        self::assertSame(
+            1,
+            preg_match('/<h2>Riwayat Produksi<\/h2>.*?<thead>(.*?)<\/thead>/s', $template, $matches)
+        );
+        self::assertLessThan(
+            strpos($matches[1], '<th>Aktivitas</th>'),
+            strpos($matches[1], '<th>Versi formula</th>')
+        );
+        self::assertStringContainsString('colspan="6"', $template);
+        self::assertStringContainsString('Produksi Berlangsung', $template);
+        self::assertStringContainsString('>Selesai</span>', $template);
+        self::assertStringContainsString('ProductionActivityStatus::fromRecord($production)', $template);
+    }
+
+    public function test_forecast_and_realization_kpis_show_overall_and_monthly_quantities_in_kg(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'sales'
+            .DIRECTORY_SEPARATOR.'forecast.blade.php';
+        $template = file_get_contents($viewPath);
+
+        self::assertIsString($template);
+        $kpiStart = strpos($template, '<div class="sales-forecast-kpis border-bottom">');
+        $chartStart = strpos($template, '<!-- ============ 2. GRAFIK', $kpiStart);
+        self::assertNotFalse($kpiStart);
+        self::assertNotFalse($chartStart);
+        $kpis = substr($template, $kpiStart, $chartStart - $kpiStart);
+
+        self::assertStringContainsString('Forecast Secara Keseluruhan · ', $kpis);
+        self::assertStringContainsString('Realisasi Secara Keseluruhan · ', $kpis);
+        self::assertStringContainsString('$forecast_period_total', $kpis);
+        self::assertStringContainsString('$realization_period_total', $kpis);
+        self::assertStringContainsString('$selectedForecastMonth !==', $kpis);
+        self::assertStringContainsString('$monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]', $kpis);
+        self::assertStringNotContainsString('comparison_chart_forecast_total', $kpis);
+        self::assertStringNotContainsString('comparison_chart_realization_total', $kpis);
+        self::assertStringNotContainsString('Rp', $kpis);
+        self::assertStringNotContainsString("' rb'", $template);
+        self::assertStringNotContainsString("' jt'", $template);
+        self::assertStringContainsString("number_format(\$quantity, 2, ',', '.')", $template);
+        self::assertStringContainsString(".' Kg'", $template);
+        self::assertSame(2, substr_count($template, "text: 'Kuantitas (Kg)'"));
+    }
+
     public function test_sales_document_detail_renders_grouped_documents_and_blank_realization_metrics(): void
     {
         $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'

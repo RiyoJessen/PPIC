@@ -1169,6 +1169,11 @@ class MasterController extends Controller
 
     public static function boms(int $selectedProductId = 0, string $familyId = ''): array
     {
+        $stockByMaterialId = [];
+        foreach (InventoryService::getMaterialStockSummary() as $material) {
+            $stockByMaterialId[(int) $material['id']] = $material;
+        }
+
         $boms = Database::select('
             SELECT b.*, p.name as product_name, p.code as product_code
             FROM boms b
@@ -1179,7 +1184,7 @@ class MasterController extends Controller
         foreach ($boms as &$b) {
             $b['items'] = Database::select('
                 SELECT bi.*, m.name as material_name, m.code as material_code,
-                       fci.fraction as source_fraction
+                       m.unit as material_unit, fci.fraction as source_fraction
                 FROM bom_items bi
                 JOIN materials m ON m.id = bi.material_id
                 LEFT JOIN formula_catalog_items fci ON fci.id = bi.source_formula_item_id
@@ -1540,6 +1545,35 @@ class MasterController extends Controller
         } else {
             $familyProductOptions = [];
         }
+
+        foreach ($groups as &$group) {
+            foreach ($group['variants'] as &$variant) {
+                $variant['production_capacity_kg'] = null;
+                if (($variant['status'] ?? null) !== 'active' || (int) ($variant['bom_id'] ?? 0) <= 0
+                    || ! is_array($variant['items'] ?? null)) {
+                    continue;
+                }
+
+                $estimateItems = [];
+                foreach ($variant['items'] as $item) {
+                    if (! is_array($item)) {
+                        $estimateItems[] = $item;
+                        continue;
+                    }
+                    $stock = $stockByMaterialId[(int) ($item['material_id'] ?? 0)] ?? null;
+                    $estimateItems[] = array_merge($item, [
+                        'available_stock' => $stock['available_stock'] ?? null,
+                    ]);
+                }
+                $variant['production_capacity_kg'] = FormulaRequirementCalculator::estimateMaximumOutputKg(
+                    (float) ($variant['batch_size'] ?? 0),
+                    (string) ($variant['unit'] ?? ''),
+                    $estimateItems
+                );
+            }
+            unset($variant);
+        }
+        unset($group);
 
         return [
             'boms' => $boms,

@@ -234,17 +234,19 @@ $movementLabels = [
                             <th>No. produksi</th>
                             <th>Jumlah dihasilkan (Kg)</th>
                             <th>Versi formula</th>
+                            <th>Aktivitas</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($production_history)): ?>
-                            <tr><td colspan="5" class="material-storage-empty">Belum ada riwayat produksi yang tercatat.</td></tr>
+                            <tr><td colspan="6" class="material-storage-empty">Belum ada riwayat produksi yang tercatat.</td></tr>
                         <?php else: ?>
                             <?php foreach ($production_history as $production): ?>
                                 <tr>
                                     <?php
                                     $productionStartedAt = $production['production_started_at'] ?? $production['produced_at'] ?? null;
                                     $productionFinishedAt = $production['production_finished_at'] ?? null;
+                                    $productionActivityStatus = \App\Services\ProductionActivityStatus::fromRecord($production);
                                     ?>
                                     <td><?= !empty($productionStartedAt) ? htmlspecialchars(date('d-m-Y H:i', strtotime($productionStartedAt))) : '-' ?></td>
                                     <td><?= !empty($productionFinishedAt) ? htmlspecialchars(date('d-m-Y H:i', strtotime($productionFinishedAt))) : '-' ?></td>
@@ -253,6 +255,15 @@ $movementLabels = [
                                         <strong><?= $formatQuantity((float) $production['quantity']) ?></strong>
                                     </td>
                                     <td><?= htmlspecialchars($production['formula_version'] ?? 'Tidak tercatat') ?></td>
+                                    <td>
+                                        <?php if ($productionActivityStatus === 'in_progress'): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Produksi Berlangsung</span>
+                                        <?php elseif ($productionActivityStatus === 'completed'): ?>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Selesai</span>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>

@@ -11,27 +11,11 @@ $selectedForecastMonth = isset($period_start, $period_end)
     && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period_start)
     ? $period_start
     : '';
-$summaryPeriod = $selectedForecastMonth !== ''
-    ? $selectedForecastMonth
-    : (string) (end($available_forecast_months) ?: '');
-$summaryMonthIndex = $summaryPeriod !== '' ? (int) substr($summaryPeriod, 5, 2) - 1 : -1;
-$summaryMonthLabel = $summaryMonthIndex >= 0 ? ($monthNames[$summaryMonthIndex] ?? '') : '';
-$summaryForecast = 0.0;
-$summaryRealization = null;
 $formatSummaryQuantity = static function (float $quantity): string {
-    if (abs($quantity) >= 1000000) return number_format($quantity / 1000000, 2, ',', '.') . ' jt';
-    if (abs($quantity) >= 1000) return number_format($quantity / 1000, 2, ',', '.') . ' rb';
-    return number_format($quantity, 0, ',', '.');
+    $formatted = number_format($quantity, 2, ',', '.');
+
+    return (substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted).' Kg';
 };
-if ($summaryPeriod !== '' && str_starts_with($summaryPeriod, '2026-')) {
-    $summaryChartIndex = (int) substr($summaryPeriod, 5, 2) - 5;
-    if ($summaryChartIndex >= 0 && $summaryChartIndex < count($comparison_chart_forecast ?? [])) {
-        $summaryForecast = (float) $comparison_chart_forecast[$summaryChartIndex];
-        if (!empty($comparison_chart_realization_available)) {
-            $summaryRealization = (float) ($comparison_chart_realization[$summaryChartIndex] ?? 0);
-        }
-    }
-}
 $detailReturnQuery = ['section' => $activeSection, 'year' => (int) $year];
 foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page'] as $returnKey) {
     if (isset($_GET[$returnKey]) && is_string($_GET[$returnKey])) {
@@ -226,12 +210,24 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
             </div>
         </div>
         <div class="sales-forecast-kpi">
-            <div class="small text-muted">Forecast <?= htmlspecialchars($summaryMonthLabel ?: 'Terpilih') ?> <?= htmlspecialchars($summaryPeriod ? substr($summaryPeriod, 0, 4) : (string) $year) ?></div>
-            <div class="fs-4 fw-bold text-dark"><?= htmlspecialchars($formatSummaryQuantity($summaryForecast)) ?></div>
+            <div class="small text-muted">
+                <?= $selectedForecastMonth !== ''
+                    ? 'Forecast '.htmlspecialchars($monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]).' '.htmlspecialchars(substr($selectedForecastMonth, 0, 4))
+                    : 'Forecast Secara Keseluruhan · '.(int) $year ?>
+            </div>
+            <div class="fs-4 fw-bold text-dark"><?= htmlspecialchars($formatSummaryQuantity((float) ($forecast_period_total ?? 0))) ?></div>
         </div>
         <div class="sales-forecast-kpi">
-            <div class="small text-muted">Realisasi <?= htmlspecialchars($summaryMonthLabel ?: 'Terpilih') ?> <?= htmlspecialchars($summaryPeriod ? substr($summaryPeriod, 0, 4) : (string) $year) ?></div>
-            <div class="fs-4 fw-bold text-dark"><?= $summaryRealization === null ? '—' : number_format($summaryRealization / 1000, 2, ',', '.') . ' rb' ?></div>
+            <div class="small text-muted">
+                <?= $selectedForecastMonth !== ''
+                    ? 'Realisasi '.htmlspecialchars($monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]).' '.htmlspecialchars(substr($selectedForecastMonth, 0, 4))
+                    : 'Realisasi Secara Keseluruhan · '.(int) $year ?>
+            </div>
+            <div class="fs-4 fw-bold text-dark">
+                <?= ($realization_period_total ?? null) === null
+                    ? '—'
+                    : htmlspecialchars($formatSummaryQuantity((float) $realization_period_total)) ?>
+            </div>
         </div>
     </div>
 
@@ -1685,7 +1681,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     { label: 'Realisasi', data: realizationValues, backgroundColor: '#F59E0B', borderColor: '#F59E0B', borderWidth: 1, borderRadius: 4 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true } } }
+            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true, title: { display: true, text: 'Kuantitas (Kg)' } } } }
         });
     }
     const trendChart = document.getElementById('forecastActualLineChart');
@@ -1699,7 +1695,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     { label: 'Realisasi', data: realizationValues, borderColor: '#F59E0B', backgroundColor: 'rgba(245, 158, 11, 0.1)', borderWidth: 2, tension: 0.25, pointRadius: 3 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true } } }
+            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true, title: { display: true, text: 'Kuantitas (Kg)' } } } }
         });
     }
 });

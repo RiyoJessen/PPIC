@@ -25,4 +25,76 @@ class FormulaRequirementCalculatorTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         FormulaRequirementCalculator::calculate(0, 100, []);
     }
+
+    public function test_estimates_whole_batches_from_the_limiting_raw_material(): void
+    {
+        $estimate = FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', [
+            [
+                'quantity_per_batch' => 125,
+                'unit' => 'Kg',
+                'material_unit' => 'Kg',
+                'available_stock' => 260,
+            ],
+            [
+                'quantity_per_batch' => 250,
+                'unit' => 'Kg',
+                'material_unit' => 'Kg',
+                'available_stock' => 1000,
+            ],
+        ]);
+
+        self::assertSame(10000.0, $estimate);
+    }
+
+    public function test_estimate_uses_updated_stock_and_returns_zero_if_no_full_batch_is_available(): void
+    {
+        $items = [
+            [
+                'quantity_per_batch' => 125,
+                'unit' => 'Kg',
+                'material_unit' => 'Kg',
+                'available_stock' => 260,
+            ],
+            [
+                'quantity_per_batch' => 250,
+                'unit' => 'Kg',
+                'material_unit' => 'Kg',
+                'available_stock' => 1000,
+            ],
+        ];
+
+        self::assertSame(10000.0, FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', $items));
+
+        $items[0]['available_stock'] = 400;
+        self::assertSame(15000.0, FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', $items));
+
+        $items[1]['available_stock'] = 249;
+        self::assertSame(0.0, FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', $items));
+    }
+
+    public function test_converts_supported_mass_units_and_rejects_incomplete_or_unknown_units(): void
+    {
+        $items = [[
+            'quantity_per_batch' => 250000,
+            'unit' => 'g',
+            'material_unit' => 'Kg',
+            'available_stock' => 600,
+        ]];
+
+        self::assertSame(10.0, FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'g', $items));
+
+        $items[0]['available_stock'] = null;
+        self::assertNull(FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'g', $items));
+
+        $items[0]['available_stock'] = 600;
+        $items[0]['unit'] = 'L';
+        self::assertNull(FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'g', $items));
+
+        self::assertNull(FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'L', $items));
+        self::assertNull(FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', []));
+
+        $items[0]['unit'] = 'Kg';
+        $items[0]['quantity_per_batch'] = 0;
+        self::assertNull(FormulaRequirementCalculator::estimateMaximumOutputKg(5000, 'Kg', $items));
+    }
 }
