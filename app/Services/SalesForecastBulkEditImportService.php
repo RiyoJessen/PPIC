@@ -77,6 +77,16 @@ class SalesForecastBulkEditImportService
         rewind($handle);
         $matrix = [];
         while (($row = fgetcsv($handle, 0, $delimiter, '"', '\\')) !== false) {
+            // Some spreadsheet exports wrap the entire CSV line in quotes,
+            // leaving fgetcsv with one cell instead of the individual columns.
+            if (count($row) === 1 && isset($row[0])) {
+                $line = (string) $row[0];
+                if (strlen($line) >= 2 && $line[0] === '"' && str_ends_with($line, '"')) {
+                    $unwrapped = str_replace('""', '"', substr($line, 1, -1));
+                    $candidate = str_getcsv($unwrapped, $delimiter, '"', '\\');
+                    if (count($candidate) > 1) $row = $candidate;
+                }
+            }
             if (isset($row[0])) $row[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $row[0]);
             $matrix[] = $row;
         }
@@ -88,6 +98,19 @@ class SalesForecastBulkEditImportService
     private static function parseWideMatrix(array $matrix): ?array
     {
         if ($matrix === [] || ! is_array($matrix[0] ?? null)) return null;
+        // XLSX sheets from RawMaterialWorkbookImportService are returned as
+        // rows keyed by their header text, while CSV sheets are numeric rows.
+        // Convert keyed XLSX rows to the same matrix shape before parsing.
+        $firstRowKeys = array_keys($matrix[0]);
+        if ($firstRowKeys !== range(0, count($firstRowKeys) - 1)) {
+            $columnNames = $firstRowKeys;
+            $dataRows = [];
+            foreach ($matrix as $row) {
+                $dataRows[] = array_map(static fn ($column) => $row[$column] ?? '', $columnNames);
+            }
+            $matrix = array_merge([$columnNames], $dataRows);
+        }
+
         $headers = [];
         foreach ($matrix[0] as $index => $value) {
             $token = self::normalize((string) $value);

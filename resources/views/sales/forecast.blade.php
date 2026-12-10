@@ -11,6 +11,27 @@ $selectedForecastMonth = isset($period_start, $period_end)
     && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period_start)
     ? $period_start
     : '';
+$summaryPeriod = $selectedForecastMonth !== ''
+    ? $selectedForecastMonth
+    : (string) (end($available_forecast_months) ?: '');
+$summaryMonthIndex = $summaryPeriod !== '' ? (int) substr($summaryPeriod, 5, 2) - 1 : -1;
+$summaryMonthLabel = $summaryMonthIndex >= 0 ? ($monthNames[$summaryMonthIndex] ?? '') : '';
+$summaryForecast = 0.0;
+$summaryRealization = null;
+$formatSummaryQuantity = static function (float $quantity): string {
+    if (abs($quantity) >= 1000000) return number_format($quantity / 1000000, 2, ',', '.') . ' jt';
+    if (abs($quantity) >= 1000) return number_format($quantity / 1000, 2, ',', '.') . ' rb';
+    return number_format($quantity, 0, ',', '.');
+};
+if ($summaryPeriod !== '' && str_starts_with($summaryPeriod, '2026-')) {
+    $summaryChartIndex = (int) substr($summaryPeriod, 5, 2) - 5;
+    if ($summaryChartIndex >= 0 && $summaryChartIndex < count($comparison_chart_forecast ?? [])) {
+        $summaryForecast = (float) $comparison_chart_forecast[$summaryChartIndex];
+        if (!empty($comparison_chart_realization_available)) {
+            $summaryRealization = (float) ($comparison_chart_realization[$summaryChartIndex] ?? 0);
+        }
+    }
+}
 $detailReturnQuery = ['section' => $activeSection, 'year' => (int) $year];
 foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page'] as $returnKey) {
     if (isset($_GET[$returnKey]) && is_string($_GET[$returnKey])) {
@@ -21,8 +42,8 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 @endphp
 @include('layouts.header')
 
-<div class="sales-forecast-page-sticky">
-<div class="card border-0 shadow-sm mb-3">
+<div class="sales-forecast-page-sticky sales-forecast-dashboard-top">
+<div class="card border-0 shadow-sm mb-3 sales-forecast-dashboard-header">
     <div class="card-body p-3 p-md-4">
         <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
             <div>
@@ -30,23 +51,25 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <p class="text-muted small mb-0">Pantau kebutuhan penjualan, hasil peramalan (forecast), serta perbandingan antara permintaan dan realisasi sebagai dasar perencanaan kebutuhan bahan baku dan persediaan.</p>
             </div>
         </div>
-        <nav class="row g-2 border-top pt-3" aria-label="Navigasi Sales & Forecast">
-            <div class="col-12 col-md-6">
-                <a href="/forecast-sales?section=needs&year=<?= (int)$year ?>" class="btn w-100 py-2 <?= $activeSection === 'needs' ? 'btn-primary' : 'btn-light' ?>">
-                    <i class="fas fa-layer-group me-2"></i>Kebutuhan &amp; Forecast
+        <nav class="sales-forecast-tabs" aria-label="Navigasi Sales & Forecast">
+                <a href="/forecast-sales?section=needs&year=<?= (int)$year ?>"
+                    class="btn sales-forecast-tab <?= $activeSection === 'needs' ? 'is-active' : '' ?>"
+                    <?= $activeSection === 'needs' ? 'aria-current="page"' : '' ?>>
+                    Kebutuhan &amp; Forecast
                 </a>
-            </div>
-            <div class="col-12 col-md-6">
-                <a href="/forecast-sales?section=history&year=<?= (int)$year ?>" class="btn w-100 py-2 <?= $activeSection === 'history' ? 'btn-primary' : 'btn-light' ?>">
-                    <i class="fas fa-clock-rotate-left me-2"></i>Riwayat Penjualan
-                </a>
-            </div>
+                <a href="/forecast-sales?section=history&year=<?= (int)$year ?>"
+                class="btn sales-forecast-tab <?= $activeSection === 'history' ? 'is-active' : '' ?>"
+                <?= $activeSection === 'history' ? 'aria-current="page"' : '' ?>>
+                    Riwayat Penjualan
+             </a>
         </nav>
     </div>
 </div>
 
+</div>
+
 <?php if ($activeSection === 'needs'): ?>
-    <div class="card mb-4">
+    <div class="card mb-4 sales-forecast-actions sales-forecast-dashboard-actions">
         <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
             <div>
                 <h6 class="fw-bold mb-1">Data Kebutuhan &amp; Forecast</h6>
@@ -59,17 +82,17 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <form action="/forecast-sales/generate" method="POST" class="d-inline">
                     <input type="hidden" name="forecast_year" value="<?= (int)$year ?>">
                     <input type="hidden" name="redirect_section" value="needs">
-                    <button type="submit" class="btn btn-success btn-sm">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">
                         <i class="fas fa-wand-magic-sparkles me-1"></i> Generate Forecast <?= (int)$year ?>
                     </button>
                 </form>
-                <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportForecast">
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportForecast">
                     <i class="fas fa-file-excel me-1"></i> Upload Forecast Excel
                 </button>
-                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalBulkForecast">
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalBulkForecast">
                     <i class="fas fa-table-cells-large me-1"></i> Edit Forecast
                 </button>
-                <form action="/forecast-sales/delete-all" method="POST" class="d-inline" onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
+                <form action="/forecast-sales/delete-all" method="POST" class="d-inline sales-forecast-delete-action" onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
                     <input type="hidden" name="year" value="<?= (int)$year ?>">
                     <button type="submit" class="btn btn-outline-danger btn-sm">
                         <i class="fas fa-trash-alt me-1"></i> Hapus Semua Data
@@ -79,7 +102,6 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
         </div>
     </div>
 <?php endif; ?>
-</div>
 
 <?php if ($activeSection === 'needs'): ?>
 <div class="modal fade" id="modalBulkForecast" tabindex="-1" aria-labelledby="modalBulkForecastLabel" aria-hidden="true">
@@ -136,7 +158,7 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
 
 <?php if ($activeSection === 'needs'): ?>
 
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm mb-4 sales-forecast-dashboard-main">
     <div class="card-header bg-white py-3">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
             <span class="fw-bold"><i class="fas fa-calendar-days text-primary me-2"></i>Periode Forecast</span>
@@ -147,13 +169,18 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                 <button type="submit" class="btn btn-outline-primary btn-sm">Tampilkan</button>
             </form>
         </div>
-        <nav class="d-flex flex-nowrap gap-2 overflow-auto pb-1" aria-label="Pilih bulan forecast">
-            <?php if (empty($available_forecast_months)): ?>
-                <span class="small text-muted">Belum ada data forecast untuk tahun <?= (int)$year ?>.</span>
-            <?php endif; ?>
-            <?php foreach ($available_forecast_months as $monthValue): ?>
+        <nav class="d-flex flex-nowrap gap-2 overflow-auto pb-1 sales-forecast-months" aria-label="Pilih bulan forecast">
+            <?php
+                $allMonthQuery = ['section' => 'needs', 'year' => (int) $year, 'source' => $source_filter];
+                if ($selected_product_id !== null) $allMonthQuery['product_id'] = (int) $selected_product_id;
+                if ($search !== '') $allMonthQuery['search'] = $search;
+            ?>
+            <a href="/forecast-sales?<?= htmlspecialchars(http_build_query($allMonthQuery), ENT_QUOTES, 'UTF-8') ?>"
+                class="btn btn-sm rounded-pill px-3 flex-shrink-0 <?= $selectedForecastMonth === '' ? 'btn-primary' : 'btn-light text-muted' ?>">Semua</a>
+            <?php foreach (range(1, 12) as $monthNumber): ?>
                 <?php
-                    $monthIndex = (int) substr($monthValue, 5, 2) - 1;
+                    $monthValue = sprintf('%04d-%02d', (int) $year, $monthNumber);
+                    $monthIndex = $monthNumber - 1;
                     $monthLabel = $monthLabels[$monthIndex] ?? '';
                     $monthQuery = [
                         'section' => 'needs',
@@ -176,15 +203,14 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
             <?php endforeach; ?>
         </nav>
     </div>
-    <div class="card-body border-bottom py-3">
-        <div class="row g-3">
-            <div class="col-6 col-md-6">
-                <div class="small text-muted">Jumlah Data</div>
-                <div class="fs-5 fw-semibold text-dark"><?= number_format((int)$combined_total, 0, ',', '.') ?></div>
-            </div>
-            <div class="col-6 col-md-6">
-                <div class="small text-muted">Sumber Data</div>
-                <div class="fw-semibold text-dark">
+    <div class="sales-forecast-kpis border-bottom">
+        <div class="sales-forecast-kpi">
+            <div class="small text-muted">Jumlah Data</div>
+            <div class="fs-4 fw-bold text-dark"><?= number_format((int)$combined_total, 0, ',', '.') ?></div>
+        </div>
+        <div class="sales-forecast-kpi">
+            <div class="small text-muted">Sumber Data</div>
+            <div class="fw-semibold text-dark">
                     <?php if ($source_filter === 'forecast'): ?>
                         Forecast
                     <?php elseif ($source_filter === 'sales'): ?>
@@ -193,37 +219,40 @@ $detailReturnTo = '/forecast-sales?'.http_build_query($detailReturnQuery);
                         Forecast &amp; Kebutuhan Sales
                     <?php endif; ?>
                 </div>
-                <div class="small text-muted">
+            <div class="small text-muted">
                     <?= $selectedForecastMonth !== ''
                         ? htmlspecialchars($monthNames[(int)substr($selectedForecastMonth, 5, 2) - 1] . ' ' . substr($selectedForecastMonth, 0, 4))
                         : 'Semua periode yang sesuai filter' ?>
-                </div>
             </div>
+        </div>
+        <div class="sales-forecast-kpi">
+            <div class="small text-muted">Forecast <?= htmlspecialchars($summaryMonthLabel ?: 'Terpilih') ?> <?= htmlspecialchars($summaryPeriod ? substr($summaryPeriod, 0, 4) : (string) $year) ?></div>
+            <div class="fs-4 fw-bold text-dark"><?= htmlspecialchars($formatSummaryQuantity($summaryForecast)) ?></div>
+        </div>
+        <div class="sales-forecast-kpi">
+            <div class="small text-muted">Realisasi <?= htmlspecialchars($summaryMonthLabel ?: 'Terpilih') ?> <?= htmlspecialchars($summaryPeriod ? substr($summaryPeriod, 0, 4) : (string) $year) ?></div>
+            <div class="fs-4 fw-bold text-dark"><?= $summaryRealization === null ? '—' : number_format($summaryRealization / 1000, 2, ',', '.') . ' rb' ?></div>
         </div>
     </div>
 
     <!-- ============ 2. GRAFIK (di atas pencarian) ============ -->
-    <div class="px-3 px-md-4 pt-3 pb-4 border-bottom">
-        <div class="mb-3 ps-2">
-            <h6 class="fw-bold text-dark mb-1"><i class="fas fa-chart-column text-primary me-2"></i>Grafik Forecast &amp; Realisasi</h6>
-
-        </div>
+    <div class="sales-forecast-chart-section border-bottom">
         <?php if (empty($comparison_chart_realization_available) && !empty($comparison_chart_realization_status_message)): ?>
             <div class="alert alert-warning py-2 small" role="status">
                 <?= htmlspecialchars((string) $comparison_chart_realization_status_message, ENT_QUOTES, 'UTF-8') ?>
             </div>
         <?php endif; ?>
-        <div class="row g-3">
+        <div class="row g-0 sales-forecast-charts">
             <div class="col-12 col-xl-6">
-                <div class="border rounded-3 h-100">
-                    <div class="px-3 py-2 border-bottom fw-semibold">Forecast vs Realisasi per Periode</div>
-                    <div class="p-3"><div style="height:260px"><canvas id="forecastActualBarChart"></canvas></div></div>
+                <div class="sales-forecast-chart h-100">
+                    <div class="sales-forecast-chart-title"><span>Forecast vs Realisasi per Periode</span><span class="sales-forecast-chart-legend"><i class="forecast"></i>Forecast <i class="realization"></i>Realisasi</span></div>
+                    <div class="sales-forecast-chart-canvas"><canvas id="forecastActualBarChart"></canvas></div>
                 </div>
             </div>
             <div class="col-12 col-xl-6">
-                <div class="border rounded-3 h-100">
-                    <div class="px-3 py-2 border-bottom fw-semibold">Tren Forecast &amp; Realisasi</div>
-                    <div class="p-3"><div style="height:260px"><canvas id="forecastActualLineChart"></canvas></div></div>
+                <div class="sales-forecast-chart h-100">
+                    <div class="sales-forecast-chart-title"><span>Tren Forecast &amp; Realisasi</span><span class="sales-forecast-chart-legend"><i class="forecast"></i>Forecast <i class="realization"></i>Realisasi</span></div>
+                    <div class="sales-forecast-chart-canvas"><canvas id="forecastActualLineChart"></canvas></div>
                 </div>
             </div>
         </div>
@@ -1400,11 +1429,11 @@ document.addEventListener('DOMContentLoaded', () => {
             data: {
                 labels: chartLabels,
                 datasets: [
-                    { label: 'Forecast', data: forecastValues, backgroundColor: 'rgba(22, 163, 74, 0.75)', borderColor: '#16a34a', borderWidth: 1, borderRadius: 4 },
-                    { label: 'Realisasi', data: realizationValues, backgroundColor: 'rgba(37, 99, 235, 0.75)', borderColor: '#2563eb', borderWidth: 1, borderRadius: 4 }
+                    { label: 'Forecast', data: forecastValues, backgroundColor: '#1D4ED8', borderColor: '#1D4ED8', borderWidth: 1, borderRadius: 4 },
+                    { label: 'Realisasi', data: realizationValues, backgroundColor: '#F59E0B', borderColor: '#F59E0B', borderWidth: 1, borderRadius: 4 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true } } }
         });
     }
     const trendChart = document.getElementById('forecastActualLineChart');
@@ -1414,11 +1443,11 @@ document.addEventListener('DOMContentLoaded', () => {
             data: {
                 labels: chartLabels,
                 datasets: [
-                    { label: 'Forecast', data: forecastValues, borderColor: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.1)', borderWidth: 2, tension: 0.25, pointRadius: 3 },
-                    { label: 'Realisasi', data: realizationValues, borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', borderWidth: 2, tension: 0.25, pointRadius: 3 }
+                    { label: 'Forecast', data: forecastValues, borderColor: '#1D4ED8', backgroundColor: 'rgba(29, 78, 216, 0.1)', borderWidth: 2, tension: 0.25, pointRadius: 3 },
+                    { label: 'Realisasi', data: realizationValues, borderColor: '#F59E0B', backgroundColor: 'rgba(245, 158, 11, 0.1)', borderWidth: 2, tension: 0.25, pointRadius: 3 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+            options: { responsive: true, maintainAspectRatio: false, layout: { padding: { bottom: 12 } }, plugins: { legend: { display: false } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 0, minRotation: 0, padding: 8 } }, y: { beginAtZero: true } } }
         });
     }
 });
