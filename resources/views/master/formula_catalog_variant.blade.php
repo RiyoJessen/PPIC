@@ -131,7 +131,7 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
                             <?php if ($hasSourceQuantities): ?>
                                 <th class="text-end">Nilai sumber</th>
                             <?php endif; ?>
-                            <th class="text-end">Proporsi</th>
+                            <th class="text-end">Proporsi (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -142,7 +142,7 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
                                 <?php if ($hasSourceQuantities): ?>
                                     <td class="text-end font-monospace"><?= $item['quantity'] !== null ? number_format((float) $item['quantity'], 4, ',', '.') : '—' ?></td>
                                 <?php endif; ?>
-                                <td class="text-end font-monospace"><?= number_format($itemPercentage, 4, ',', '.') ?>%</td>
+                                <td class="text-end font-monospace"><?= number_format($itemPercentage, 4, ',', '.') ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -152,7 +152,7 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
                             <?php if ($hasSourceQuantities): ?>
                                 <th class="text-end font-monospace"><?= number_format((float) $variant['source_total'], 4, ',', '.') ?></th>
                             <?php endif; ?>
-                            <th class="text-end font-monospace"><?= number_format($totalPercentage, 4, ',', '.') ?>%</th>
+                            <th class="text-end font-monospace"><?= number_format($totalPercentage, 4, ',', '.') ?></th>
                         </tr>
                     </tfoot>
                 </table>
