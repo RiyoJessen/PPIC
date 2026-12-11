@@ -283,7 +283,11 @@ try {
         $changedCells = SalesForecastController::updateForecastBulk($_POST, (int) $_SESSION['user_id']);
         $year = (int) ($_POST['forecast_year'] ?? date('Y'));
         $_SESSION['flash_success'] = "Edit Forecast berhasil disimpan ({$changedCells} bulan diperbarui).";
-        header('Location: /forecast-sales?section=needs&year='.$year);
+        $redirectQuery = ['section' => 'needs', 'year' => $year];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -348,8 +352,25 @@ try {
         SalesForecastController::storeSalesHistory($_POST, (int) $_SESSION['user_id']);
         $yr = (int) ($_POST['redirect_year'] ?? date('Y'));
         $section = in_array($_POST['redirect_section'] ?? '', ['needs', 'history'], true) ? $_POST['redirect_section'] : 'needs';
+        $redirectQuery = [
+            'year' => $yr,
+            'section' => $section,
+        ];
+        $redirectChartTab = (string) ($_POST['redirect_chart_tab'] ?? '');
+        if ($redirectChartTab === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        $redirectSource = (string) ($_POST['redirect_source'] ?? '');
+        if (in_array($redirectSource, ['sales', 'forecast'], true)) {
+            $redirectQuery['source'] = $redirectSource;
+        }
+        $redirectPeriod = trim((string) ($_POST['redirect_period'] ?? ''));
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $redirectPeriod) === 1) {
+            $redirectQuery['period_start'] = $redirectPeriod;
+            $redirectQuery['period_end'] = $redirectPeriod;
+        }
         $_SESSION['flash_success'] = 'Data penjualan / Quotation / SO berhasil dicatat!';
-        header("Location: /forecast-sales?year={$yr}&section={$section}");
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -357,20 +378,51 @@ try {
         $id = (int) ($_GET['id'] ?? 0);
         $status = (string) ($_GET['status'] ?? 'confirmed_so');
         $yr = (int) ($_GET['year'] ?? date('Y'));
-        $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'overview';
+        $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'needs';
         SalesForecastController::updateSalesStatus($id, $status, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = 'Status dokumen sales berhasil diperbarui!';
-        header("Location: /forecast-sales?year={$yr}&section={$section}");
+        $redirectQuery = ['year' => $yr, 'section' => $section];
+        if (($_GET['chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        if (in_array($_GET['source'] ?? '', ['sales', 'forecast'], true)) {
+            $redirectQuery['source'] = (string) $_GET['source'];
+        }
+        $redirectPeriod = trim((string) ($_GET['period'] ?? ''));
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $redirectPeriod) === 1) {
+            $redirectQuery['period_start'] = $redirectPeriod;
+            $redirectQuery['period_end'] = $redirectPeriod;
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
     if ($uri === '/forecast-sales/delete-sales') {
         $id = (int) ($_GET['id'] ?? 0);
         $yr = (int) ($_GET['year'] ?? date('Y'));
-        $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'overview';
+        $section = in_array($_GET['section'] ?? '', ['needs', 'history'], true) ? $_GET['section'] : 'needs';
         SalesForecastController::deleteSalesHistory($id, (int) $_SESSION['user_id']);
+        $isAjax = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json');
+        if ($isAjax) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => true, 'type' => 'sales', 'id' => $id]);
+            exit;
+        }
         $_SESSION['flash_success'] = 'Data penjualan berhasil dihapus.';
-        header("Location: /forecast-sales?year={$yr}&section={$section}");
+        $redirectQuery = ['year' => $yr, 'section' => $section];
+        if (($_GET['chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        if (in_array($_GET['source'] ?? '', ['sales', 'forecast'], true)) {
+            $redirectQuery['source'] = (string) $_GET['source'];
+        }
+        $redirectPeriod = trim((string) ($_GET['period'] ?? ''));
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $redirectPeriod) === 1) {
+            $redirectQuery['period_start'] = $redirectPeriod;
+            $redirectQuery['period_end'] = $redirectPeriod;
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -378,7 +430,11 @@ try {
         $yr = (int) ($_POST['year'] ?? date('Y'));
         $deleted = SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Berhasil menghapus {$deleted['sales']} data kebutuhan/penjualan dan {$deleted['forecasts']} data forecast.";
-        header("Location: /forecast-sales?year={$yr}&section=needs");
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -412,7 +468,11 @@ try {
             error_log('Gagal mengimpor workbook forecast: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Impor forecast gagal karena terjadi kesalahan. Pastikan workbook Excel sesuai format dan coba lagi.';
         }
-        header("Location: /forecast-sales?year={$yr}&section=needs");
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -420,7 +480,11 @@ try {
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
         $cnt = SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales 12 Bulan ({$yr}) otomatis untuk {$cnt} produk dari riwayat penjualan aktual!";
-        header("Location: /forecast-sales?year={$yr}&section=needs");
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -428,7 +492,11 @@ try {
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
         SalesForecastController::storeForecastManual($_POST, (int) $_SESSION['user_id']);
         $_SESSION['flash_success'] = "Forecast Sales 12 Bulan ({$yr}) berhasil disimpan!";
-        header("Location: /forecast-sales?year={$yr}&section=needs");
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 
@@ -436,8 +504,27 @@ try {
         $id = (int) ($_GET['id'] ?? 0);
         $yr = (int) ($_GET['year'] ?? date('Y'));
         SalesForecastController::deleteForecast($id, (int) $_SESSION['user_id']);
+        $isAjax = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json');
+        if ($isAjax) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => true, 'type' => 'forecast', 'id' => $id]);
+            exit;
+        }
         $_SESSION['flash_success'] = 'Data Forecast Sales berhasil dihapus.';
-        header("Location: /forecast-sales?year={$yr}&section=needs");
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_GET['chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        if (in_array($_GET['source'] ?? '', ['sales', 'forecast'], true)) {
+            $redirectQuery['source'] = (string) $_GET['source'];
+        }
+        $redirectPeriod = trim((string) ($_GET['period'] ?? ''));
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $redirectPeriod) === 1) {
+            $redirectQuery['period_start'] = $redirectPeriod;
+            $redirectQuery['period_end'] = $redirectPeriod;
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         exit;
     }
 

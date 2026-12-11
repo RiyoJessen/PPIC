@@ -275,7 +275,7 @@ class SalesForecastController extends Controller
                 ) {
                     $backQuery = ['section' => $section, 'year' => (int) $year];
 
-                    foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page'] as $key) {
+                    foreach (['product_id', 'source', 'period_start', 'period_end', 'search', 'page', 'per_page', 'chart_tab'] as $key) {
                         if (! isset($query[$key]) || ! is_string($query[$key])) {
                             continue;
                         }
@@ -294,6 +294,8 @@ class SalesForecastController extends Controller
                             $backQuery[$key] = (int) $value;
                         } elseif ($key === 'per_page' && in_array((int) $value, [10, 25, 50], true)) {
                             $backQuery[$key] = (int) $value;
+                        } elseif ($key === 'chart_tab' && in_array($value, ['comparison', 'sales'], true)) {
+                            $backQuery[$key] = $value;
                         }
                     }
 
@@ -526,6 +528,18 @@ class SalesForecastController extends Controller
         $page = min($page, $combinedLastPage);
         $paginatedCombinedRows = $combinedRows;
 
+        $salesMonthlyAll = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $salesMonthlyAll[sprintf('%04d-%02d', $year, $month)] = 0.0;
+        }
+        foreach ($salesRows as $row) {
+            $rowPeriod = trim((string) ($row['sale_month'] ?? ''));
+            if (array_key_exists($rowPeriod, $salesMonthlyAll) && is_numeric($row['quantity'] ?? null)) {
+                $salesMonthlyAll[$rowPeriod] += (float) $row['quantity'];
+            }
+        }
+        $isFullYearLoaded = ($periodStart === sprintf('%04d-01', $year) && $periodEnd === sprintf('%04d-12', $year));
+
         return [
             'year' => $year,
             'selected_product_id' => $selectedProductId,
@@ -555,7 +569,21 @@ class SalesForecastController extends Controller
             'realization_period_total' => $comparisonPeriodTotals['realization'],
             'comparison_chart_realization_available' => $comparisonChart['realization_available'],
             'comparison_chart_realization_status_message' => $comparisonChart['realization_status_message'],
-
+            'full_year_month_state' => [
+                'year' => $year,
+                'full_year_loaded' => $isFullYearLoaded,
+                'periods' => array_keys($salesMonthlyAll),
+                'labels' => $comparisonChart['labels'] ?? [],
+                'forecast' => $comparisonChart['forecast'] ?? [],
+                'realization' => $comparisonChart['realization'] ?? [],
+                'realization_periods' => $comparisonChart['realization_periods'] ?? [],
+                'forecast_all' => $comparisonChart['forecast_all'] ?? ($comparisonChart['forecast'] ?? []),
+                'realization_all' => $comparisonChart['realization_all'] ?? ($comparisonChart['realization'] ?? []),
+                'forecast_total' => (float) ($comparisonChart['forecast_total'] ?? 0),
+                'realization_total' => $comparisonChart['realization_total'] ?? null,
+                'realization_available' => ! empty($comparisonChart['realization_available']),
+                'sales_monthly' => array_values($salesMonthlyAll),
+            ],
         ];
     }
 
@@ -720,6 +748,7 @@ class SalesForecastController extends Controller
             ),
             'forecast_all' => array_values($allForecastTotals),
             'realization_all' => array_values($allRealizationTotals),
+            'realization_periods' => array_keys($realizationPeriods),
             'year' => $year,
             'forecast_total' => array_sum($allForecastTotals),
             'realization_total' => array_sum($allRealizationTotals),
@@ -734,7 +763,7 @@ class SalesForecastController extends Controller
         ?string $periodStart = null,
         ?string $periodEnd = null
     ): array {
-        $monthlyTotals = [];
+        $recordedTotals = [];
         foreach ($salesRows as $row) {
             $period = trim((string) ($row['sale_month'] ?? ''));
             if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $period, $parts) !== 1
@@ -747,9 +776,26 @@ class SalesForecastController extends Controller
                 throw new \RuntimeException('Data Kebutuhan Sales memiliki kuantitas bulanan yang tidak valid.');
             }
 
-            $monthlyTotals[$period] = ($monthlyTotals[$period] ?? 0.0) + (float) $row['quantity'];
+            $recordedTotals[$period] = ($recordedTotals[$period] ?? 0.0) + (float) $row['quantity'];
         }
-        ksort($monthlyTotals);
+
+        if ($recordedTotals === []) {
+            return [
+                'labels' => [],
+                'values' => [],
+            ];
+        }
+
+        $monthlyTotals = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $period = sprintf('%04d-%02d', $year, $month);
+            if (($periodStart !== null && $period < $periodStart)
+                || ($periodEnd !== null && $period > $periodEnd)) {
+                continue;
+            }
+
+            $monthlyTotals[$period] = $recordedTotals[$period] ?? 0.0;
+        }
 
         $monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 

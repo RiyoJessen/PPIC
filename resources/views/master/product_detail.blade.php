@@ -95,15 +95,6 @@ $movementLabels = [
         </div>
     </section>
 
-    <?php
-    $rawMaxQty = 0.0;
-    foreach ($raw_materials as $rmItem) {
-        foreach (($rmItem['formula_versions'] ?? []) as $rmUsage) {
-            $rawMaxQty = max($rawMaxQty, (float) ($rmUsage['quantity_per_batch'] ?? 0));
-        }
-    }
-    $rawBarScale = $rawMaxQty > 0 ? $rawMaxQty : 1000.0;
-    ?>
     <section class="material-detail-section" data-detail-paginated data-unit-label="bahan">
         <div class="material-detail-section-heading">
             <div>
@@ -117,117 +108,85 @@ $movementLabels = [
                 <table class="table material-storage-table raw-usage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th class="raw-usage-chevron-col" aria-label="Expand"></th>
                             <th>Kode Raw Material</th>
                             <th>Nama Raw Material</th>
-                            <th>Versi Formula</th>
-                            <th>Kebutuhan per Batch</th>
+                            <th class="text-center">Versi Formula</th>
+                            <th class="text-center">Kebutuhan per Batch</th>
                         </tr>
                     </thead>
                     <?php if (empty($raw_materials)): ?>
                     <tbody>
                         <tr>
-                            <td colspan="5" class="material-storage-empty">Belum ada Raw Material yang tercatat pada
+                            <td colspan="4" class="material-storage-empty">Belum ada Raw Material yang tercatat pada
                                 formula produk ini.</td>
                         </tr>
                     </tbody>
                     <?php else: ?>
-                    <?php foreach ($raw_materials as $material): ?>
+                    <?php foreach ($raw_materials as $mIdx => $material): ?>
                     <?php
                             $versions = $material['formula_versions'] ?? [];
                             $versionCount = count($versions);
-                            $previewVersions = array_slice($versions, 0, 3);
-                            $extraPreviewCount = max(0, $versionCount - 3);
-
-                            $qtys = array_map(static fn (array $u): float => (float) ($u['quantity_per_batch'] ?? 0), $versions);
-                            $minQty = !empty($qtys) ? min($qtys) : 0.0;
-                            $maxQty = !empty($qtys) ? max($qtys) : 0.0;
                             $unitText = trim((string) (($versions[0]['unit'] ?? '') ?: ($material['unit'] ?? 'Kg')));
                             $initialVisibleLimit = 5;
                             $hasMoreVersions = $versionCount > $initialVisibleLimit;
                             $hiddenVersionCount = max(0, $versionCount - $initialVisibleLimit);
+                            $initialRowspan = $versionCount === 0
+                                ? 1
+                                : ($hasMoreVersions ? $initialVisibleLimit + 1 : $versionCount);
+                            $expandedRowspan = $hasMoreVersions ? $versionCount + 1 : $initialRowspan;
                             ?>
-                    <tbody class="raw-usage-group" data-paginate-item data-rm-group data-expanded="false"
-                        data-show-all="false">
-                        <tr class="raw-usage-parent-row" data-rm-toggle tabindex="0" role="button"
-                            aria-expanded="false">
-                            <td class="raw-usage-chevron-cell">
-                                <span class="raw-usage-chevron" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="m9 18 6-6-6-6" />
-                                    </svg>
-                                </span>
+                    <tbody class="raw-usage-group<?= $mIdx % 2 === 1 ? ' is-striped' : '' ?>" data-paginate-item
+                        data-rm-group data-show-all="false"
+                        data-collapsed-rowspan="<?= $initialRowspan ?>"
+                        data-expanded-rowspan="<?= $expandedRowspan ?>">
+                        <?php if ($versionCount === 0): ?>
+                        <tr class="raw-usage-version-row">
+                            <td class="raw-usage-merged raw-usage-code-cell">
+                                <span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span>
                             </td>
-                            <td><span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span></td>
-                            <td><strong class="raw-usage-name"><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong></td>
-                            <td>
-                                <div class="raw-usage-version-pills">
-                                    <?php foreach ($previewVersions as $pv): ?>
-                                    <span class="bom-version-badge raw-usage-version-pill"><?= htmlspecialchars($pv['version'] ?? 'Tanpa versi') ?></span>
-                                    <?php endforeach; ?>
-                                    <?php if ($extraPreviewCount > 0): ?>
-                                    <span class="raw-usage-more-pill">+<?= $extraPreviewCount ?></span>
-                                    <?php endif; ?>
-                                </div>
+                            <td class="raw-usage-merged raw-usage-name-cell">
+                                <strong class="raw-usage-name"><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong>
                             </td>
-                            <td class="raw-usage-qty-cell">
-                                <?php if ($versionCount > 0): ?>
-                                <span class="raw-usage-qty-range font-monospace">
-                                    <?php if (abs($maxQty - $minQty) < 0.0001): ?>
-                                    <strong><?= $formatQuantity($minQty) ?></strong>
-                                    <?php else: ?>
-                                    <strong><?= $formatQuantity($minQty) ?></strong>
-                                    <span class="raw-usage-range-sep">&ndash;</span>
-                                    <strong><?= $formatQuantity($maxQty) ?></strong>
-                                    <?php endif; ?>
-                                </span>
-                                <span class="raw-usage-unit"><?= htmlspecialchars($unitText) ?> / batch</span>
-                                <?php else: ?>
-                                <span class="text-muted">-</span>
-                                <?php endif; ?>
-                            </td>
+                            <td class="raw-usage-version-cell text-center"><span class="text-muted">-</span></td>
+                            <td class="raw-usage-qty-cell text-center"><span class="text-muted">-</span></td>
                         </tr>
-
+                        <?php else: ?>
                         <?php foreach ($versions as $vIdx => $usage): ?>
                         <?php
-                                    $uQty = (float) ($usage['quantity_per_batch'] ?? 0);
-                                    $uUnit = trim((string) (($usage['unit'] ?? '') ?: $unitText));
-                                    $barPct = $rawBarScale > 0 ? min(100, max(6, round(($uQty / $rawBarScale) * 100, 1))) : 0;
-                                    $isOverflowVersion = $vIdx >= $initialVisibleLimit;
-                                    ?>
-                        <tr class="raw-usage-child-row<?= $isOverflowVersion ? ' is-overflow-version' : '' ?>" data-rm-child <?= $isOverflowVersion ? 'data-rm-overflow="true"' : '' ?> hidden>
-                            <td></td>
-                            <td></td>
-                            <td colspan="2" class="raw-usage-child-version-cell">
-                                <span class="raw-usage-branch-icon" aria-hidden="true">&#8627;</span>
-                                <span class="bom-version-badge raw-usage-version-pill"><?= htmlspecialchars($usage['version'] ?? 'Tanpa versi') ?></span>
+                                $uQty = (float) ($usage['quantity_per_batch'] ?? 0);
+                                $uUnit = trim((string) (($usage['unit'] ?? '') ?: $unitText));
+                                $isOverflowVersion = $vIdx >= $initialVisibleLimit;
+                                ?>
+                        <tr class="raw-usage-version-row<?= $isOverflowVersion ? ' is-overflow-version' : '' ?>"
+                            <?= $isOverflowVersion ? 'data-rm-overflow="true" hidden' : '' ?>>
+                            <?php if ($vIdx === 0): ?>
+                            <td rowspan="<?= $initialRowspan ?>" class="raw-usage-merged raw-usage-code-cell" data-rm-merged>
+                                <span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span>
                             </td>
-                            <td class="raw-usage-child-qty-cell">
-                                <div class="raw-usage-child-metric">
-                                    <span class="raw-usage-bar-track" aria-hidden="true">
-                                        <span class="raw-usage-bar-fill" style="width: <?= $barPct ?>%;"></span>
-                                    </span>
-                                    <span class="raw-usage-child-value font-monospace">
-                                        <strong><?= $formatQuantity($uQty) ?></strong>
-                                        <span class="raw-usage-unit"><?= htmlspecialchars($uUnit) ?> / batch</span>
-                                    </span>
-                                </div>
+                            <td rowspan="<?= $initialRowspan ?>" class="raw-usage-merged raw-usage-name-cell" data-rm-merged>
+                                <strong class="raw-usage-name"><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong>
+                            </td>
+                            <?php endif; ?>
+                            <td class="raw-usage-version-cell text-center">
+                                <span class="raw-usage-version-badge"><?= htmlspecialchars($usage['version'] ?? 'Tanpa versi') ?></span>
+                            </td>
+                            <td class="raw-usage-qty-cell text-center">
+                                <strong class="raw-usage-qty-num font-monospace"><?= $formatQuantity($uQty) ?></strong>
+                                <span class="raw-usage-unit"><?= htmlspecialchars($uUnit) ?> / batch</span>
                             </td>
                         </tr>
                         <?php endforeach; ?>
 
                         <?php if ($hasMoreVersions): ?>
-                        <tr class="raw-usage-more-row" data-rm-more-row hidden>
-                            <td></td>
-                            <td></td>
-                            <td colspan="3">
+                        <tr class="raw-usage-more-row" data-rm-more-row>
+                            <td colspan="2" class="raw-usage-more-cell text-center">
                                 <button type="button" class="raw-usage-more-btn" data-rm-more-btn
                                     data-hidden-count="<?= $hiddenVersionCount ?>">
                                     Lihat <?= $hiddenVersionCount ?> versi lainnya
                                 </button>
                             </td>
                         </tr>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </tbody>
                     <?php endforeach; ?>
@@ -592,59 +551,36 @@ $movementLabels = [
 
 <script>
     (function() {
-        // Expandable Raw Material rows with "Lihat N versi lainnya" / "Sembunyikan"
+        // Show/hide overflow versions (> 5) inside grouped Raw Material table while updating rowspan
         document.querySelectorAll('[data-rm-group]').forEach((group) => {
-            const toggleRow = group.querySelector('[data-rm-toggle]');
-            const children = Array.from(group.querySelectorAll('[data-rm-child]'));
-            const moreRow = group.querySelector('[data-rm-more-row]');
+            const overflowRows = Array.from(group.querySelectorAll('[data-rm-overflow="true"]'));
+            const mergedCells = Array.from(group.querySelectorAll('[data-rm-merged]'));
             const moreBtn = group.querySelector('[data-rm-more-btn]');
 
+            if (!moreBtn || overflowRows.length === 0) return;
+
+            const collapsedRowspan = parseInt(group.dataset.collapsedRowspan || '1', 10);
+            const expandedRowspan = parseInt(group.dataset.expandedRowspan || String(collapsedRowspan), 10);
+
             function syncGroup() {
-                const expanded = group.dataset.expanded === 'true';
                 const showAll = group.dataset.showAll === 'true';
-                group.classList.toggle('is-expanded', expanded);
-                if (toggleRow) {
-                    toggleRow.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-                }
-
-                children.forEach((row) => {
-                    const isOverflow = row.dataset.rmOverflow === 'true';
-                    row.hidden = !expanded || (isOverflow && !showAll);
+                overflowRows.forEach((row) => {
+                    row.hidden = !showAll;
                 });
 
-                if (moreRow && moreBtn) {
-                    moreRow.hidden = !expanded;
-                    const hiddenCount = moreBtn.dataset.hiddenCount || '';
-                    moreBtn.textContent = showAll ? 'Sembunyikan' : `Lihat ${hiddenCount} versi lainnya`;
-                }
-            }
-
-            if (toggleRow) {
-                const handleToggle = () => {
-                    const willExpand = group.dataset.expanded !== 'true';
-                    group.dataset.expanded = willExpand ? 'true' : 'false';
-                    if (!willExpand) {
-                        group.dataset.showAll = 'false';
-                    }
-                    syncGroup();
-                };
-
-                toggleRow.addEventListener('click', handleToggle);
-                toggleRow.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleToggle();
-                    }
+                const targetSpan = showAll ? expandedRowspan : collapsedRowspan;
+                mergedCells.forEach((cell) => {
+                    cell.rowSpan = targetSpan;
                 });
+
+                const hiddenCount = moreBtn.dataset.hiddenCount || String(overflowRows.length);
+                moreBtn.textContent = showAll ? 'Sembunyikan' : `Lihat ${hiddenCount} versi lainnya`;
             }
 
-            if (moreBtn) {
-                moreBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    group.dataset.showAll = group.dataset.showAll === 'true' ? 'false' : 'true';
-                    syncGroup();
-                });
-            }
+            moreBtn.addEventListener('click', () => {
+                group.dataset.showAll = group.dataset.showAll === 'true' ? 'false' : 'true';
+                syncGroup();
+            });
 
             syncGroup();
         });
@@ -720,8 +656,16 @@ $movementLabels = [
                 const start = (currentPage - 1) * pageSize;
                 const end = Math.min(start + pageSize, total);
 
+                let visibleIdx = 0;
                 items.forEach((item, index) => {
-                    item.hidden = index < start || index >= end;
+                    const isHidden = index < start || index >= end;
+                    item.hidden = isHidden;
+                    if (item.classList.contains('raw-usage-group')) {
+                        item.classList.toggle('is-striped', !isHidden && visibleIdx % 2 === 1);
+                    }
+                    if (!isHidden) {
+                        visibleIdx += 1;
+                    }
                 });
 
                 bar.hidden = false;
