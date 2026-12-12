@@ -2,6 +2,13 @@
 $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
 $rawLowStockCount = count(array_filter($materials, static fn($material) => in_array($material['stock_status'] ?? '', ['Kritis', 'Waspada'], true)));
 $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (float) ($material['minimum_stock'] ?? 0) <= 0));
+$maxBbNumber = 0;
+foreach ($materials as $materialItem) {
+    if (preg_match('/^BB-(\d+)$/i', trim((string) ($materialItem['code'] ?? '')), $codeMatches)) {
+        $maxBbNumber = max($maxBbNumber, (int) $codeMatches[1]);
+    }
+}
+$suggestedMaterialCode = 'BB-' . str_pad((string) ($maxBbNumber > 0 ? $maxBbNumber + 1 : count($materials) + 1), 3, '0', STR_PAD_LEFT);
 @endphp
 @include('layouts.header')
 
@@ -245,29 +252,65 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <!-- Modal Import Bahan Baku -->
 <div class="modal fade" id="importCsvModal" tabindex="-1" aria-labelledby="importCsvModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <form action="/master/materials/import-csv" method="POST" enctype="multipart/form-data">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold" id="importCsvModalLabel">
-                        <i class="fas fa-file-excel me-2 text-success"></i> Impor Data Bahan Baku
-                    </h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-                </div>
-                <div class="modal-body">
-                    <label for="materialCsvFile" class="form-label small fw-semibold">Pilih File Excel (.xlsx) atau CSV</label>
-                    <input type="file" id="materialCsvFile" name="csv_file" class="form-control form-control-sm" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                        <small class="text-muted">Kolom wajib: <code>code, name</code>. Kolom lain: <code>unit, min_stock, lead_time_days, unit_cost</code></small>
-                        <a href="/master/materials/download-template" class="small text-decoration-none fw-semibold">
-                            <i class="fas fa-download me-1"></i> Unduh Template CSV
-                        </a>
+    <div class="modal-dialog modal-dialog-centered raw-modal-dialog is-sm">
+        <div class="modal-content raw-modal-content">
+            <form action="/master/materials/import-csv" method="POST" enctype="multipart/form-data" id="rawImportCsvForm" class="raw-modal-form">
+                <div class="raw-modal-header">
+                    <div class="raw-modal-icon is-green" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5M9.5 12.5l5 5M14.5 12.5l-5 5"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="raw-modal-title" id="importCsvModalLabel">Impor Data Bahan Baku</h2>
+                        <p class="raw-modal-subtitle">Unggah file Excel atau CSV untuk menambah banyak bahan sekaligus.</p>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-success btn-sm px-4">
-                        <i class="fas fa-upload me-1"></i> Impor Data
+                <div class="raw-modal-body">
+                    <input type="file" id="materialCsvFile" name="csv_file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required hidden>
+                    <div class="raw-modal-dz" id="rawImportDropzone" tabindex="0" role="button" aria-label="Pilih file Excel atau CSV">
+                        <div class="raw-modal-dz-up" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                        </div>
+                        <b>Tarik file ke sini atau <u>pilih file</u></b>
+                        <small>Format .xlsx atau .csv</small>
+                    </div>
+                    <div class="raw-modal-fc" id="rawImportFileCard" hidden>
+                        <div class="raw-modal-fc-ext" id="rawImportFileExt">XLSX</div>
+                        <div class="raw-modal-fc-meta">
+                            <div class="raw-modal-fc-name" id="rawImportFileName"></div>
+                            <small id="rawImportFileSize"></small>
+                        </div>
+                        <button type="button" class="raw-modal-fc-remove" id="rawImportFileRemove" aria-label="Hapus file">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+                    <div class="raw-modal-cols">
+                        <div class="raw-modal-cr">
+                            <span>Kolom wajib</span>
+                            <div class="raw-modal-chips">
+                                <span class="raw-modal-chip is-req">code</span>
+                                <span class="raw-modal-chip is-req">name</span>
+                            </div>
+                        </div>
+                        <div class="raw-modal-cr">
+                            <span>Kolom lain</span>
+                            <div class="raw-modal-chips">
+                                <span class="raw-modal-chip">unit</span>
+                                <span class="raw-modal-chip">min_stock</span>
+                                <span class="raw-modal-chip">lead_time_days</span>
+                                <span class="raw-modal-chip">unit_cost</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="/master/materials/download-template" class="raw-modal-tpl">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+                        Unduh Template CSV
+                    </a>
+                </div>
+                <div class="raw-modal-footer">
+                    <button type="button" class="raw-modal-btn is-ghost" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="raw-modal-btn is-green" id="rawImportSubmitBtn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                        Impor Data
                     </button>
                 </div>
             </form>
@@ -334,93 +377,139 @@ document.addEventListener('DOMContentLoaded', () => {
 </div>
 
 <!-- Modal Create Material -->
-<div class="modal fade" id="createMaterialModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <form action="/master/materials/store" method="POST">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-plus-circle me-2 text-primary"></i> Tambah Master Bahan Baku Baru</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Kode Bahan</label>
-                            <input type="text" name="code" class="form-control form-control-sm font-monospace" placeholder="BB-011" required>
-                        </div>
-                        <div class="col-md-8">
-                            <label class="form-label small fw-semibold">Produk</label>
-                            <input type="text" name="name" class="form-control form-control-sm" placeholder="Contoh: Natrium Silikat 48%" required>
-                        </div>
+<div class="modal fade" id="createMaterialModal" tabindex="-1" aria-labelledby="createMaterialModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered raw-modal-dialog">
+        <div class="modal-content raw-modal-content">
+            <form action="/master/materials/store" method="POST" id="createMaterialForm" class="raw-modal-form">
+                <div class="raw-modal-header">
+                    <div class="raw-modal-icon is-blue" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg>
                     </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Material</label>
-                        <input type="text" name="material_name" class="form-control form-control-sm" placeholder="Contoh: D80 KIXXOL / D20 ESSOL">
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Kategori</label>
-                            <select name="category_id" class="form-select form-select-sm" required>
-                                <?php foreach ($categories as $cat): ?>
-                                    <option value="<?= $cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Satuan</label>
-                            <input type="text" name="unit" class="form-control form-control-sm" value="Kg" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Stok Awal</label>
-                            <input type="number" step="0.01" min="0" name="initial_stock" class="form-control form-control-sm font-monospace" value="0">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Harga Satuan (Rp)</label>
-                            <input type="number" step="0.01" name="unit_cost" class="form-control form-control-sm" placeholder="5000" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Minimum Stok</label>
-                            <input type="number" step="0.01" min="0" name="min_stock" class="form-control form-control-sm" placeholder="Contoh: 40000" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Lead Time (Hari)</label>
-                            <input type="number" name="lead_time_days" class="form-control form-control-sm" value="5" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Supplier Utama Rekanan</label>
-                            <select name="preferred_supplier_id" class="form-select form-select-sm">
-                                <option value="">-- Pilih Supplier --</option>
-                                <?php foreach ($suppliers as $s): ?>
-                                    <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Lokasi Penyimpanan</label>
-                            <select name="warehouse_id" class="form-select form-select-sm">
-                                <?php foreach ($warehouses as $wh): ?>
-                                    <option value="<?= $wh['id'] ?>"><?= htmlspecialchars($wh['name']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Kondisi Khusus Penyimpanan</label>
-                        <input type="text" name="storage_condition" class="form-control form-control-sm" placeholder="Contoh: Tangki Rubber-lined dengan scrubber...">
+                    <div>
+                        <h2 class="raw-modal-title" id="createMaterialModalLabel">Tambah Master Bahan Baku Baru</h2>
+                        <p class="raw-modal-subtitle">Lengkapi data bahan baku untuk persediaan dan perencanaan.</p>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Simpan Bahan Baku</button>
+                <div class="raw-modal-body">
+                    <div class="raw-modal-sec" data-n="1">Informasi bahan</div>
+                    <div class="raw-modal-g2">
+                        <div class="raw-modal-field">
+                            <label for="rawCreateCode">Kode bahan</label>
+                            <div class="raw-modal-in">
+                                <input type="text" id="rawCreateCode" name="code" class="raw-modal-input is-mono" value="<?= htmlspecialchars($suggestedMaterialCode) ?>" placeholder="BB-011" required autocomplete="off">
+                            </div>
+                            <div class="raw-modal-help">Diisi otomatis, bisa diubah.</div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateName">Produk</label>
+                            <div class="raw-modal-in">
+                                <input type="text" id="rawCreateName" name="name" class="raw-modal-input" placeholder="Contoh: Natrium Silikat 48%" required autocomplete="off">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="raw-modal-field">
+                        <label for="rawCreateMaterialName">Material</label>
+                        <div class="raw-modal-in">
+                            <input type="text" id="rawCreateMaterialName" name="material_name" class="raw-modal-input" placeholder="Contoh: D80 KIXXOL / D20 ESSOL" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-sec" data-n="2">Stok &amp; harga</div>
+                    <div class="raw-modal-g3">
+                        <div class="raw-modal-field">
+                            <label for="rawCreateCategory">Kategori</label>
+                            <div class="raw-modal-in">
+                                <select id="rawCreateCategory" name="category_id" class="raw-modal-select" required>
+                                    <?php foreach ($categories as $cat): ?>
+                                        <option value="<?= (int) $cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateUnit">Satuan</label>
+                            <div class="raw-modal-in">
+                                <select id="rawCreateUnit" name="unit" class="raw-modal-select" required>
+                                    <option value="Kg">Kg</option>
+                                    <option value="Liter">Liter</option>
+                                    <option value="Ton">Ton</option>
+                                    <option value="Pcs">Pcs</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateLeadTimeDisplay">Lead time</label>
+                            <div class="raw-modal-in">
+                                <input type="text" id="rawCreateLeadTimeDisplay" class="raw-modal-input has-sfx" inputmode="numeric" value="5" required autocomplete="off" data-raw-num="lead_time_days" data-raw-decimal="0">
+                                <input type="hidden" name="lead_time_days" id="rawCreateLeadTime" value="5">
+                                <span class="raw-modal-sfx">Hari</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="raw-modal-g3">
+                        <div class="raw-modal-field">
+                            <label for="rawCreateInitialStockDisplay">Stok awal</label>
+                            <div class="raw-modal-in">
+                                <input type="text" id="rawCreateInitialStockDisplay" class="raw-modal-input has-sfx" inputmode="decimal" value="0" autocomplete="off" data-raw-num="initial_stock" data-raw-decimal="1">
+                                <input type="hidden" name="initial_stock" id="rawCreateInitialStock" value="0">
+                                <span class="raw-modal-sfx raw-modal-sfx-unit">Kg</span>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateMinStockDisplay">Minimum stok</label>
+                            <div class="raw-modal-in">
+                                <input type="text" id="rawCreateMinStockDisplay" class="raw-modal-input has-sfx" inputmode="decimal" placeholder="Contoh: 40.000" required autocomplete="off" data-raw-num="min_stock" data-raw-decimal="1">
+                                <input type="hidden" name="min_stock" id="rawCreateMinStock" value="">
+                                <span class="raw-modal-sfx raw-modal-sfx-unit">Kg</span>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateUnitCostDisplay">Harga satuan</label>
+                            <div class="raw-modal-in">
+                                <span class="raw-modal-pfx">Rp</span>
+                                <input type="text" id="rawCreateUnitCostDisplay" class="raw-modal-input has-pfx" inputmode="decimal" placeholder="5.000" required autocomplete="off" data-raw-num="unit_cost" data-raw-decimal="1">
+                                <input type="hidden" name="unit_cost" id="rawCreateUnitCost" value="">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-sec" data-n="3">Pengadaan &amp; penyimpanan</div>
+                    <div class="raw-modal-g2">
+                        <div class="raw-modal-field">
+                            <label for="rawCreateSupplier">Supplier utama rekanan</label>
+                            <div class="raw-modal-in">
+                                <select id="rawCreateSupplier" name="preferred_supplier_id" class="raw-modal-select">
+                                    <option value="">Pilih supplier</option>
+                                    <?php foreach ($suppliers as $s): ?>
+                                        <option value="<?= (int) $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="rawCreateWarehouse">Lokasi penyimpanan</label>
+                            <div class="raw-modal-in">
+                                <select id="rawCreateWarehouse" name="warehouse_id" class="raw-modal-select">
+                                    <?php foreach ($warehouses as $wh): ?>
+                                        <option value="<?= (int) $wh['id'] ?>"><?= htmlspecialchars($wh['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="raw-modal-field mb-0">
+                        <label for="rawCreateStorageCondition">Kondisi khusus penyimpanan <i>(opsional)</i></label>
+                        <div class="raw-modal-in">
+                            <input type="text" id="rawCreateStorageCondition" name="storage_condition" class="raw-modal-input" placeholder="Contoh: Tangki rubber-lined dengan scrubber..." autocomplete="off">
+                        </div>
+                    </div>
+                </div>
+                <div class="raw-modal-footer">
+                    <button type="button" class="raw-modal-btn is-ghost" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="raw-modal-btn is-primary" id="rawCreateSubmitBtn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>
+                        Simpan Bahan Baku
+                    </button>
                 </div>
             </form>
         </div>
@@ -434,6 +523,161 @@ function openUpdateStockModal(materialId, action) {
     if (sel) sel.value = materialId ? String(materialId) : '';
     if (act && action) act.value = action;
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const createForm = document.getElementById('createMaterialForm');
+    if (createForm) {
+        const codeInput = document.getElementById('rawCreateCode');
+        const nameInput = document.getElementById('rawCreateName');
+        const unitSelect = document.getElementById('rawCreateUnit');
+        const submitBtn = document.getElementById('rawCreateSubmitBtn');
+        const unitSuffixes = createForm.querySelectorAll('.raw-modal-sfx-unit');
+        const numericInputs = createForm.querySelectorAll('[data-raw-num]');
+
+        const formatIdNumber = (rawValue, allowDecimal) => {
+            const cleaned = String(rawValue || '').replace(allowDecimal ? /[^0-9,]/g : /\D/g, '');
+            if (cleaned === '') {
+                return { display: '', numeric: '' };
+            }
+            if (allowDecimal) {
+                const commaIdx = cleaned.indexOf(',');
+                let intPart = commaIdx >= 0 ? cleaned.slice(0, commaIdx) : cleaned;
+                const decPart = commaIdx >= 0 ? cleaned.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+                intPart = intPart.replace(/^0+(?=\d)/, '');
+                if (intPart === '' && decPart !== null) intPart = '0';
+                const formattedInt = intPart !== '' ? parseInt(intPart, 10).toLocaleString('id-ID') : '';
+                const display = decPart !== null ? `${formattedInt},${decPart}` : formattedInt;
+                const numeric = decPart !== null ? `${intPart}${decPart ? '.' + decPart : ''}` : intPart;
+                return { display, numeric };
+            }
+            const intPart = cleaned.replace(/^0+(?=\d)/, '');
+            const display = intPart !== '' ? parseInt(intPart, 10).toLocaleString('id-ID') : '';
+            return { display, numeric: intPart };
+        };
+
+        const syncNumericField = (displayEl) => {
+            const hiddenName = displayEl.dataset.rawNum;
+            const allowDecimal = displayEl.dataset.rawDecimal === '1';
+            const hiddenEl = createForm.querySelector(`input[type="hidden"][name="${hiddenName}"]`);
+            const formatted = formatIdNumber(displayEl.value, allowDecimal);
+            displayEl.value = formatted.display;
+            if (hiddenEl) {
+                hiddenEl.value = formatted.numeric === '' && hiddenName === 'initial_stock' ? '0' : formatted.numeric;
+            }
+        };
+
+        const syncSubmitState = () => {
+            if (!submitBtn || !codeInput || !nameInput) return;
+            submitBtn.disabled = !(codeInput.value.trim() && nameInput.value.trim());
+        };
+
+        numericInputs.forEach((input) => {
+            syncNumericField(input);
+            input.addEventListener('input', () => syncNumericField(input));
+        });
+
+        if (unitSelect) {
+            const syncUnitLabels = () => {
+                const label = unitSelect.value || 'Kg';
+                unitSuffixes.forEach((el) => { el.textContent = label; });
+            };
+            unitSelect.addEventListener('change', syncUnitLabels);
+            syncUnitLabels();
+        }
+
+        [codeInput, nameInput].forEach((input) => {
+            if (input) input.addEventListener('input', syncSubmitState);
+        });
+        syncSubmitState();
+
+        createForm.addEventListener('submit', () => {
+            numericInputs.forEach((input) => syncNumericField(input));
+        });
+    }
+
+    const importForm = document.getElementById('rawImportCsvForm');
+    const fileInput = document.getElementById('materialCsvFile');
+    const dropzone = document.getElementById('rawImportDropzone');
+    const fileCard = document.getElementById('rawImportFileCard');
+    const fileExt = document.getElementById('rawImportFileExt');
+    const fileName = document.getElementById('rawImportFileName');
+    const fileSize = document.getElementById('rawImportFileSize');
+    const fileRemove = document.getElementById('rawImportFileRemove');
+    const importSubmitBtn = document.getElementById('rawImportSubmitBtn');
+    const importModal = document.getElementById('importCsvModal');
+
+    if (importForm && fileInput && dropzone && fileCard && importSubmitBtn) {
+        const formatSize = (bytes) => (
+            bytes > 1048576
+                ? `${(bytes / 1048576).toFixed(1)} MB`
+                : `${Math.max(1, Math.round(bytes / 1024))} KB`
+        );
+
+        const setSelectedFile = (file) => {
+            dropzone.hidden = Boolean(file);
+            fileCard.hidden = !file;
+            importSubmitBtn.disabled = !file;
+            if (file) {
+                const ext = (file.name.split('.').pop() || 'FILE').slice(0, 4).toUpperCase();
+                if (fileExt) fileExt.textContent = ext;
+                if (fileName) fileName.textContent = file.name;
+                if (fileSize) fileSize.textContent = formatSize(file.size);
+            }
+        };
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            setSelectedFile(fileInput.files && fileInput.files[0] ? fileInput.files[0] : null);
+        });
+
+        if (fileRemove) {
+            fileRemove.addEventListener('click', () => {
+                fileInput.value = '';
+                setSelectedFile(null);
+            });
+        }
+
+        ['dragenter', 'dragover'].forEach((eventName) => {
+            dropzone.addEventListener(eventName, (event) => {
+                event.preventDefault();
+                dropzone.classList.add('is-drag');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach((eventName) => {
+            dropzone.addEventListener(eventName, (event) => {
+                event.preventDefault();
+                dropzone.classList.remove('is-drag');
+            });
+        });
+
+        dropzone.addEventListener('drop', (event) => {
+            const droppedFile = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null;
+            if (!droppedFile) return;
+            if (!/\.(xlsx|csv)$/i.test(droppedFile.name)) return;
+            if (typeof DataTransfer !== 'undefined') {
+                const dt = new DataTransfer();
+                dt.items.add(droppedFile);
+                fileInput.files = dt.files;
+            }
+            setSelectedFile(droppedFile);
+        });
+
+        if (importModal) {
+            importModal.addEventListener('hidden.bs.modal', () => {
+                fileInput.value = '';
+                setSelectedFile(null);
+            });
+        }
+    }
+});
 </script>
 
 @include('layouts.footer')

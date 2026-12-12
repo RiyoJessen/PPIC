@@ -99,8 +99,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                             </li>
                             <li><hr class="dropdown-divider my-1"></li>
                             <li>
-                                <form action="/forecast-sales/delete-all" method="POST"
-                                    onsubmit="return confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')">
+                                <form action="/forecast-sales/delete-all" method="POST" id="deleteAllSalesForecastForm">
                                     <input type="hidden" name="year" value="<?= (int)$year ?>">
                                     <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
                                     <button type="submit" class="dropdown-item text-danger">
@@ -1909,9 +1908,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 </div>
 
 <!-- Modal Input Data Sales / Quotation / SO -->
-<div class="modal fade" id="modalAddSales" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
+<div class="modal fade" id="modalAddSales" tabindex="-1" aria-labelledby="modalAddSalesLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered sales-input-modal-dialog">
+        <div class="modal-content sales-input-modal-content">
             <form action="/forecast-sales/store-sales" method="POST" id="addSalesForm">
                 <input type="hidden" name="redirect_year" value="<?= (int)$year ?>">
                 <input type="hidden" name="redirect_section" value="<?= htmlspecialchars($activeSection) ?>">
@@ -1919,75 +1918,183 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     value="<?= htmlspecialchars($initialChartTab ?? 'comparison', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="redirect_period" id="addSalesRedirectPeriod" value="<?= htmlspecialchars($selectedForecastMonth, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="redirect_source" id="addSalesRedirectSource" value="<?= htmlspecialchars($effectiveSourceFilter ?? 'forecast', ENT_QUOTES, 'UTF-8') ?>">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-plus-circle text-primary me-2"></i> Input Data
-                        Penjualan / Quotation / SO</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <input type="hidden" name="doc_type" id="addSalesDocType" value="history">
+
+                <div class="modal-header sales-input-modal-header">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="sales-input-header-icon" aria-hidden="true">
+                            <i class="fas fa-arrow-trend-up"></i>
+                        </span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="modalAddSalesLabel">Input Data Penjualan</h5>
+                            <div class="sales-input-header-sub">Catat penjualan aktual, quotation, atau sales order.</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="modal-body">
+
+                <div class="modal-body sales-input-modal-body">
                     <?php if (empty($products)): ?>
-                    <div class="alert alert-warning small">
+                    <div class="alert alert-warning small mb-3">
                         Belum ada master produk jadi. Silakan tambahkan produk di <a href="/master/products"
                             class="fw-bold">Cek Finish Good (Produk)</a> terlebih dahulu.
                     </div>
                     <?php endif; ?>
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Jenis Data</label>
-                            <select name="doc_type" class="form-select form-select-sm">
-                                <option value="history">Riwayat Penjualan Aktual</option>
-                                <option value="sales_order">Sales Order (SO)</option>
-                                <option value="quotation">Quotation (Penawaran)</option>
-                            </select>
+
+                    <div class="sales-input-doc-tabs mb-3" role="tablist" aria-label="Jenis data penjualan">
+                        <button type="button" class="sales-input-doc-tab is-active" data-sales-doc-type="history"
+                            role="tab" aria-selected="true">Penjualan Aktual</button>
+                        <button type="button" class="sales-input-doc-tab" data-sales-doc-type="quotation"
+                            role="tab" aria-selected="false">Quotation</button>
+                        <button type="button" class="sales-input-doc-tab" data-sales-doc-type="sales_order"
+                            role="tab" aria-selected="false">Sales Order</button>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-6">
+                            <label for="addSalesMonth" class="sales-input-label">Periode bulan</label>
+                            <div class="sales-input-field">
+                                <i class="fa-regular fa-calendar sales-input-icon" aria-hidden="true"></i>
+                                <input type="month" id="addSalesMonth" name="sale_month"
+                                    class="sales-input-control" value="<?= date('Y-m') ?>" required>
+                            </div>
                         </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Periode Bulan</label>
-                            <input type="month" name="sale_month" class="form-control form-control-sm font-monospace"
-                                value="<?= date('Y-m') ?>" required>
+                        <div class="col-12 col-sm-6">
+                            <label for="addSalesProduct" class="sales-input-label">Produk jadi</label>
+                            <div class="sales-input-field">
+                                <i class="fas fa-cube sales-input-icon" aria-hidden="true"></i>
+                                <select id="addSalesProduct" name="product_id" class="sales-input-control sales-input-select" required>
+                                    <option value="">Pilih produk jadi</option>
+                                    <?php foreach ($products as $p): ?>
+                                    <option value="<?= (int)$p['id'] ?>" data-unit="<?= htmlspecialchars((string) ($p['unit'] ?? 'Kg'), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($p['code'] . ' — ' . $p['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         </div>
                     </div>
+
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Produk Jadi</label>
-                        <select name="product_id" class="form-select form-select-sm" required>
-                            <option value="">-- Pilih Produk Jadi --</option>
-                            <?php foreach ($products as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['code'] . ' — ' . $p['name'] . ' (' . $p['unit'] . ')') ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Nama Pelanggan</label>
-                        <input type="text" name="customer_name" class="form-control form-control-sm" required
-                            placeholder="Contoh: PT Pelanggan Industri / PDAM">
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Kuantitas Terjual / Order</label>
-                            <input type="number" step="0.01" min="0.01" name="quantity"
-                                class="form-control form-control-sm font-monospace" required placeholder="Contoh: 2500">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Harga Satuan (Rp)</label>
-                            <input type="number" step="1" min="0" name="unit_price"
-                                class="form-control form-control-sm font-monospace" value="0">
+                        <label for="addSalesCustomer" class="sales-input-label">Nama pelanggan</label>
+                        <div class="sales-input-field">
+                            <i class="fa-regular fa-user sales-input-icon" aria-hidden="true"></i>
+                            <input type="text" id="addSalesCustomer" name="customer_name" class="sales-input-control" required
+                                placeholder="Contoh: PT Pelanggan Industri / PDAM">
                         </div>
                     </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-6">
+                            <label for="addSalesQuantity" class="sales-input-label">Kuantitas terjual / order</label>
+                            <div class="sales-input-field">
+                                <i class="fas fa-bag-shopping sales-input-icon" aria-hidden="true"></i>
+                                <input type="number" id="addSalesQuantity" step="0.01" min="0.01" name="quantity"
+                                    class="sales-input-control font-monospace" required placeholder="Contoh: 2.500">
+                                <span class="sales-input-suffix" id="addSalesQtyUnit">Kg</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label for="addSalesUnitPrice" class="sales-input-label">Harga satuan</label>
+                            <div class="sales-input-field">
+                                <span class="sales-input-prefix">Rp</span>
+                                <input type="number" id="addSalesUnitPrice" step="1" min="0" name="unit_price"
+                                    class="sales-input-control font-monospace" value="0" placeholder="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sales-input-estimate-box mb-3">
+                        <span class="sales-input-estimate-label">Estimasi nilai total</span>
+                        <strong class="sales-input-estimate-value font-monospace" id="addSalesEstimatedTotal">Rp 0</strong>
+                    </div>
+
                     <div>
-                        <label class="form-label small fw-semibold">Catatan (Opsional)</label>
-                        <input type="text" name="notes" class="form-control form-control-sm"
-                            placeholder="Contoh: Kontrak pengiriman bulanan">
+                        <label for="addSalesNotes" class="sales-input-label">Catatan <span class="fw-normal text-muted">(opsional)</span></label>
+                        <div class="sales-input-field">
+                            <i class="fa-regular fa-file-lines sales-input-icon" aria-hidden="true"></i>
+                            <input type="text" id="addSalesNotes" name="notes" class="sales-input-control"
+                                placeholder="Contoh: Kontrak pengiriman bulanan">
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm"
-                        data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> Simpan Data
-                        Sales</button>
+
+                <div class="modal-footer sales-input-modal-footer">
+                    <button type="button" class="btn sales-input-cancel-btn" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn sales-input-submit-btn" id="addSalesSubmitBtn" disabled>
+                        <i class="fas fa-check me-1" aria-hidden="true"></i> Simpan Data Sales
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+    (() => {
+        const form = document.getElementById('addSalesForm');
+        if (!form) return;
+        const docTypeInput = document.getElementById('addSalesDocType');
+        const docTabs = Array.from(form.querySelectorAll('[data-sales-doc-type]'));
+        const monthInput = document.getElementById('addSalesMonth');
+        const productSelect = document.getElementById('addSalesProduct');
+        const customerInput = document.getElementById('addSalesCustomer');
+        const qtyInput = document.getElementById('addSalesQuantity');
+        const qtyUnit = document.getElementById('addSalesQtyUnit');
+        const priceInput = document.getElementById('addSalesUnitPrice');
+        const estimateEl = document.getElementById('addSalesEstimatedTotal');
+        const submitBtn = document.getElementById('addSalesSubmitBtn');
+
+        docTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const value = tab.dataset.salesDocType || 'history';
+                if (docTypeInput) docTypeInput.value = value;
+                docTabs.forEach(btn => {
+                    const active = btn === tab;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+            });
+        });
+
+        const syncUnit = () => {
+            if (!productSelect || !qtyUnit) return;
+            const selected = productSelect.options[productSelect.selectedIndex];
+            const unit = selected && selected.dataset && selected.dataset.unit ? selected.dataset.unit.trim() : '';
+            qtyUnit.textContent = unit || 'Kg';
+        };
+
+        const syncEstimateAndSubmit = () => {
+            const qty = Math.max(0, Number(qtyInput?.value || 0));
+            const price = Math.max(0, Number(priceInput?.value || 0));
+            const total = Math.round(qty * price);
+            if (estimateEl) {
+                estimateEl.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+            }
+            if (submitBtn) {
+                const valid = Boolean(
+                    monthInput?.value &&
+                    productSelect?.value &&
+                    customerInput?.value.trim() &&
+                    qty > 0
+                );
+                submitBtn.disabled = !valid;
+            }
+        };
+
+        if (productSelect) {
+            productSelect.addEventListener('change', () => {
+                syncUnit();
+                syncEstimateAndSubmit();
+            });
+        }
+        [monthInput, customerInput, qtyInput, priceInput].forEach(el => {
+            if (!el) return;
+            el.addEventListener('input', syncEstimateAndSubmit);
+            el.addEventListener('change', syncEstimateAndSubmit);
+        });
+
+        syncUnit();
+        syncEstimateAndSubmit();
+    })();
+</script>
 
 <script>
     function initSalesHistoryDatePickers() {
@@ -3053,6 +3160,52 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             const currentHref = `${window.location.pathname}${window.location.search}`;
             applySelectedMonth(activeMonth, currentHref, false, true);
         });
+
+        const deleteAllForm = document.getElementById('deleteAllSalesForecastForm');
+        if (deleteAllForm) {
+            deleteAllForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                if (!window.confirm('Hapus semua data kebutuhan/penjualan dan forecast? Tindakan ini tidak dapat dibatalkan.')) {
+                    return;
+                }
+                const submitBtn = deleteAllForm.querySelector('button[type="submit"]');
+                if (submitBtn) submitBtn.disabled = true;
+                window.fetch(deleteAllForm.getAttribute('action') || '/forecast-sales/delete-all', {
+                    method: 'POST',
+                    body: new FormData(deleteAllForm),
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin'
+                })
+                    .then((response) => {
+                        if (!response.ok) throw new Error('Delete all failed');
+                        return response.json();
+                    })
+                    .then((payload) => {
+                        if (!payload || payload.success !== true) throw new Error('Delete all rejected');
+                        const activeMonth = monthNav ? (monthNav.dataset.selectedMonth || '') : '';
+                        const currentHref = `${window.location.pathname}${window.location.search}`;
+                        if (window.__salesForecastTable && typeof window.__salesForecastTable.replaceRows === 'function') {
+                            window.__salesForecastTable.replaceRows([], activeMonth, currentHref, currentChartTab);
+                        }
+                        if (fullYearState && Array.isArray(fullYearState.periods)) {
+                            fullYearState.forecast = fullYearState.periods.map(() => 0);
+                            fullYearState.forecast_all = fullYearState.periods.map(() => 0);
+                            fullYearState.forecast_total = 0;
+                            fullYearState.sales_monthly = fullYearState.periods.map(() => 0);
+                            applySelectedMonth(activeMonth, currentHref, false, true);
+                        }
+                    })
+                    .catch(() => {
+                        deleteAllForm.submit();
+                    })
+                    .finally(() => {
+                        if (submitBtn) submitBtn.disabled = false;
+                    });
+            });
+        }
 
         let fullYearHydrationPromise = null;
         const ensureFullYearHydrated = (targetMonth, targetHref) => {

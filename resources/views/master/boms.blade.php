@@ -344,87 +344,368 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <!-- Modal Create BOM -->
 <?php if ($familyCanManage): ?>
-<div class="modal fade" id="createBomModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <form action="/master/boms/store" method="POST">
+<?php
+$bomMaterialOptions = array_values(array_map(static function (array $m): array {
+    return [
+        'id' => (string) ($m['id'] ?? ''),
+        'code' => (string) ($m['code'] ?? ''),
+        'name' => (string) ($m['name'] ?? ''),
+        'unit' => (string) ($m['unit'] ?? 'Kg'),
+    ];
+}, $materials ?? []));
+?>
+<div class="modal fade" id="createBomModal" tabindex="-1" aria-labelledby="createBomModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered bom-modal-dialog">
+        <div class="modal-content bom-modal-content">
+            <form action="/master/boms/store" method="POST" id="createBomForm" class="bom-modal-form" novalidate>
                 <?php if ($selectedFamily): ?>
                     <input type="hidden" name="family_id" value="<?= htmlspecialchars($selectedFamily['id'], ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="return_family" value="<?= htmlspecialchars($selectedFamily['id'], ENT_QUOTES, 'UTF-8') ?>">
                 <?php endif; ?>
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-sitemap me-2 text-primary"></i> Buat Formula &amp; Bill of Materials (BOM) Baru</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Produk Jadi Target</label>
-                            <select name="product_id" class="form-select form-select-sm" required>
-                                <option value="">-- Pilih Produk Jadi --</option>
-                                <?php foreach (($family_product_options ?? $products) as $prd): ?>
-                                    <option value="<?= $prd['id'] ?>" <?= (int) ($selected_product_id ?? 0) === (int) $prd['id'] ? 'selected' : '' ?>><?= htmlspecialchars($prd['code']) ?> - <?= htmlspecialchars($prd['name']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <?php if ($selectedFamily): ?>
-                                <small class="text-muted">Produk yang belum ditetapkan ke kategori lain akan otomatis dikaitkan ke <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> saat BOM disimpan.</small>
-                            <?php endif; ?>
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label small fw-semibold">Versi Formula</label>
-                            <input type="text" name="version" class="form-control form-control-sm font-monospace" value="v1.0" required>
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label small fw-semibold">Batch Size (Basis)</label>
-                            <input type="number" step="0.01" name="batch_size" class="form-control form-control-sm" value="5000" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-2 mb-3">
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold">Satuan Hasil</label>
-                            <input type="text" name="unit" class="form-control form-control-sm" value="Kg" required>
-                        </div>
-                    </div>
-
-                    <h6 class="small fw-bold text-uppercase text-dark mt-4 mb-2">Komposisi Bahan Baku Per Batch:</h6>
-                    <div class="p-3 bg-light rounded border mb-3">
-                        <?php for ($i = 0; $i < 3; $i++): ?>
-                            <div class="row g-2 mb-2">
-                                <div class="col-6">
-                                    <label class="form-label small text-muted">Bahan Baku #<?= $i+1 ?></label>
-                                    <select name="items[<?= $i ?>][material_id]" class="form-select form-select-sm">
-                                        <option value="">-- Pilih Bahan Baku --</option>
-                                        <?php foreach ($materials as $m): ?>
-                                            <option value="<?= $m['id'] ?>"><?= htmlspecialchars($m['code']) ?> - <?= htmlspecialchars($m['name']) ?> (<?= $m['unit'] ?>)</option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                                <div class="col-3">
-                                    <label class="form-label small text-muted">Jumlah Per Batch</label>
-                                    <input type="number" step="0.01" name="items[<?= $i ?>][quantity_per_batch]" class="form-control form-control-sm" placeholder="0.00">
-                                </div>
-                                <div class="col-3">
-                                    <label class="form-label small text-muted">Keterangan Teknis</label>
-                                    <input type="text" name="items[<?= $i ?>][notes]" class="form-control form-control-sm" placeholder="Contoh: Reaktor R-01">
-                                </div>
-                            </div>
-                        <?php endfor; ?>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Catatan Operasional / Prosedur Reaksi</label>
-                        <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="Suhu reaksi 95Â°C, agitasi 120 RPM..."></textarea>
+                <div class="bom-modal-header">
+                    <span class="bom-modal-icon" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2.5" y="16" width="6" height="5" rx="1"/><rect x="15.5" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5.5 16v-4h13v4"/></svg>
+                    </span>
+                    <div>
+                        <h2 class="bom-modal-title" id="createBomModalLabel">Buat formula &amp; BOM baru</h2>
+                        <p class="bom-modal-subtitle">Susun komposisi bahan baku per batch untuk produk jadi.</p>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Simpan Formula BOM</button>
+
+                <div class="bom-modal-body">
+                    <section class="bom-modal-card">
+                        <h3 class="bom-modal-ct">Informasi produk</h3>
+                        <div class="bom-modal-grid">
+                            <label class="bom-modal-label">
+                                <span>Produk jadi target</span>
+                                <select name="product_id" id="bomProductId" class="bom-modal-in" required>
+                                    <option value="">&mdash; Pilih produk jadi &mdash;</option>
+                                    <?php foreach (($family_product_options ?? $products) as $prd): ?>
+                                        <option value="<?= (int) $prd['id'] ?>" <?= (int) ($selected_product_id ?? 0) === (int) $prd['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($prd['code']) ?> &ndash; <?= htmlspecialchars($prd['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label class="bom-modal-label">
+                                <span>Versi formula</span>
+                                <input type="text" name="version" id="bomVersion" class="bom-modal-in is-mono" value="v1.0" required autocomplete="off">
+                            </label>
+                            <label class="bom-modal-label">
+                                <span>Batch size (basis)</span>
+                                <input type="number" name="batch_size" id="bomBatchSize" class="bom-modal-in" min="0" step="0.01" value="5000" required>
+                            </label>
+                        </div>
+                        <p class="bom-modal-fe" id="bomProductError"></p>
+                        <?php if ($selectedFamily): ?>
+                            <p class="bom-modal-hint">
+                                Produk yang belum ditetapkan ke kategori lain otomatis dikaitkan ke <?= htmlspecialchars($selectedFamily['name'], ENT_QUOTES, 'UTF-8') ?> saat BOM disimpan.
+                            </p>
+                        <?php endif; ?>
+                        <label class="bom-modal-label bom-modal-unit-wrap">
+                            <span>Satuan hasil</span>
+                            <input type="text" name="unit" id="bomUnit" class="bom-modal-in" value="Kg" required autocomplete="off">
+                        </label>
+                    </section>
+
+                    <section class="bom-modal-card">
+                        <h3 class="bom-modal-ct">
+                            Komposisi bahan baku per batch
+                            <span id="bomIngredientCount"></span>
+                        </h3>
+                        <div class="bom-modal-ban" id="bomModalBanner" hidden></div>
+                        <div class="bom-modal-rh">
+                            <span></span>
+                            <span>Bahan baku</span>
+                            <span>Jumlah per batch</span>
+                            <span>Keterangan teknis</span>
+                            <span></span>
+                        </div>
+                        <div id="bomRows"></div>
+                        <button type="button" class="bom-modal-add" id="bomAddRowBtn">+ Tambah bahan baku</button>
+                        <div class="bom-modal-sum">
+                            <div class="bom-modal-st" id="bomSummaryText"></div>
+                            <div class="bom-modal-bar" id="bomSummaryBar"></div>
+                        </div>
+                    </section>
+
+                    <section class="bom-modal-card">
+                        <h3 class="bom-modal-ct">Catatan operasional / prosedur reaksi</h3>
+                        <textarea name="notes" id="bomNotes" class="bom-modal-in bom-modal-textarea" placeholder="Suhu reaksi 95&deg;C, agitasi 120 RPM..."></textarea>
+                    </section>
+                </div>
+
+                <div class="bom-modal-footer">
+                    <button type="button" class="bom-modal-btn" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="bom-modal-btn is-primary" id="bomSubmitBtn">Simpan formula BOM</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<script type="application/json" id="bomMaterialsData"><?= json_encode($bomMaterialOptions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('createBomForm');
+    const modalEl = document.getElementById('createBomModal');
+    const dataEl = document.getElementById('bomMaterialsData');
+    if (!form || !dataEl) return;
+
+    let materials = [];
+    try {
+        materials = JSON.parse(dataEl.textContent || '[]');
+    } catch (err) {
+        materials = [];
+    }
+
+    const materialMap = new Map(materials.map((m) => [String(m.id), m]));
+    const colors = ['#2563eb', '#0ea5e9', '#7c6cf0', '#10b981', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444'];
+    const productSelect = document.getElementById('bomProductId');
+    const productError = document.getElementById('bomProductError');
+    const versionInput = document.getElementById('bomVersion');
+    const batchInput = document.getElementById('bomBatchSize');
+    const unitInput = document.getElementById('bomUnit');
+    const rowsContainer = document.getElementById('bomRows');
+    const addRowBtn = document.getElementById('bomAddRowBtn');
+    const countLabel = document.getElementById('bomIngredientCount');
+    const summaryText = document.getElementById('bomSummaryText');
+    const summaryBar = document.getElementById('bomSummaryBar');
+    const banner = document.getElementById('bomModalBanner');
+    const defaultProductId = productSelect ? productSelect.value : '';
+
+    const blankRow = () => ({ material_id: '', quantity_per_batch: '', notes: '' });
+    let rows = [blankRow(), blankRow(), blankRow()];
+
+    const escapeHtml = (value) => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const formatNumber = (value) => Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+
+    const getRowUnit = (row) => {
+        const mat = row.material_id ? materialMap.get(String(row.material_id)) : null;
+        return (mat && mat.unit) || (unitInput && unitInput.value.trim()) || 'Kg';
+    };
+
+    const updateSummary = () => {
+        const batchSize = parseFloat(batchInput ? batchInput.value : '0') || 0;
+        const unit = (unitInput && unitInput.value.trim()) || 'Kg';
+        const total = rows.reduce((acc, row) => acc + (parseFloat(row.quantity_per_batch) || 0), 0);
+        const usedCount = rows.filter((row) => (parseFloat(row.quantity_per_batch) || 0) > 0).length;
+
+        if (countLabel) {
+            countLabel.textContent = usedCount > 0 ? `${usedCount} bahan` : '';
+        }
+
+        const diff = batchSize - total;
+        let statusHtml = '<span>Belum ada jumlah</span>';
+        if (total > 0) {
+            if (Math.abs(diff) < 0.0001) {
+                statusHtml = '<span class="is-ok">Pas dengan batch size</span>';
+            } else if (diff > 0) {
+                statusHtml = `<span>Sisa <b>${formatNumber(diff)} ${escapeHtml(unit)}</b></span>`;
+            } else {
+                statusHtml = `<span class="is-over">Melebihi batch size ${formatNumber(-diff)} ${escapeHtml(unit)}</span>`;
+            }
+        }
+
+        if (summaryText) {
+            summaryText.innerHTML = `<span>Total bahan <b>${formatNumber(total)} ${escapeHtml(unit)}</b> dari basis <b>${formatNumber(batchSize)} ${escapeHtml(unit)}</b></span>${statusHtml}`;
+        }
+
+        if (summaryBar) {
+            const base = Math.max(total, batchSize) || 1;
+            summaryBar.innerHTML = rows.map((row, idx) => {
+                const qty = parseFloat(row.quantity_per_batch) || 0;
+                if (qty <= 0) return '';
+                const mat = row.material_id ? materialMap.get(String(row.material_id)) : null;
+                const matLabel = mat ? `${mat.code} - ${mat.name}` : `Bahan ${idx + 1}`;
+                const rowUnit = getRowUnit(row);
+                const widthPct = Math.max(0.5, (qty / base) * 100);
+                return `<i title="${escapeHtml(matLabel)}: ${formatNumber(qty)} ${escapeHtml(rowUnit)}" style="width:${widthPct}%;background:${colors[idx % colors.length]}"></i>`;
+            }).join('');
+        }
+    };
+
+    const buildMaterialOptionsHtml = (selectedId) => {
+        let html = '<option value="">&mdash; Pilih bahan baku &mdash;</option>';
+        for (const m of materials) {
+            const selected = String(m.id) === String(selectedId) ? ' selected' : '';
+            html += `<option value="${escapeHtml(m.id)}"${selected}>${escapeHtml(m.code)} &ndash; ${escapeHtml(m.name)} (${escapeHtml(m.unit)})</option>`;
+        }
+        return html;
+    };
+
+    const renderRows = () => {
+        if (!rowsContainer) return;
+        rowsContainer.innerHTML = rows.map((row, idx) => {
+            const rowUnit = getRowUnit(row);
+            const disableRemove = rows.length < 2 ? ' disabled' : '';
+            return `
+                <div class="bom-modal-rw" data-row-index="${idx}">
+                    <span class="bom-modal-no" style="background:${colors[idx % colors.length]}">${idx + 1}</span>
+                    <select name="items[${idx}][material_id]" class="bom-modal-in bom-row-material" aria-label="Bahan baku ${idx + 1}">
+                        ${buildMaterialOptionsHtml(row.material_id)}
+                    </select>
+                    <div class="bom-modal-amt">
+                        <input type="number" name="items[${idx}][quantity_per_batch]" class="bom-modal-in bom-row-qty" min="0" step="0.01" placeholder="0,00" aria-label="Jumlah bahan ${idx + 1}" value="${escapeHtml(row.quantity_per_batch)}">
+                        <em class="bom-row-unit">${escapeHtml(rowUnit)}</em>
+                    </div>
+                    <input type="text" name="items[${idx}][notes]" class="bom-modal-in bom-row-notes" placeholder="Contoh: Reaktor R-01" aria-label="Keterangan ${idx + 1}" value="${escapeHtml(row.notes)}">
+                    <button type="button" class="bom-modal-rm" aria-label="Hapus bahan ${idx + 1}"${disableRemove}>&times;</button>
+                </div>
+            `;
+        }).join('');
+        updateSummary();
+    };
+
+    const clearValidation = () => {
+        if (productError) productError.textContent = '';
+        if (productSelect) productSelect.classList.remove('is-bad');
+        if (banner) {
+            banner.hidden = true;
+            banner.innerHTML = '';
+        }
+    };
+
+    const resetModal = () => {
+        rows = [blankRow(), blankRow(), blankRow()];
+        if (productSelect) productSelect.value = defaultProductId;
+        if (versionInput) versionInput.value = 'v1.0';
+        if (batchInput) batchInput.value = '5000';
+        if (unitInput) unitInput.value = 'Kg';
+        const notesEl = document.getElementById('bomNotes');
+        if (notesEl) notesEl.value = '';
+        clearValidation();
+        renderRows();
+    };
+
+    if (rowsContainer) {
+        rowsContainer.addEventListener('input', (event) => {
+            const rowEl = event.target.closest('.bom-modal-rw');
+            if (!rowEl) return;
+            const idx = Number(rowEl.dataset.rowIndex);
+            if (event.target.classList.contains('bom-row-qty')) {
+                rows[idx].quantity_per_batch = event.target.value;
+                updateSummary();
+            } else if (event.target.classList.contains('bom-row-notes')) {
+                rows[idx].notes = event.target.value;
+            }
+        });
+
+        rowsContainer.addEventListener('change', (event) => {
+            const rowEl = event.target.closest('.bom-modal-rw');
+            if (!rowEl) return;
+            const idx = Number(rowEl.dataset.rowIndex);
+            if (event.target.classList.contains('bom-row-material')) {
+                rows[idx].material_id = event.target.value;
+                const unitBadge = rowEl.querySelector('.bom-row-unit');
+                if (unitBadge) unitBadge.textContent = getRowUnit(rows[idx]);
+                updateSummary();
+            }
+        });
+
+        rowsContainer.addEventListener('click', (event) => {
+            const removeBtn = event.target.closest('.bom-modal-rm');
+            if (!removeBtn || rows.length < 2) return;
+            const rowEl = removeBtn.closest('.bom-modal-rw');
+            if (!rowEl) return;
+            rows.splice(Number(rowEl.dataset.rowIndex), 1);
+            renderRows();
+        });
+    }
+
+    if (addRowBtn) {
+        addRowBtn.addEventListener('click', () => {
+            rows.push(blankRow());
+            renderRows();
+            const lastSelect = rowsContainer ? rowsContainer.querySelector('.bom-modal-rw:last-child .bom-row-material') : null;
+            if (lastSelect) lastSelect.focus();
+        });
+    }
+
+    if (batchInput) batchInput.addEventListener('input', updateSummary);
+    if (unitInput) {
+        unitInput.addEventListener('input', () => {
+            if (rowsContainer) {
+                rowsContainer.querySelectorAll('.bom-modal-rw').forEach((rowEl) => {
+                    const idx = Number(rowEl.dataset.rowIndex);
+                    const unitBadge = rowEl.querySelector('.bom-row-unit');
+                    if (unitBadge && rows[idx]) unitBadge.textContent = getRowUnit(rows[idx]);
+                });
+            }
+            updateSummary();
+        });
+    }
+
+    if (productSelect) {
+        productSelect.addEventListener('change', () => {
+            if (productSelect.value) {
+                productSelect.classList.remove('is-bad');
+                if (productError) productError.textContent = '';
+            }
+        });
+    }
+
+    form.addEventListener('submit', (event) => {
+        clearValidation();
+        const errors = [];
+
+        if (!productSelect || !productSelect.value) {
+            if (productError) productError.textContent = 'Pilih produk jadi terlebih dahulu.';
+            if (productSelect) productSelect.classList.add('is-bad');
+            errors.push('Produk jadi target belum dipilih.');
+        }
+
+        if (!versionInput || !versionInput.value.trim()) {
+            errors.push('Versi formula harus diisi.');
+        }
+
+        const batchVal = parseFloat(batchInput ? batchInput.value : '0') || 0;
+        if (batchVal <= 0) {
+            errors.push('Batch size harus lebih dari 0.');
+        }
+
+        const usedRows = rows
+            .map((row, idx) => ({ ...row, idx }))
+            .filter((row) => row.material_id !== '' || (parseFloat(row.quantity_per_batch) || 0) > 0);
+
+        if (usedRows.length === 0) {
+            errors.push('Tambahkan minimal satu bahan baku.');
+        }
+
+        usedRows.forEach((row) => {
+            if (!row.material_id) {
+                errors.push(`Bahan #${row.idx + 1}: pilih bahan baku.`);
+            } else if (!((parseFloat(row.quantity_per_batch) || 0) > 0)) {
+                errors.push(`Bahan #${row.idx + 1}: isi jumlah lebih dari 0.`);
+            }
+        });
+
+        const selectedIds = usedRows.map((row) => row.material_id).filter(Boolean);
+        if (new Set(selectedIds).size < selectedIds.length) {
+            errors.push('Ada bahan baku yang dipilih lebih dari sekali.');
+        }
+
+        if (errors.length > 0) {
+            event.preventDefault();
+            if (banner) {
+                banner.innerHTML = 'Periksa kembali:<ul>' + errors.map((msg) => `<li>${escapeHtml(msg)}</li>`).join('') + '</ul>';
+                banner.hidden = false;
+                banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+    });
+
+    if (modalEl) {
+        modalEl.addEventListener('hidden.bs.modal', resetModal);
+    }
+
+    renderRows();
+});
+</script>
 <?php endif; ?>
 
 @include('layouts.footer')

@@ -429,6 +429,13 @@ try {
     if ($uri === '/forecast-sales/delete-all' && $method === 'POST') {
         $yr = (int) ($_POST['year'] ?? date('Y'));
         $deleted = SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
+        $isAjax = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json');
+        if ($isAjax) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => true, 'deleted' => $deleted]);
+            exit;
+        }
         $_SESSION['flash_success'] = "Berhasil menghapus {$deleted['sales']} data kebutuhan/penjualan dan {$deleted['forecasts']} data forecast.";
         $redirectQuery = ['year' => $yr, 'section' => 'needs'];
         if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
