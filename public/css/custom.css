@@ -6704,6 +6704,26 @@ body.modal-open .modal {
     white-space: nowrap;
 }
 
+.finish-production-history .material-storage-table > thead .raw-sort-header {
+    font-size: inherit;
+}
+
+.finish-production-history .production-sort-menu {
+    max-height: min(360px, calc(100vh - 16px));
+    overflow-y: auto;
+}
+
+.stock-movement-history-section .material-storage-table > thead > tr > th,
+.raw-material-usage-section .material-storage-table > thead > tr > th {
+    white-space: nowrap;
+}
+
+.stock-movement-history-section .detail-sort-menu,
+.raw-material-usage-section .detail-sort-menu {
+    max-height: min(360px, calc(100vh - 16px));
+    overflow-y: auto;
+}
+
 .finish-production-history .material-storage-table > tbody > tr > td {
     vertical-align: middle;
 }

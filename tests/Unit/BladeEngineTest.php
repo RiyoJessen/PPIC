@@ -223,9 +223,10 @@ class BladeEngineTest extends TestCase
             preg_match('/<h2>Riwayat Produksi<\/h2>.*?<thead>(.*?)<\/thead>/s', $template, $matches)
         );
         self::assertLessThan(
-            strpos($matches[1], '>Aktivitas</th>'),
-            strpos($matches[1], '<th>Versi formula</th>')
+            strpos($matches[1], 'data-sort-key="activity"'),
+            strpos($matches[1], 'data-sort-key="version"')
         );
+        self::assertSame(5, preg_match_all('/data-sort-key="(?:start|end|quantity|version|activity)"/', $matches[1]));
         self::assertStringContainsString('colspan="6"', $template);
         self::assertStringContainsString('tanggal_awal_rencana', $template);
         self::assertStringContainsString('tanggal_akhir_rencana', $template);
@@ -233,6 +234,36 @@ class BladeEngineTest extends TestCase
         self::assertStringContainsString('data-realize-button', $template);
         self::assertStringContainsString('Realisasi produksi', $template);
         self::assertStringContainsString('scope="col"', $template);
+        self::assertStringContainsString('compareVersion', $template);
+        self::assertStringContainsString('data-sort-end', $template);
+    }
+
+    public function test_finish_good_stock_and_raw_material_tables_have_independent_sort_columns(): void
+    {
+        $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
+            .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'master'
+            .DIRECTORY_SEPARATOR.'product_detail.blade.php';
+        $template = file_get_contents($viewPath);
+
+        self::assertIsString($template);
+        self::assertSame(1, preg_match('/<section class="material-detail-section raw-material-usage-section".*?<\/section>/s', $template, $rawSection));
+        self::assertSame(1, preg_match('/<section class="material-detail-section stock-movement-history-section".*?<\/section>/s', $template, $stockSection));
+        preg_match_all('/data-sort-key="([^"]+)"/', $rawSection[0], $rawSortKeys);
+        preg_match_all('/data-sort-key="([^"]+)"/', $stockSection[0], $stockSortKeys);
+        self::assertSame(['name', 'version', 'quantity'], $rawSortKeys[1]);
+        self::assertSame(['transaction', 'activity', 'quantity', 'stock'], $stockSortKeys[1]);
+        self::assertSame(6, preg_match_all('/data-sort-direction="/', $rawSection[0]));
+        self::assertSame(8, preg_match_all('/data-sort-direction="/', $stockSection[0]));
+        self::assertStringContainsString('data-sort-transaction', $stockSection[0]);
+        self::assertStringContainsString('data-sort-stock', $stockSection[0]);
+        self::assertStringContainsString('data-sort-version', $rawSection[0]);
+        self::assertStringContainsString('data-sort-quantity', $rawSection[0]);
+        self::assertStringContainsString('versionSortValue', $template);
+        self::assertStringContainsString('data-sort-activity', $stockSection[0]);
+        self::assertStringContainsString('Barang Masuk', $stockSection[0]);
+        self::assertStringContainsString('Barang Keluar', $stockSection[0]);
+        self::assertStringContainsString('A – Z', $rawSection[0]);
+        self::assertStringContainsString('Terkecil – Terbesar', $stockSection[0]);
     }
 
     public function test_forecast_and_realization_kpis_show_overall_and_monthly_quantities_in_kg(): void

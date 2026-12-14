@@ -99,7 +99,7 @@ $movementLabels = [
         </div>
     </section>
 
-    <section class="material-detail-section" data-detail-paginated data-unit-label="bahan">
+    <section class="material-detail-section raw-material-usage-section" data-detail-paginated data-unit-label="bahan">
         <div class="material-detail-section-heading">
             <div>
                 <h2>Raw Material yang digunakan</h2>
@@ -113,9 +113,9 @@ $movementLabels = [
                     <thead>
                         <tr>
                             <th>Kode Raw Material</th>
-                            <th>Nama Raw Material</th>
-                            <th class="text-center">Versi Formula</th>
-                            <th class="text-center">Kebutuhan per Batch</th>
+                            <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="name" aria-label="Pilih urutan Nama Raw Material" aria-sort="none" aria-haspopup="true" aria-expanded="false">Nama Raw Material <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">A – Z</button><button type="button" role="menuitem" data-sort-direction="-1">Z – A</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="version" aria-label="Pilih urutan Versi Formula" aria-sort="none" aria-haspopup="true" aria-expanded="false">Versi Formula <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbaru</button><button type="button" role="menuitem" data-sort-direction="1">Terlama</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="quantity" aria-label="Pilih urutan Kebutuhan per Batch" aria-sort="none" aria-haspopup="true" aria-expanded="false">Kebutuhan per Batch <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                         </tr>
                     </thead>
                     <?php if (empty($raw_materials)): ?>
@@ -134,12 +134,26 @@ $movementLabels = [
                             $initialVisibleLimit = 5;
                             $hasMoreVersions = $versionCount > $initialVisibleLimit;
                             $hiddenVersionCount = max(0, $versionCount - $initialVisibleLimit);
+                            $materialName = (string) ($material['name'] ?? 'Raw Material tidak ditemukan');
+                            $sortVersionValues = array_values(array_filter(array_map(
+                                static fn (mixed $version): string => trim((string) ($version ?? '')),
+                                array_column($versions, 'version')
+                            ), static fn (string $version): bool => $version !== ''));
+                            $sortQuantityValues = array_values(array_filter(array_map(
+                                static fn (array $usage): ?float => is_numeric($usage['quantity_per_batch'] ?? null)
+                                    && is_finite((float) $usage['quantity_per_batch'])
+                                        ? (float) $usage['quantity_per_batch']
+                                        : null,
+                                $versions
+                            ), static fn (?float $quantity): bool => $quantity !== null));
+                            $sortBatchQuantity = $sortQuantityValues === [] ? '' : max($sortQuantityValues);
+                            $sortVersionJson = json_encode($sortVersionValues, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG);
                             $initialRowspan = $versionCount === 0
                                 ? 1
                                 : ($hasMoreVersions ? $initialVisibleLimit + 1 : $versionCount);
                             $expandedRowspan = $hasMoreVersions ? $versionCount + 1 : $initialRowspan;
                             ?>
-                    <tbody class="raw-usage-group<?= $mIdx % 2 === 1 ? ' is-striped' : '' ?>" data-paginate-item
+                    <tbody class="raw-usage-group<?= $mIdx % 2 === 1 ? ' is-striped' : '' ?>" data-paginate-item data-sort-name="<?= htmlspecialchars($materialName, ENT_QUOTES, 'UTF-8') ?>" data-sort-version="<?= htmlspecialchars((string) $sortVersionJson, ENT_QUOTES, 'UTF-8') ?>" data-sort-quantity="<?= htmlspecialchars((string) $sortBatchQuantity, ENT_QUOTES, 'UTF-8') ?>"
                         data-rm-group data-show-all="false"
                         data-collapsed-rowspan="<?= $initialRowspan ?>"
                         data-expanded-rowspan="<?= $expandedRowspan ?>">
@@ -149,7 +163,7 @@ $movementLabels = [
                                 <span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span>
                             </td>
                             <td class="raw-usage-merged raw-usage-name-cell">
-                                <strong class="raw-usage-name"><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong>
+                                <strong class="raw-usage-name"><?= htmlspecialchars($materialName) ?></strong>
                             </td>
                             <td class="raw-usage-version-cell text-center"><span class="text-muted">-</span></td>
                             <td class="raw-usage-qty-cell text-center"><span class="text-muted">-</span></td>
@@ -168,7 +182,7 @@ $movementLabels = [
                                 <span class="material-storage-code"><?= htmlspecialchars($material['code'] ?? '-') ?></span>
                             </td>
                             <td rowspan="<?= $initialRowspan ?>" class="raw-usage-merged raw-usage-name-cell" data-rm-merged>
-                                <strong class="raw-usage-name"><?= htmlspecialchars($material['name'] ?? 'Raw Material tidak ditemukan') ?></strong>
+                                <strong class="raw-usage-name"><?= htmlspecialchars($materialName) ?></strong>
                             </td>
                             <?php endif; ?>
                             <td class="raw-usage-version-cell text-center">
@@ -414,12 +428,12 @@ $movementLabels = [
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th scope="col">Awal Produksi</th>
-                            <th scope="col">Akhir Produksi</th>
+                            <th scope="col"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="start" aria-label="Pilih urutan Awal Produksi" aria-sort="none" aria-haspopup="true" aria-expanded="false">Awal Produksi <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu production-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbaru</button><button type="button" role="menuitem" data-sort-direction="1">Terlama</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th scope="col"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="end" aria-label="Pilih urutan Akhir Produksi" aria-sort="none" aria-haspopup="true" aria-expanded="false">Akhir Produksi <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu production-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbaru</button><button type="button" role="menuitem" data-sort-direction="1">Terlama</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                             <th scope="col">No. produksi</th>
-                            <th scope="col" class="text-end">Jumlah dihasilkan (Kg)</th>
-                            <th scope="col">Versi formula</th>
-                            <th scope="col">Aktivitas</th>
+                            <th scope="col" class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="quantity" aria-label="Pilih urutan Jumlah dihasilkan" aria-sort="none" aria-haspopup="true" aria-expanded="false">Jumlah dihasilkan (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu production-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th scope="col"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="version" aria-label="Pilih urutan Versi formula" aria-sort="none" aria-haspopup="true" aria-expanded="false">Versi formula <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu production-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbaru</button><button type="button" role="menuitem" data-sort-direction="1">Terlama</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th scope="col"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="activity" aria-label="Pilih urutan Aktivitas" aria-sort="none" aria-haspopup="true" aria-expanded="false">Aktivitas <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu production-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Rencana</button><button type="button" role="menuitem" data-sort-direction="-1">Terealisasi</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -438,11 +452,13 @@ $movementLabels = [
                             $productionNumber = (string) ($production['no_produksi'] ?? '');
                             $formulaVersion = (string) ($production['versi_formula'] ?? $production['formula_version'] ?? '');
                             $quantityKg = (float) ($production['jumlah_dihasilkan_kg'] ?? $production['quantity'] ?? 0);
+                            $sortEndDate = $realized ? $actualEnd : $plannedEnd;
+                            $sortActivity = $realized ? 'terealisasi' : 'rencana';
                             $scheduleDifference = $realized
                                 ? \App\Services\ProductionRealization::scheduleDifference($plannedEnd, $actualEnd)
                                 : null;
                         ?>
-                        <tr data-paginate-item data-production-row data-production-id="<?= (int) $production['id'] ?>" data-status="<?= htmlspecialchars($realized ? 'terealisasi' : 'rencana') ?>">
+                        <tr data-paginate-item data-production-row data-production-id="<?= (int) $production['id'] ?>" data-status="<?= htmlspecialchars($sortActivity) ?>" data-sort-start="<?= htmlspecialchars($plannedStart) ?>" data-sort-end="<?= htmlspecialchars($sortEndDate) ?>" data-sort-quantity="<?= htmlspecialchars(number_format($quantityKg, 2, '.', '')) ?>" data-sort-version="<?= htmlspecialchars($formulaVersion) ?>" data-sort-activity="<?= htmlspecialchars($sortActivity) ?>">
                             <td class="production-start-cell" data-date="<?= htmlspecialchars($plannedStart) ?>"><?= htmlspecialchars($formatProductionDate($plannedStart)) ?></td>
                             <td class="production-end-cell">
                                 <?php if ($realized): ?>
@@ -514,7 +530,7 @@ $movementLabels = [
         <?php endif; ?>
     </section>
 
-    <section class="material-detail-section" data-detail-paginated data-unit-label="transaksi">
+    <section class="material-detail-section stock-movement-history-section" data-detail-paginated data-unit-label="transaksi">
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Stok</h2>
@@ -527,11 +543,11 @@ $movementLabels = [
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Tanggal transaksi</th>
-                            <th>Jenis aktivitas</th>
+                            <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="transaction" aria-label="Pilih urutan Tanggal transaksi" aria-sort="none" aria-haspopup="true" aria-expanded="false">Tanggal transaksi <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbaru</button><button type="button" role="menuitem" data-sort-direction="1">Terlama</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="activity" aria-label="Pilih urutan Jenis aktivitas" aria-sort="none" aria-haspopup="true" aria-expanded="false">Jenis aktivitas <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Barang Masuk</button><button type="button" role="menuitem" data-sort-direction="-1">Barang Keluar</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                             <th>No. referensi</th>
-                            <th>Jumlah (Kg)</th>
-                            <th>Stok Akhir (Kg)</th>
+                            <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="quantity" aria-label="Pilih urutan Jumlah" aria-sort="none" aria-haspopup="true" aria-expanded="false">Jumlah (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                            <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok Akhir" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok Akhir (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu detail-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -543,8 +559,11 @@ $movementLabels = [
                         <?php foreach ($stock_movements as $movement): ?>
                         <?php
                                 $incoming = str_starts_with($movement['movement_type'], 'in_');
+                                $movementAt = trim((string) ($movement['movement_at'] ?? ''));
+                                $movementQuantity = $movement['quantity'] ?? null;
+                                $endingStock = $movement['after_stock'] ?? null;
                                 ?>
-                        <tr data-paginate-item>
+                        <tr data-paginate-item data-sort-transaction="<?= htmlspecialchars($movementAt) ?>" data-sort-activity="<?= $incoming ? 'in' : 'out' ?>" data-sort-quantity="<?= is_numeric($movementQuantity) && is_finite((float) $movementQuantity) ? htmlspecialchars((string) $movementQuantity) : '' ?>" data-sort-stock="<?= is_numeric($endingStock) && is_finite((float) $endingStock) ? htmlspecialchars((string) $endingStock) : '' ?>">
                             <td><?= !empty($movement['movement_at']) ? htmlspecialchars(date('d-m-Y H:i', strtotime($movement['movement_at']))) : '-' ?></td>
                             <td><?= htmlspecialchars($movementLabels[$movement['movement_type']] ?? $movement['movement_type']) ?></td>
                             <td><span class="material-storage-code"><?= htmlspecialchars($movement['reference_number'] ?: '-') ?></span></td>
@@ -664,7 +683,9 @@ $movementLabels = [
 
         // Reusable client-side pagination for every section on Detail Finish Good (5 or 10 items per page)
         document.querySelectorAll('[data-detail-paginated]').forEach((section) => {
-            const items = Array.from(section.querySelectorAll('[data-paginate-item]'));
+            let items = Array.from(section.querySelectorAll('[data-paginate-item]'));
+            const originalOrder = new Map(items.map((item, index) => [item, index]));
+            const sortHeaders = Array.from(section.querySelectorAll('[data-sort-key]'));
             const bar = section.querySelector('[data-pagination-bar]');
             const sizeSelect = section.querySelector('[data-pagination-size]');
             const statusEl = section.querySelector('[data-pagination-status]');
@@ -676,6 +697,161 @@ $movementLabels = [
             if (!bar || !sizeSelect || !statusEl || !pageEl || !prevBtn || !nextBtn) return;
 
             let currentPage = 1;
+            let activeSort = null;
+
+            function compareVersion(leftValue, rightValue) {
+                const leftParts = leftValue.match(/\d+/g)?.map(Number) || [];
+                const rightParts = rightValue.match(/\d+/g)?.map(Number) || [];
+                if (!leftParts.length || !rightParts.length) {
+                    if (leftParts.length !== rightParts.length) return leftParts.length ? -1 : 1;
+                    return leftValue.localeCompare(rightValue, 'id', { sensitivity: 'base' });
+                }
+                const partCount = Math.max(leftParts.length, rightParts.length);
+                for (let index = 0; index < partCount; index += 1) {
+                    const difference = (leftParts[index] || 0) - (rightParts[index] || 0);
+                    if (difference !== 0) return difference;
+                }
+                return 0;
+            }
+
+            function versionSortValue(value) {
+                let versions = [value];
+                if (value.startsWith('[')) {
+                    try {
+                        versions = JSON.parse(value);
+                    } catch (error) {
+                        versions = [];
+                    }
+                }
+                versions = versions
+                    .map((version) => String(version ?? '').trim())
+                    .filter((version) => /\d/.test(version));
+                if (!versions.length) return '';
+                return versions.reduce((latest, version) => (
+                    !latest || compareVersion(version, latest) > 0 ? version : latest
+                ), '');
+            }
+
+            function sortItems() {
+                if (!activeSort) {
+                    items.sort((left, right) => originalOrder.get(left) - originalOrder.get(right));
+                } else {
+                    const { key, direction } = activeSort;
+                    items.sort((left, right) => {
+                        let leftValue = left.dataset[`sort${key[0].toUpperCase()}${key.slice(1)}`] || '';
+                        let rightValue = right.dataset[`sort${key[0].toUpperCase()}${key.slice(1)}`] || '';
+                        if (key === 'version') {
+                            leftValue = versionSortValue(leftValue);
+                            rightValue = versionSortValue(rightValue);
+                        }
+                        if (!leftValue || !rightValue) {
+                            if (leftValue !== rightValue) return leftValue ? -1 : 1;
+                            return originalOrder.get(left) - originalOrder.get(right);
+                        }
+                        let difference = 0;
+                        if (key === 'quantity' || key === 'stock') {
+                            const leftNumber = Number(leftValue);
+                            const rightNumber = Number(rightValue);
+                            const leftValid = Number.isFinite(leftNumber);
+                            const rightValid = Number.isFinite(rightNumber);
+                            if (leftValid !== rightValid) return leftValid ? -1 : 1;
+                            if (!leftValid) return originalOrder.get(left) - originalOrder.get(right);
+                            difference = leftNumber - rightNumber;
+                        } else if (key === 'activity') {
+                            const priority = { rencana: 0, in: 0, terealisasi: 1, out: 1 };
+                            difference = (priority[leftValue] ?? 2) - (priority[rightValue] ?? 2);
+                        } else if (key === 'version') {
+                            difference = compareVersion(leftValue, rightValue);
+                        } else {
+                            difference = leftValue.localeCompare(rightValue, 'id', { sensitivity: 'base' });
+                        }
+                        return difference * direction || originalOrder.get(left) - originalOrder.get(right);
+                    });
+                }
+                const itemParent = items[0]?.parentElement;
+                if (itemParent) items.forEach((item) => itemParent.appendChild(item));
+            }
+
+            function closeSortMenus() {
+                sortHeaders.forEach((header) => {
+                    header.setAttribute('aria-expanded', 'false');
+                    const menu = header.parentElement.querySelector('.raw-sort-menu');
+                    menu.hidden = true;
+                    menu.style.removeProperty('position');
+                    menu.style.removeProperty('left');
+                    menu.style.removeProperty('top');
+                    menu.style.removeProperty('z-index');
+                });
+            }
+
+            function renderSortState() {
+                sortHeaders.forEach((header) => {
+                    const isActive = activeSort?.key === header.dataset.sortKey;
+                    header.classList.toggle('is-active', isActive);
+                    header.setAttribute('aria-sort', isActive
+                        ? (activeSort.direction === 1 ? 'ascending' : 'descending')
+                        : 'none');
+                    const icon = header.querySelector('.raw-sort-icon');
+                    icon.textContent = isActive
+                        ? (activeSort.direction === 1 ? '\u25B2' : '\u25BC')
+                        : '\u25BC';
+                });
+            }
+
+            sortHeaders.forEach((header) => {
+                const menu = header.parentElement.querySelector('.raw-sort-menu');
+                header.addEventListener('click', () => {
+                    const open = menu.hidden;
+                    closeSortMenus();
+                    if (!open) return;
+                    menu.hidden = false;
+                    menu.style.position = 'fixed';
+                    menu.style.left = '0px';
+                    menu.style.top = '0px';
+                    menu.style.zIndex = '1200';
+                    const headerRect = header.getBoundingClientRect();
+                    const menuRect = menu.getBoundingClientRect();
+                    const top = headerRect.bottom + menuRect.height + 8 <= window.innerHeight
+                        ? headerRect.bottom + 4
+                        : Math.max(8, headerRect.top - menuRect.height - 4);
+                    const left = Math.max(8, Math.min(headerRect.left, window.innerWidth - menuRect.width - 8));
+                    menu.style.left = `${left}px`;
+                    menu.style.top = `${top}px`;
+                    header.setAttribute('aria-expanded', 'true');
+                });
+                menu.querySelectorAll('[data-sort-direction]').forEach((option) => {
+                    option.addEventListener('click', () => {
+                        activeSort = { key: header.dataset.sortKey, direction: Number(option.dataset.sortDirection) };
+                        closeSortMenus();
+                        renderSortState();
+                        currentPage = 1;
+                        sortItems();
+                        renderPage();
+                    });
+                });
+                menu.querySelector('[data-sort-reset]').addEventListener('click', () => {
+                    activeSort = null;
+                    closeSortMenus();
+                    renderSortState();
+                    currentPage = 1;
+                    sortItems();
+                    renderPage();
+                });
+            });
+            if (sortHeaders.length) {
+                document.addEventListener('click', (event) => {
+                    if (!section.contains(event.target) || !event.target.closest('.raw-sort-control')) closeSortMenus();
+                });
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape') closeSortMenus();
+                });
+                window.addEventListener('scroll', closeSortMenus, true);
+                window.addEventListener('resize', closeSortMenus);
+                section.addEventListener('production-row-updated', () => {
+                    if (activeSort) sortItems();
+                    renderPage();
+                });
+            }
 
             function renderPage() {
                 const total = items.length;
@@ -796,10 +972,13 @@ $movementLabels = [
                     : (actualEnd < plannedEnd ? { label: `Lebih cepat ${days} hari`, tone: 'success' } : { label: 'Tepat waktu', tone: 'success' });
                 append(endCell, 'span', `badge production-schedule-badge production-badge-${schedule.tone}`, schedule.label);
                 row.dataset.status = 'terealisasi';
+                row.dataset.sortEnd = actualEnd;
+                row.dataset.sortActivity = 'terealisasi';
                 const activity = row.querySelector('.production-activity-cell');
                 activity.replaceChildren();
                 append(activity, 'span', 'badge production-badge-success production-status-badge', 'Terealisasi').tabIndex = -1;
                 updateSummary();
+                section.dispatchEvent(new Event('production-row-updated'));
             };
 
             section.querySelectorAll('[data-realize-button]').forEach((button) => {
