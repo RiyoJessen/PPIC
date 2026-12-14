@@ -210,7 +210,7 @@ class BladeEngineTest extends TestCase
         self::assertStringContainsString(": '—'", $template);
     }
 
-    public function test_finish_good_production_history_has_activity_column_after_formula_version(): void
+    public function test_finish_good_production_history_renders_planned_dates_and_realization_controls(): void
     {
         $viewPath = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'resources'
             .DIRECTORY_SEPARATOR.'views'.DIRECTORY_SEPARATOR.'master'
@@ -223,13 +223,16 @@ class BladeEngineTest extends TestCase
             preg_match('/<h2>Riwayat Produksi<\/h2>.*?<thead>(.*?)<\/thead>/s', $template, $matches)
         );
         self::assertLessThan(
-            strpos($matches[1], '<th>Aktivitas</th>'),
+            strpos($matches[1], '>Aktivitas</th>'),
             strpos($matches[1], '<th>Versi formula</th>')
         );
         self::assertStringContainsString('colspan="6"', $template);
-        self::assertStringContainsString('Produksi Berlangsung', $template);
-        self::assertStringContainsString('>Selesai</span>', $template);
-        self::assertStringContainsString('ProductionActivityStatus::fromRecord($production)', $template);
+        self::assertStringContainsString('tanggal_awal_rencana', $template);
+        self::assertStringContainsString('tanggal_akhir_rencana', $template);
+        self::assertStringContainsString('tanggal_akhir_aktual', $template);
+        self::assertStringContainsString('data-realize-button', $template);
+        self::assertStringContainsString('Realisasi produksi', $template);
+        self::assertStringContainsString('scope="col"', $template);
     }
 
     public function test_forecast_and_realization_kpis_show_overall_and_monthly_quantities_in_kg(): void

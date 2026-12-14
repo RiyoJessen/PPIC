@@ -139,6 +139,12 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // ACCESS CONTROL ENFORCEMENT
 if (! AccessControl::checkAccess($uri)) {
+    if (str_starts_with($uri, '/master/products/production-history/')) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['error' => 'Hanya PPIC yang berwenang mencatat realisasi produksi.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $targetDiv = AccessControl::getDivisionForUri($uri);
     $targetName = AccessControl::getDivisionLabel($targetDiv);
     $myRoleName = $_SESSION['user_role'] ?? 'Pengguna';
@@ -150,6 +156,38 @@ if (! AccessControl::checkAccess($uri)) {
 
 try {
     // ROUTING
+    if (preg_match('#^/master/products/production-history/(\d+)/(\d+)/realize$#', $uri, $realizeMatch) && $method === 'POST') {
+        header('Content-Type: application/json; charset=utf-8');
+        $body = json_decode(file_get_contents('php://input') ?: '', true);
+        if (! is_array($body)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Permintaan tidak valid.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $csrfToken = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        if (empty($_SESSION['production_realization_csrf']) || ! hash_equals($_SESSION['production_realization_csrf'], $csrfToken)) {
+            http_response_code(419);
+            echo json_encode(['error' => 'Sesi formulir berakhir. Muat ulang halaman lalu coba kembali.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        try {
+            $result = MasterController::realizeProduction(
+                (int) $realizeMatch[1],
+                (int) $realizeMatch[2],
+                $body['tanggal_realisasi'] ?? null,
+                (int) ($_SESSION['user_id'] ?? 0)
+            );
+        } catch (Throwable $e) {
+            error_log('Gagal mencatat realisasi produksi: '.$e->getMessage());
+            http_response_code(500);
+            echo json_encode(['error' => 'Realisasi produksi gagal disimpan. Silakan coba kembali.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        http_response_code($result['status']);
+        echo json_encode($result['body'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     if ($uri === '/' || $uri === '/dashboard') {
         $data = DashboardController::index();
         echo view('dashboard.index', $data);

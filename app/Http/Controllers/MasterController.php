@@ -11,6 +11,7 @@ use App\Services\FormulaFamilyCatalogService;
 use App\Services\FormulaRequirementCalculator;
 use App\Services\InventoryService;
 use App\Services\NotificationService;
+use App\Services\ProductionRealization;
 
 class MasterController extends Controller
 {
@@ -864,7 +865,7 @@ class MasterController extends Controller
             FROM product_production_histories ph
             LEFT JOIN boms b ON b.id = ph.bom_id
             WHERE ph.product_id = :product_id
-            ORDER BY ph.produced_at DESC, ph.id DESC
+            ORDER BY ph.tanggal_awal_rencana DESC, ph.id DESC
         ', ['product_id' => $productId]);
 
         $stockMovements = Database::select('
@@ -885,6 +886,55 @@ class MasterController extends Controller
             'stock_movements' => $stockMovements,
             'last_produced_at' => $productionHistory[0]['produced_at'] ?? null,
         ];
+    }
+
+    /** @return array{status:int, body:array<string,mixed>} */
+    public static function realizeProduction(int $productId, int $historyId, mixed $realizationDate, int $userId): array
+    {
+        $history = Database::selectOne(
+            'SELECT ph.*, p.code AS product_code FROM product_production_histories ph JOIN products p ON p.id = ph.product_id WHERE ph.id = :id AND ph.product_id = :product_id',
+            ['id' => $historyId, 'product_id' => $productId]
+        );
+        if (! $history) {
+            return ['status' => 404, 'body' => ['error' => 'Riwayat produksi tidak ditemukan.']];
+        }
+        if ($history['status'] === 'terealisasi') {
+            return ['status' => 409, 'body' => ['error' => 'Produksi ini sudah direalisasi.']];
+        }
+
+        $validationError = ProductionRealization::validateDate($realizationDate, (string) $history['tanggal_awal_rencana']);
+        if ($validationError !== null) {
+            return ['status' => 422, 'body' => ['error' => $validationError]];
+        }
+
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta'));
+        Database::beginTransaction();
+        try {
+            $updated = Database::update('product_production_histories', [
+                'tanggal_akhir_aktual' => $realizationDate,
+                'status' => 'terealisasi',
+                'direalisasi_oleh' => $userId,
+                'direalisasi_pada' => $now->format('Y-m-d H:i:s'),
+            ], "id = :id AND product_id = :product_id AND status = 'rencana'", [
+                'id' => $historyId,
+                'product_id' => $productId,
+            ]);
+            if ($updated === 0) {
+                Database::rollBack();
+                return ['status' => 409, 'body' => ['error' => 'Produksi ini sudah direalisasi.']];
+            }
+
+            $row = Database::selectOne(
+                'SELECT ph.*, b.version AS formula_version, p.code AS product_code FROM product_production_histories ph LEFT JOIN boms b ON b.id = ph.bom_id JOIN products p ON p.id = ph.product_id WHERE ph.id = :id',
+                ['id' => $historyId]
+            );
+            Database::commit();
+
+            return ['status' => 200, 'body' => ['production' => $row]];
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
     }
 
     public static function storeManualProductFormula(array $data, int $userId): int

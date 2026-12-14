@@ -6679,3 +6679,202 @@ body.modal-open .modal {
         padding-right: 16px;
     }
 }
+
+/* Finish Good production plan and realization history */
+.finish-production-history .material-storage-table-wrap {
+    overflow-x: auto;
+}
+
+.finish-production-summary {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: #155eef;
+    background: #e7f0ff;
+    font-size: .75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.finish-production-history .material-storage-table {
+    min-width: 790px;
+}
+
+.finish-production-history .material-storage-table > thead > tr > th {
+    white-space: nowrap;
+}
+
+.finish-production-history .material-storage-table > tbody > tr > td {
+    vertical-align: middle;
+}
+
+.finish-production-history .material-storage-table > tbody > tr > td.production-start-cell {
+    white-space: nowrap;
+}
+
+.finish-good-detail-page .finish-production-history .material-storage-table > tbody > tr > td.production-quantity {
+    text-align: right !important;
+    white-space: nowrap;
+}
+
+.production-end-cell {
+    min-width: 148px;
+}
+
+.production-actual-date,
+.production-planned-date,
+.production-planned-note,
+.production-schedule-badge {
+    display: block;
+}
+
+.production-actual-date,
+.production-planned-date {
+    white-space: nowrap;
+}
+
+.production-planned-note {
+    margin-top: 2px;
+    color: #6b7280;
+    font-size: .75rem;
+}
+
+.production-schedule-badge {
+    width: fit-content;
+    margin-top: 4px;
+}
+
+.production-badge-planned {
+    color: #155eef;
+    background: #e7f0ff;
+}
+
+.production-badge-success {
+    color: #067647;
+    background: #d1fadf;
+}
+
+.production-badge-danger {
+    color: #b42318;
+    background: #fee4e2;
+}
+
+.production-badge-warning {
+    color: #93370d;
+    background: #fef0c7;
+}
+
+.production-version-chip {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    color: #344054;
+    background: #f9fafb;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.production-number {
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: .82rem;
+    white-space: nowrap;
+}
+
+.production-activity-cell {
+    min-width: 154px;
+    white-space: nowrap;
+}
+
+.production-realize-button {
+    margin-left: 6px;
+}
+
+.production-realization-dialog {
+    width: min(480px, calc(100vw - 32px));
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    color: #101828;
+    background: #fff;
+    box-shadow: 0 24px 64px rgb(16 24 40 / 24%);
+}
+
+.production-realization-dialog::backdrop {
+    background: rgb(16 24 40 / 52%);
+}
+
+.production-realization-card {
+    display: grid;
+    gap: 12px;
+    padding: 24px;
+}
+
+.production-realization-card h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+
+.production-realization-info {
+    margin: 0;
+    color: #475467;
+}
+
+.production-realization-card input[type="date"] {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.production-realization-error {
+    min-height: 1em;
+    color: #b42318;
+}
+
+.production-realization-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.production-realization-toast {
+    position: fixed;
+    z-index: 1080;
+    right: 20px;
+    bottom: 20px;
+    max-width: min(460px, calc(100vw - 40px));
+    padding: 12px 16px;
+    border: 1px solid #a6f4c5;
+    border-radius: 10px;
+    color: #05603a;
+    background: #ecfdf3;
+    box-shadow: 0 8px 24px rgb(16 24 40 / 14%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+    transition: opacity .18s ease, transform .18s ease;
+}
+
+.production-realization-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (prefers-color-scheme: dark) {
+    .finish-production-summary { color: #b2ccff; background: #193b73; }
+    .production-planned-note { color: #c5cbd5; }
+    .production-badge-planned { color: #b2ccff; background: #193b73; }
+    .production-badge-success { color: #a6f4c5; background: #054f31; }
+    .production-badge-danger { color: #fecdca; background: #7a271a; }
+    .production-badge-warning { color: #fedf89; background: #7a2e0e; }
+    .production-version-chip { color: #e4e7ec; border-color: #475467; background: #1d2939; }
+    .production-realization-dialog { color: #f2f4f7; background: #101828; }
+    .production-realization-info { color: #d0d5dd; }
+    .production-realization-card input[type="date"] { color-scheme: dark; color: #f2f4f7; border-color: #475467; background: #1d2939; }
+    .production-realization-toast { color: #a6f4c5; border-color: #05603a; background: #054f31; }
+}

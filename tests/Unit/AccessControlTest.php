@@ -55,4 +55,13 @@ class AccessControlTest extends TestCase
         self::assertTrue(AccessControl::checkAccess('/master/boms'));
         self::assertTrue(AccessControl::checkAccess('/master/formulas/catalog-variant'));
     }
+
+    public function test_only_ppic_can_access_production_realization_endpoint(): void
+    {
+        $_SESSION['user_division'] = AccessControl::ROLE_RD;
+        self::assertFalse(AccessControl::checkAccess('/master/products/production-history/1/2/realize'));
+
+        $_SESSION['user_division'] = AccessControl::ROLE_PPIC;
+        self::assertTrue(AccessControl::checkAccess('/master/products/production-history/1/2/realize'));
+    }
 }

@@ -330,6 +330,7 @@ SQL;
         self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
         self::ensureFinishGoodProductionDateColumns();
+        self::ensureFinishGoodRealizationColumns();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
@@ -663,6 +664,7 @@ SQL;
         self::ensureProductMinimumStockColumn();
         self::ensureFinishGoodActivityTables();
         self::ensureFinishGoodProductionDateColumns();
+        self::ensureFinishGoodRealizationColumns();
         self::ensureMaterialSpecificationColumn();
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
@@ -875,6 +877,132 @@ SQL;
             if (! isset($existing[$name])) {
                 Database::statement("ALTER TABLE product_production_histories ADD COLUMN {$name} DATETIME");
             }
+        }
+    }
+
+    /** Add the planning and realization fields without discarding legacy activity data. */
+    private static function ensureFinishGoodRealizationColumns(): void
+    {
+        $mysql = AppConfig::getDbDriver() === 'mysql';
+        if ($mysql) {
+            $columns = Database::select("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_production_histories'");
+        } else {
+            $columns = Database::select('PRAGMA table_info(product_production_histories)');
+        }
+        $existing = array_fill_keys(array_column($columns, 'name'), true);
+        $definitions = $mysql ? [
+            'tanggal_awal_rencana' => 'DATE NULL',
+            'tanggal_akhir_rencana' => 'DATE NULL',
+            'tanggal_akhir_aktual' => 'DATE NULL',
+            'status' => "VARCHAR(20) NOT NULL DEFAULT 'rencana'",
+            'no_produksi' => 'VARCHAR(80) NULL',
+            'jumlah_dihasilkan_kg' => 'DECIMAL(14,2) NULL',
+            'versi_formula' => 'VARCHAR(40) NULL',
+            'direalisasi_oleh' => 'BIGINT NULL',
+            'direalisasi_pada' => 'TIMESTAMP NULL',
+        ] : [
+            'tanggal_awal_rencana' => 'DATE',
+            'tanggal_akhir_rencana' => 'DATE',
+            'tanggal_akhir_aktual' => 'DATE',
+            'status' => "TEXT NOT NULL DEFAULT 'rencana'",
+            'no_produksi' => 'TEXT',
+            'jumlah_dihasilkan_kg' => 'REAL',
+            'versi_formula' => 'TEXT',
+            'direalisasi_oleh' => 'INTEGER',
+            'direalisasi_pada' => 'DATETIME',
+        ];
+        $hadStatusColumn = isset($existing['status']);
+        $needsLegacyBackfill = ! $hadStatusColumn || array_diff(array_keys($definitions), array_keys($existing)) !== [];
+        foreach ($definitions as $name => $definition) {
+            if (! isset($existing[$name])) {
+                Database::statement("ALTER TABLE product_production_histories ADD COLUMN {$name} {$definition}");
+            }
+        }
+
+        if ($needsLegacyBackfill) {
+            $rows = Database::select('SELECT ph.*, b.version AS legacy_formula_version FROM product_production_histories ph LEFT JOIN boms b ON b.id = ph.bom_id ORDER BY ph.id ASC');
+            $usedNumbers = [];
+            foreach ($rows as $row) {
+            $start = self::dateOnly($row['production_started_at'] ?? null)
+                ?? self::dateOnly($row['produced_at'] ?? null)
+                ?? date('Y-m-d');
+            $actualEnd = self::dateOnly($row['production_finished_at'] ?? null);
+            $plannedEnd = self::dateOnly($row['production_finished_at'] ?? null)
+                ?? self::dateOnly($row['produced_at'] ?? null)
+                ?? $start;
+            if ($plannedEnd < $start) {
+                $plannedEnd = $start;
+            }
+            $number = trim((string) ($row['no_produksi'] ?? ''));
+            if ($number === '') {
+                $number = trim((string) ($row['production_number'] ?? ''));
+            }
+            if ($number === '' || isset($usedNumbers[$number])) {
+                $number = 'PRD-LEGACY-'.$row['id'];
+                $suffix = 2;
+                while (isset($usedNumbers[$number])) {
+                    $number = 'PRD-LEGACY-'.$row['id'].'-'.$suffix++;
+                }
+            }
+            $usedNumbers[$number] = true;
+            $requiresBackfill = empty($row['tanggal_awal_rencana'])
+                || empty($row['tanggal_akhir_rencana'])
+                || empty($row['no_produksi'])
+                || $row['jumlah_dihasilkan_kg'] === null
+                || empty($row['versi_formula'])
+                || ! $hadStatusColumn;
+            if (! $requiresBackfill && $row['no_produksi'] === $number) {
+                continue;
+            }
+            $status = $hadStatusColumn
+                ? (($row['status'] ?? '') === 'terealisasi' ? 'terealisasi' : 'rencana')
+                : ($actualEnd !== null ? 'terealisasi' : 'rencana');
+            $updates = [
+                'tanggal_awal_rencana' => $row['tanggal_awal_rencana'] ?: $start,
+                'tanggal_akhir_rencana' => $row['tanggal_akhir_rencana'] ?: $plannedEnd,
+                'tanggal_akhir_aktual' => $row['tanggal_akhir_aktual'] ?: $actualEnd,
+                'status' => $hadStatusColumn
+                    ? (($row['status'] ?? '') === 'terealisasi' ? 'terealisasi' : 'rencana')
+                    : $status,
+                'no_produksi' => $number,
+                'jumlah_dihasilkan_kg' => $row['jumlah_dihasilkan_kg'] ?? $row['quantity'],
+                'versi_formula' => $row['versi_formula'] ?: ($row['legacy_formula_version'] ?: 'Tidak tercatat'),
+            ];
+                Database::update('product_production_histories', $updates, 'id = :id', ['id' => $row['id']]);
+            }
+        }
+
+        if ($mysql) {
+            $nullable = Database::selectOne("SELECT COUNT(*) AS nullable_count FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_production_histories' AND COLUMN_NAME IN ('tanggal_awal_rencana', 'tanggal_akhir_rencana', 'no_produksi', 'jumlah_dihasilkan_kg', 'versi_formula') AND IS_NULLABLE = 'YES'");
+            if ((int) ($nullable['nullable_count'] ?? 0) > 0) {
+                Database::statement('ALTER TABLE product_production_histories MODIFY tanggal_awal_rencana DATE NOT NULL, MODIFY tanggal_akhir_rencana DATE NOT NULL, MODIFY no_produksi VARCHAR(80) NOT NULL, MODIFY jumlah_dihasilkan_kg DECIMAL(14,2) NOT NULL, MODIFY versi_formula VARCHAR(40) NOT NULL');
+            }
+            $constraint = Database::selectOne("SELECT COUNT(*) AS constraint_count FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_production_histories' AND CONSTRAINT_NAME = 'chk_production_plan_dates'");
+            if ((int) ($constraint['constraint_count'] ?? 0) === 0) {
+                Database::statement('ALTER TABLE product_production_histories ADD CONSTRAINT chk_production_plan_dates CHECK (tanggal_akhir_rencana >= tanggal_awal_rencana)');
+            }
+            $index = Database::selectOne("SELECT COUNT(*) AS index_count FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_production_histories' AND INDEX_NAME = 'uq_product_production_no_produksi'");
+            if ((int) ($index['index_count'] ?? 0) === 0) {
+                Database::statement('CREATE UNIQUE INDEX uq_product_production_no_produksi ON product_production_histories (no_produksi)');
+            }
+        } else {
+            Database::statement("CREATE TRIGGER IF NOT EXISTS trg_production_plan_insert BEFORE INSERT ON product_production_histories WHEN NEW.tanggal_awal_rencana IS NULL OR NEW.tanggal_akhir_rencana IS NULL OR NEW.tanggal_akhir_rencana < NEW.tanggal_awal_rencana OR NEW.no_produksi IS NULL OR NEW.no_produksi = '' OR NEW.jumlah_dihasilkan_kg IS NULL OR NEW.versi_formula IS NULL OR NEW.status NOT IN ('rencana', 'terealisasi') BEGIN SELECT RAISE(ABORT, 'Data rencana produksi tidak valid'); END");
+            Database::statement("CREATE TRIGGER IF NOT EXISTS trg_production_plan_update BEFORE UPDATE ON product_production_histories WHEN NEW.tanggal_awal_rencana IS NULL OR NEW.tanggal_akhir_rencana IS NULL OR NEW.tanggal_akhir_rencana < NEW.tanggal_awal_rencana OR NEW.no_produksi IS NULL OR NEW.no_produksi = '' OR NEW.jumlah_dihasilkan_kg IS NULL OR NEW.versi_formula IS NULL OR NEW.status NOT IN ('rencana', 'terealisasi') BEGIN SELECT RAISE(ABORT, 'Data rencana produksi tidak valid'); END");
+            Database::statement('CREATE UNIQUE INDEX IF NOT EXISTS uq_product_production_no_produksi ON product_production_histories (no_produksi)');
+        }
+    }
+
+    private static function dateOnly(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+        try {
+            return (new \DateTimeImmutable($value, new \DateTimeZone('Asia/Jakarta')))
+                ->setTimezone(new \DateTimeZone('Asia/Jakarta'))
+                ->format('Y-m-d');
+        } catch (\Throwable) {
+            return null;
         }
     }
 

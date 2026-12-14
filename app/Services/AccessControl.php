@@ -37,6 +37,11 @@ class AccessControl
 
     public static function getDivisionForUri(string $uri): string
     {
+        // Realisasi produksi hanya dapat dicatat oleh PPIC.
+        if (str_starts_with($uri, '/master/products/production-history/')) {
+            return self::ROLE_PPIC;
+        }
+
         // Sales & Marketing (Forecast Sales)
         if (str_starts_with($uri, '/forecast-sales')) {
             return self::ROLE_SALES_MARKETING;
@@ -88,6 +93,10 @@ class AccessControl
 
     public static function checkAccess(string $uri): bool
     {
+        if (str_starts_with($uri, '/master/products/production-history/')) {
+            return self::getCurrentRole() === self::ROLE_PPIC;
+        }
+
         if (self::getCurrentRole() === self::ROLE_SALES_MARKETING) {
             $isDashboard = $uri === '/' || $uri === '/dashboard';
             $isSalesForecast = $uri === '/forecast-sales' || str_starts_with($uri, '/forecast-sales/');

@@ -572,11 +572,11 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 
             function openSortMenu(trigger, sortKey, sortType) {
                 const options = sortType === 'number' ? [{
-                        label: 'Terkecil – Terbesar',
+                        label: 'Terkecil',
                         direction: 'asc'
                     },
                     {
-                        label: 'Terbesar – Terkecil',
+                        label: 'Terbesar',
                         direction: 'desc'
                     },
                 ] : [{
@@ -1305,11 +1305,11 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 const sortField = trigger.dataset.bqHistorySort;
                 const sortType = trigger.dataset.sortType;
                 const options = sortType === 'number' ? [{
-                        label: 'Terkecil – Terbesar',
+                        label: 'Terkecil',
                         value: `${sortField}-asc`
                     },
                     {
-                        label: 'Terbesar – Terkecil',
+                        label: 'Terbesar',
                         value: `${sortField}-desc`
                     },
                 ] : [{

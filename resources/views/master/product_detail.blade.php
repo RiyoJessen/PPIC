@@ -7,11 +7,15 @@ $lastProducedAt = !empty($last_produced_at)
 ? date('d M Y, H:i', strtotime($last_produced_at))
 : 'Belum tersedia';
 $sourceLabel = ($product['data_source'] ?? 'ACTUAL') === 'SIMULATED' ? 'Simulasi' : 'Aktual';
-$formatQuantity = static function (float $quantity): string {
-$formatted = number_format($quantity, 2, ',', '.');
-
-return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
-};
+$formatQuantity = static fn (float $quantity): string => \App\Services\ProductionRealization::formatIndonesianQuantity($quantity);
+$todayJakarta = \App\Services\ProductionRealization::today();
+$canRealizeProduction = \App\Services\AccessControl::getCurrentRole() === \App\Services\AccessControl::ROLE_PPIC;
+if ($canRealizeProduction && empty($_SESSION['production_realization_csrf'])) {
+$_SESSION['production_realization_csrf'] = bin2hex(random_bytes(32));
+}
+$formatProductionDate = static fn (?string $date): string => $date
+? \App\Services\ProductionRealization::formatIndonesianDate($date)
+: '—';
 $movementLabels = [
 'in_production' => 'Barang masuk - hasil produksi',
 'in_receipt' => 'Barang masuk',
@@ -397,25 +401,25 @@ $movementLabels = [
         </div>
     </section>
 
-    <section class="material-detail-section" data-detail-paginated data-unit-label="aktivitas">
+    <section class="material-detail-section finish-production-history" data-detail-paginated data-unit-label="aktivitas" data-product-id="<?= (int) $product['id'] ?>" data-csrf-token="<?= htmlspecialchars($_SESSION['production_realization_csrf'] ?? '', ENT_QUOTES) ?>">
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Produksi</h2>
                 <p>Tanggal produksi, jumlah hasil, dan formula BOM yang digunakan.</p>
             </div>
-            <span><?= count($production_history) ?> aktivitas</span>
+            <span class="finish-production-summary" data-production-summary><?= count($production_history) ?> aktivitas · <?= count(array_filter($production_history, static fn (array $row): bool => ($row['status'] ?? 'rencana') === 'terealisasi')) ?> terealisasi</span>
         </div>
         <div class="material-storage-table-wrap">
             <div class="table-responsive">
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Awal Produksi</th>
-                            <th>Akhir Produksi</th>
-                            <th>No. produksi</th>
-                            <th>Jumlah dihasilkan (Kg)</th>
-                            <th>Versi formula</th>
-                            <th>Aktivitas</th>
+                            <th scope="col">Awal Produksi</th>
+                            <th scope="col">Akhir Produksi</th>
+                            <th scope="col">No. produksi</th>
+                            <th scope="col" class="text-end">Jumlah dihasilkan (Kg)</th>
+                            <th scope="col">Versi formula</th>
+                            <th scope="col">Aktivitas</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -426,29 +430,44 @@ $movementLabels = [
                         </tr>
                         <?php else: ?>
                         <?php foreach ($production_history as $production): ?>
-                        <tr data-paginate-item>
-                            <?php
-                                    $productionStartedAt = $production['production_started_at'] ?? $production['produced_at'] ?? null;
-                                    $productionFinishedAt = $production['production_finished_at'] ?? null;
-                                    $productionActivityStatus = \App\Services\ProductionActivityStatus::fromRecord($production);
-                                    ?>
-                            <td><?= !empty($productionStartedAt) ? htmlspecialchars(date('d-m-Y H:i', strtotime($productionStartedAt))) : '-' ?></td>
-                            <td><?= !empty($productionFinishedAt) ? htmlspecialchars(date('d-m-Y H:i', strtotime($productionFinishedAt))) : '-' ?></td>
-                            <td><span class="material-storage-code"><?= htmlspecialchars($production['production_number'] ?: '-') ?></span></td>
-                            <td class="finish-good-detail-numeric-cell font-monospace">
-                                <strong><?= $formatQuantity((float) $production['quantity']) ?></strong>
-                            </td>
-                            <td><?= htmlspecialchars($production['formula_version'] ?? 'Tidak tercatat') ?></td>
-                            <td>
-                                <?php if ($productionActivityStatus === 'in_progress'): ?>
-                                <span
-                                    class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Produksi
-                                    Berlangsung</span>
-                                <?php elseif ($productionActivityStatus === 'completed'): ?>
-                                <span
-                                    class="badge bg-success-subtle text-success border border-success-subtle">Selesai</span>
+                        <?php
+                            $plannedStart = (string) ($production['tanggal_awal_rencana'] ?? '');
+                            $plannedEnd = (string) ($production['tanggal_akhir_rencana'] ?? '');
+                            $actualEnd = (string) ($production['tanggal_akhir_aktual'] ?? '');
+                            $realized = ($production['status'] ?? 'rencana') === 'terealisasi' && $actualEnd !== '';
+                            $productionNumber = (string) ($production['no_produksi'] ?? '');
+                            $formulaVersion = (string) ($production['versi_formula'] ?? $production['formula_version'] ?? '');
+                            $quantityKg = (float) ($production['jumlah_dihasilkan_kg'] ?? $production['quantity'] ?? 0);
+                            $scheduleDifference = $realized
+                                ? \App\Services\ProductionRealization::scheduleDifference($plannedEnd, $actualEnd)
+                                : null;
+                        ?>
+                        <tr data-paginate-item data-production-row data-production-id="<?= (int) $production['id'] ?>" data-status="<?= htmlspecialchars($realized ? 'terealisasi' : 'rencana') ?>">
+                            <td class="production-start-cell" data-date="<?= htmlspecialchars($plannedStart) ?>"><?= htmlspecialchars($formatProductionDate($plannedStart)) ?></td>
+                            <td class="production-end-cell">
+                                <?php if ($realized): ?>
+                                <strong class="production-actual-date"><?= htmlspecialchars($formatProductionDate($actualEnd)) ?></strong>
+                                <small class="production-planned-note">Rencana: <?= htmlspecialchars($formatProductionDate($plannedEnd)) ?></small>
+                                <span class="badge production-schedule-badge <?= $scheduleDifference['tone'] === 'danger' ? 'production-badge-danger' : 'production-badge-success' ?>"><?= htmlspecialchars($scheduleDifference['label']) ?></span>
                                 <?php else: ?>
-                                <span class="text-muted">-</span>
+                                <span class="production-planned-date"><?= htmlspecialchars($formatProductionDate($plannedEnd)) ?></span>
+                                <small class="production-planned-note">Rencana</small>
+                                <?php if ($plannedEnd !== '' && $plannedEnd < $todayJakarta): ?>
+                                <span class="badge production-schedule-badge production-badge-warning">Lewat jadwal</span>
+                                <?php endif; ?>
+                                <?php endif; ?>
+                            </td>
+                            <td><span class="material-storage-code production-number"><?= htmlspecialchars($productionNumber) ?></span></td>
+                            <td class="finish-good-detail-numeric-cell font-monospace text-end production-quantity"><strong><?= htmlspecialchars($formatQuantity($quantityKg)) ?></strong></td>
+                            <td><span class="production-version-chip"><?= htmlspecialchars($formulaVersion !== '' ? (str_starts_with($formulaVersion, 'v') || $formulaVersion === 'Tidak tercatat' ? $formulaVersion : 'v'.$formulaVersion) : '—') ?></span></td>
+                            <td class="production-activity-cell">
+                                <?php if ($realized): ?>
+                                <span class="badge production-badge-success production-status-badge" tabindex="-1">Terealisasi</span>
+                                <?php else: ?>
+                                <span class="badge production-badge-planned production-status-badge">Rencana</span>
+                                <?php if ($canRealizeProduction): ?>
+                                <button type="button" class="btn btn-primary btn-sm production-realize-button" data-realize-button data-production-id="<?= (int) $production['id'] ?>" data-production-number="<?= htmlspecialchars($productionNumber, ENT_QUOTES) ?>" data-planned-start="<?= htmlspecialchars($plannedStart, ENT_QUOTES) ?>" data-planned-end="<?= htmlspecialchars($plannedEnd, ENT_QUOTES) ?>" aria-label="Realisasi produksi <?= htmlspecialchars($productionNumber, ENT_QUOTES) ?>">Realisasi</button>
+                                <?php endif; ?>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -477,6 +496,22 @@ $movementLabels = [
                         class="fas fa-chevron-right"></i></button>
             </div>
         </div>
+        <?php if ($canRealizeProduction): ?>
+        <dialog class="production-realization-dialog" data-realization-dialog aria-labelledby="productionRealizationTitle">
+            <div class="production-realization-card">
+                <h2 id="productionRealizationTitle">Realisasi produksi</h2>
+                <p class="production-realization-info" data-realization-info></p>
+                <label for="productionRealizationDate">Tanggal realisasi (akhir produksi aktual)</label>
+                <input id="productionRealizationDate" type="date" required data-realization-date aria-describedby="productionRealizationError">
+                <small id="productionRealizationError" class="production-realization-error" data-realization-error role="alert"></small>
+                <div class="production-realization-actions">
+                    <button type="button" class="btn btn-outline-secondary" data-realization-cancel>Batal</button>
+                    <button type="button" class="btn btn-primary" data-realization-save>Simpan realisasi</button>
+                </div>
+            </div>
+        </dialog>
+        <div class="production-realization-toast" role="status" aria-live="polite" data-realization-toast></div>
+        <?php endif; ?>
     </section>
 
     <section class="material-detail-section" data-detail-paginated data-unit-label="transaksi">
@@ -702,6 +737,131 @@ $movementLabels = [
 
             renderPage();
         });
+
+        const dialog = document.querySelector('[data-realization-dialog]');
+        if (dialog) {
+            const section = dialog.closest('[data-product-id]');
+            const input = dialog.querySelector('[data-realization-date]');
+            const info = dialog.querySelector('[data-realization-info]');
+            const error = dialog.querySelector('[data-realization-error]');
+            const save = dialog.querySelector('[data-realization-save]');
+            const toast = document.querySelector('[data-realization-toast]');
+            let activeButton = null;
+            let activeRow = null;
+            let toastTimer = null;
+
+            const todayJakarta = () => {
+                const parts = new Intl.DateTimeFormat('en', {
+                    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+                }).formatToParts(new Date());
+                const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+                return `${values.year}-${values.month}-${values.day}`;
+            };
+            const formatDate = (value) => {
+                const [year, month, day] = value.split('-');
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                return `${day} ${months[Number(month) - 1]} ${year}`;
+            };
+            const closeDialog = () => {
+                if (dialog.open) dialog.close();
+            };
+            const setError = (message) => {
+                error.textContent = message || '';
+                input.setAttribute('aria-invalid', message ? 'true' : 'false');
+            };
+            const updateSummary = () => {
+                const rows = Array.from(section.querySelectorAll('[data-production-row]'));
+                const realizedCount = rows.filter((row) => row.dataset.status === 'terealisasi').length;
+                section.querySelector('[data-production-summary]').textContent = `${rows.length} aktivitas · ${realizedCount} terealisasi`;
+            };
+            const append = (parent, tag, className, text) => {
+                const element = document.createElement(tag);
+                if (className) element.className = className;
+                if (text !== undefined) element.textContent = text;
+                parent.append(element);
+                return element;
+            };
+            const patchRow = (row, production) => {
+                const plannedEnd = production.tanggal_akhir_rencana;
+                const actualEnd = production.tanggal_akhir_aktual;
+                const endCell = row.querySelector('.production-end-cell');
+                endCell.replaceChildren();
+                append(endCell, 'strong', 'production-actual-date', formatDate(actualEnd));
+                append(endCell, 'small', 'production-planned-note', `Rencana: ${formatDate(plannedEnd)}`);
+                const planned = new Date(`${plannedEnd}T12:00:00+07:00`);
+                const actual = new Date(`${actualEnd}T12:00:00+07:00`);
+                const days = Math.round(Math.abs(actual - planned) / 86400000);
+                const schedule = actualEnd > plannedEnd
+                    ? { label: `Terlambat ${days} hari`, tone: 'danger' }
+                    : (actualEnd < plannedEnd ? { label: `Lebih cepat ${days} hari`, tone: 'success' } : { label: 'Tepat waktu', tone: 'success' });
+                append(endCell, 'span', `badge production-schedule-badge production-badge-${schedule.tone}`, schedule.label);
+                row.dataset.status = 'terealisasi';
+                const activity = row.querySelector('.production-activity-cell');
+                activity.replaceChildren();
+                append(activity, 'span', 'badge production-badge-success production-status-badge', 'Terealisasi').tabIndex = -1;
+                updateSummary();
+            };
+
+            section.querySelectorAll('[data-realize-button]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    activeButton = button;
+                    activeRow = button.closest('[data-production-row]');
+                    input.min = button.dataset.plannedStart;
+                    input.max = todayJakarta();
+                    input.value = input.min > input.max ? input.min : input.max;
+                    info.textContent = `${button.dataset.productionNumber} · Rencana ${formatDate(button.dataset.plannedStart)}–${formatDate(button.dataset.plannedEnd)}`;
+                    setError(input.min > input.max ? 'Tanggal awal rencana belum tiba, sehingga produksi belum dapat direalisasi.' : '');
+                    save.disabled = input.min > input.max;
+                    dialog.showModal();
+                    requestAnimationFrame(() => input.focus());
+                });
+            });
+            input.addEventListener('input', () => setError(''));
+            dialog.querySelector('[data-realization-cancel]').addEventListener('click', closeDialog);
+            dialog.addEventListener('click', (event) => {
+                if (event.target === dialog) closeDialog();
+            });
+            dialog.addEventListener('close', () => {
+                if (activeButton?.isConnected) activeButton.focus();
+                activeButton = null;
+            });
+            save.addEventListener('click', async () => {
+                const today = todayJakarta();
+                if (!input.value) return setError('Tanggal realisasi wajib diisi.');
+                if (input.value < input.min) return setError('Tanggal realisasi tidak boleh sebelum tanggal awal rencana.');
+                if (input.value > today) return setError('Tanggal realisasi tidak boleh menggunakan tanggal di masa depan.');
+                if (!input.checkValidity()) return setError('Masukkan tanggal realisasi yang valid.');
+
+                setError('');
+                save.disabled = true;
+                save.textContent = 'Menyimpan…';
+                try {
+                    const response = await fetch(`/master/products/production-history/${section.dataset.productId}/${activeRow.dataset.productionId}/realize`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-Token': section.dataset.csrfToken
+                        },
+                        body: JSON.stringify({ tanggal_realisasi: input.value })
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || 'Realisasi gagal disimpan. Coba kembali.');
+                    closeDialog();
+                    patchRow(activeRow, result.production);
+                    activeRow.querySelector('.production-status-badge')?.focus();
+                    toast.textContent = 'Realisasi dicatat. Akhir produksi kini memakai tanggal aktual.';
+                    toast.classList.add('is-visible');
+                    window.clearTimeout(toastTimer);
+                    toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 5000);
+                } catch (requestError) {
+                    setError(requestError.message || 'Realisasi gagal disimpan. Coba kembali.');
+                } finally {
+                    save.disabled = false;
+                    save.textContent = 'Simpan realisasi';
+                }
+            });
+        }
     })();
 
 </script>
