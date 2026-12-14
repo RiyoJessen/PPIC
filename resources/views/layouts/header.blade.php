@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="view-transition" content="same-origin">
     <title><?= htmlspecialchars($pageTitle ?? 'PPIC') ?> — PT Dunia Kimia Jaya Gresik</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -19,6 +20,7 @@
 </head>
 
 <body>
+<div id="appNavProgress" class="app-nav-progress" aria-hidden="true"></div>
 <div class="d-flex" id="wrapper">
     <!-- Sidebar -->
     @include('layouts.sidebar')

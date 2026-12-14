@@ -82,7 +82,6 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
         <div class="material-detail-section-heading">
             <div>
                 <h2>Informasi Data</h2>
-                <p>Riwayat sumber dan perubahan data formula ini.</p>
             </div>
         </div>
         <div class="formula-info-panel">
@@ -109,7 +108,6 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
         <div class="material-detail-section-heading">
             <div>
                 <h2>Komposisi bahan</h2>
-                <p><?= $formula ? 'Persentase sumber workbook dan jumlah bahan pada basis batch.' : 'Jumlah bahan yang digunakan per basis batch.' ?></p>
             </div>
             <span><?= $itemCount ?> bahan</span>
         </div>
@@ -182,7 +180,6 @@ $changeNote = $changeNote !== '' ? $changeNote : 'Tidak ada catatan.';
         <div class="material-detail-section-heading">
             <div>
                 <h2>Produk dan pelanggan</h2>
-                <p>Relasi produk dari workbook serta status kecocokannya dengan master Finish Good.</p>
             </div>
             <span><?= count($product_relations) ?> relasi</span>
         </div>

@@ -224,7 +224,6 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             <div class="material-detail-section-heading">
                 <div>
                     <h2>Informasi Data</h2>
-                    <p>Riwayat sumber dan perubahan data forecast ini.</p>
                 </div>
             </div>
             <div class="forecast-info-panel">
@@ -251,7 +250,6 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             <div class="material-detail-section-heading">
                 <div>
                     <h2>AI Insight</h2>
-                    <p>Analisis perbandingan forecast dan realisasi.</p>
                 </div>
             </div>
             <div class="forecast-detail-card forecast-insight p-4">

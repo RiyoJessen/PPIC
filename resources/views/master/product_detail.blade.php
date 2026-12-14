@@ -103,7 +103,6 @@ $movementLabels = [
         <div class="material-detail-section-heading">
             <div>
                 <h2>Raw Material yang digunakan</h2>
-                <p>Bahan baku yang tercantum pada seluruh versi formula produk ini.</p>
             </div>
             <span><?= count($raw_materials) ?> bahan</span>
         </div>
@@ -239,8 +238,7 @@ $movementLabels = [
         data-unit-label="versi">
         <div class="material-detail-section-heading bom-history-heading">
             <div>
-                <h2>Riwayat Formula BOM</h2>
-                <p>Referensi versi formula dan komposisi bahan; tidak dapat diubah dari halaman detail.</p>
+                <h2>Riwayat Formula BOM</h2>    
             </div>
             <div class="bom-history-actions">
                 <?php if (!empty($formulas)): ?>
@@ -419,7 +417,6 @@ $movementLabels = [
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Produksi</h2>
-                <p>Tanggal produksi, jumlah hasil, dan formula BOM yang digunakan.</p>
             </div>
             <span class="finish-production-summary" data-production-summary><?= count($production_history) ?> aktivitas · <?= count(array_filter($production_history, static fn (array $row): bool => ($row['status'] ?? 'rencana') === 'terealisasi')) ?> terealisasi</span>
         </div>
@@ -534,7 +531,6 @@ $movementLabels = [
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Stok</h2>
-                <p>Aktivitas barang masuk dan keluar</p>
             </div>
             <span><?= count($stock_movements) ?> transaksi</span>
         </div>

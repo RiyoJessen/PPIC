@@ -16,15 +16,10 @@ uksort($formulaCategories, 'strnatcasecmp');
 @endphp
 @include('layouts.header')
 
-<div class="finish-good-sticky-header">
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h3 class="fw-bold mb-1 text-dark">Persediaan Finish Good</h3>
-        <p class="text-muted small mb-0">
-            Memudahkan pemantauan ketersediaan produk jadi, mengidentifikasi potensi kekurangan stok, serta memastikan persediaan tetap sesuai dengan kebutuhan operasional perusahaan.
-        </p>
-</div>
-</div>
+<div class="finish-good-sticky-header raw-header-shell">
+    <div class="raw-header-top">
+        <h1 class="raw-header-title">Persediaan Finish Good</h1>
+    </div>
 
 <?php
 $productCount = count($products);
@@ -38,36 +33,34 @@ foreach ($products as $product) {
     elseif ((float) $product['finished_good_stock'] < $minimumStock) $lowStockCount++;
 }
 ?>
-<div class="finish-product-toolbar">
-    <div class="finish-product-search-row">
-        <div class="finish-product-search">
-            <i class="fas fa-search" aria-hidden="true"></i>
-            <input type="search" id="productSearch" placeholder="Cari produk, kode, atau kategori" aria-label="Cari produk">
+    <div class="fg-header-search-row">
+        <div class="raw-header-search fg-header-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" id="productSearch" placeholder="Cari produk atau kode" aria-label="Cari produk">
         </div>
-        <div class="finish-product-sort">
-            <select id="productSort" aria-label="Filter kategori atau urutkan produk">
-                <option value="all">Semua Kategori</option>
-                <?php if ($formulaCategories !== []): ?>
-                    <optgroup label="Semua Kategori Produk">
-                        <?php foreach ($formulaCategories as $categoryName => $categoryCount): ?>
-                            <option value="category:<?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?>">
-                                Kategori <?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $categoryCount ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </optgroup>
-                <?php endif; ?>
-            </select>
-        </div>
+        <select id="productSort" class="fg-category-select" aria-label="Filter kategori atau urutkan produk">
+            <option value="all">Semua Kategori</option>
+            <?php if ($formulaCategories !== []): ?>
+                <optgroup label="Semua Kategori Produk">
+                    <?php foreach ($formulaCategories as $categoryName => $categoryCount): ?>
+                        <option value="category:<?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?>">
+                            Kategori <?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $categoryCount ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </optgroup>
+            <?php endif; ?>
+        </select>
     </div>
-    <div class="finish-product-filters" role="group" aria-label="Filter produk">
-        <button type="button" class="finish-product-filter is-active" data-product-filter="all" aria-pressed="true">Semua <span><?= $productCount ?></span></button>
-        <button type="button" class="finish-product-filter" data-product-filter="no-formula" aria-pressed="false">Tanpa formula <span><?= $withoutFormulaCount ?></span></button>
-        <button type="button" class="finish-product-filter" data-product-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $lowStockCount ?></span></button>
-        <button type="button" class="finish-product-filter" data-product-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $unsetMinimumCount ?></span></button>
+
+    <div class="raw-header-bar">
+        <div class="raw-header-pills" role="group" aria-label="Filter produk">
+            <button type="button" class="raw-filter-pill is-active" data-product-filter="all" aria-pressed="true">Semua <span><?= $productCount ?></span></button>
+            <button type="button" class="raw-filter-pill" data-product-filter="no-formula" aria-pressed="false">Tanpa formula <span><?= $withoutFormulaCount ?></span></button>
+            <button type="button" class="raw-filter-pill" data-product-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $lowStockCount ?></span></button>
+            <button type="button" class="raw-filter-pill" data-product-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $unsetMinimumCount ?></span></button>
+        </div>
     </div>
 </div>
-
- </div>
 
 <div class="finish-product-table-wrap finish-good-table-wrap">
     <div class="table-responsive finish-good-table-responsive">

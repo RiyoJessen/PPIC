@@ -12,41 +12,40 @@ $suggestedMaterialCode = 'BB-' . str_pad((string) ($maxBbNumber > 0 ? $maxBbNumb
 @endphp
 @include('layouts.header')
 
-<div class="raw-material-sticky-header">
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h3 class="fw-bold mb-1 text-dark">Persediaan Stok Bahan Baku (Raw Material)</h3>
-        <p class="text-muted small mb-0">
-            Mengelola informasi bahan baku, ketersediaan stok, waktu tunggu pengadaan (lead time).
-        </p>
-</div>
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createMaterialModal">
-            <i class="fas fa-plus me-1"></i> Tambah Bahan Baku
-        </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importCsvModal">
-            <i class="fas fa-file-csv me-1"></i> Import CSV
-        </button>
+<div class="raw-material-sticky-header raw-header-shell">
+    <div class="raw-header-top">
+        <h1 class="raw-header-title">Stok Bahan Baku</h1>
+        <div class="raw-header-actions">
+            <button type="button" class="raw-header-btn is-primary" data-bs-toggle="modal" data-bs-target="#createMaterialModal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Tambah
+            </button>
+            <button type="button" class="raw-header-btn is-ghost" data-bs-toggle="modal" data-bs-target="#importCsvModal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                Import
+            </button>
+        </div>
     </div>
-</div>
 
-<div class="finish-product-toolbar">
-    <div class="finish-product-search-row">
-        <div class="finish-product-search"><i class="fas fa-search" aria-hidden="true"></i><input type="search" id="rawMasterSearch" placeholder="Cari bahan, kode, vendor, atau kategori" aria-label="Cari raw material"></div>
+    <div class="raw-header-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input type="search" id="rawMasterSearch" placeholder="Cari bahan, kode, vendor, atau kategori" aria-label="Cari raw material">
     </div>
-    <div class="finish-product-filters" role="group" aria-label="Filter raw material">
-        <button type="button" class="finish-product-filter is-active" data-master-filter="all" aria-pressed="true">Semua <span><?= count($materials) ?></span></button>
-        <button type="button" class="finish-product-filter" data-master-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $rawLowStockCount ?></span></button>
-        <button type="button" class="finish-product-filter" data-master-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $rawMinimumUnsetCount ?></span></button>
-        <span class="small text-muted ms-auto align-self-center">
-                <span class="me-3"><i class="fas fa-square text-danger me-1"></i> Kritis (kosong / &lt; 50% minimum)</span>
-                <span class="me-3"><i class="fas fa-square text-warning me-1"></i> Waspada (&le; minimum stok)</span>
-                <span class="me-3"><i class="fas fa-square text-success me-1"></i> Aman</span>
-                <span><strong><?= count($materials) ?></strong> Material &bull; <strong><?= (int) $vendor_rows_count ?></strong> Baris Vendor</span>
-        </span>
+
+    <div class="raw-header-bar">
+        <div class="raw-header-pills" role="group" aria-label="Filter raw material">
+            <button type="button" class="raw-filter-pill is-active" data-master-filter="all" aria-pressed="true">Semua <span><?= count($materials) ?></span></button>
+            <button type="button" class="raw-filter-pill" data-master-filter="low-stock" aria-pressed="false">Stok rendah <span><?= $rawLowStockCount ?></span></button>
+            <button type="button" class="raw-filter-pill" data-master-filter="minimum-unset" aria-pressed="false">Minimum belum diatur <span><?= $rawMinimumUnsetCount ?></span></button>
+        </div>
+        <div class="raw-header-legend">
+            <span class="raw-legend-item"><i class="raw-legend-dot is-kritis" aria-hidden="true"></i>Kritis (kosong / &lt; 50% minimum)</span>
+            <span class="raw-legend-item"><i class="raw-legend-dot is-waspada" aria-hidden="true"></i>Waspada (&le; minimum stok)</span>
+            <span class="raw-legend-item"><i class="raw-legend-dot is-aman" aria-hidden="true"></i>Aman</span>
+            <span class="raw-legend-summary"><strong><?= count($materials) ?></strong> Material &bull; <strong><?= (int) $vendor_rows_count ?></strong> Baris Vendor</span>
+        </div>
     </div>
 </div>
- </div>
 <div class="card border-0 shadow-sm">
     <div class="table-responsive raw-material-table-responsive">
         <table class="table table-hover align-middle mb-0 finish-product-table" id="materialsMasterTable">

@@ -46,7 +46,6 @@ $distAriaLabel = implode(', ', array_map(
 <div class="ff-page">
     <section class="ff-hero">
         <h1>Persediaan Data Formula</h1>
-        <p>Komposisi bahan baku tiap produk Finish Good.</p>
     </section>
 
     <section class="ff-kpis" aria-label="Ringkasan kategori formula">

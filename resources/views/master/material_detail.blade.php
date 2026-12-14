@@ -40,7 +40,6 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
         <div class="material-detail-section-heading">
             <div>
                 <h2>Material Equivalent</h2>
-                <p>Baris Data Raw Material dengan nama dan nomor material yang sama.</p>
             </div>
             <span><?= count($equivalent_materials) ?> baris data</span>
         </div>
@@ -110,7 +109,6 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
         <div class="material-detail-section-heading">
             <div>
                 <h2>Vendor dan Lead Time</h2>
-                <p>Setiap vendor ditampilkan sebagai baris terpisah sesuai workbook sumber.</p>
             </div>
             <span><?= count($material['vendor_options'] ?? []) ?> vendor</span>
         </div>
@@ -167,7 +165,6 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
         <div class="material-detail-section-heading">
             <div>
                 <h2>Riwayat Barang Masuk dan Keluar</h2>
-                <p>Riwayat pergerakan stok bahan baku, diurutkan dari transaksi terbaru.</p>
             </div>
             <span><?= count($stock_history) ?> transaksi</span>
         </div>

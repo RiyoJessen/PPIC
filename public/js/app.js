@@ -184,6 +184,65 @@ document.addEventListener('DOMContentLoaded', () => {
     if (notifDropdownContainer) {
         notifDropdownContainer.addEventListener('show.bs.dropdown', resetNotificationCounter);
     }
+
+    // Slim top progress bar for standard page navigations (no white flash or stuck state)
+    const navProgress = document.getElementById('appNavProgress');
+    if (navProgress) {
+        let startTimer = null;
+        let slowTimer = null;
+
+        const resetProgress = () => {
+            if (startTimer) {
+                clearTimeout(startTimer);
+                startTimer = null;
+            }
+            if (slowTimer) {
+                clearTimeout(slowTimer);
+                slowTimer = null;
+            }
+            navProgress.classList.remove('is-loading', 'is-slow');
+        };
+
+        const startProgress = () => {
+            resetProgress();
+            startTimer = setTimeout(() => {
+                navProgress.classList.add('is-loading');
+                slowTimer = setTimeout(() => {
+                    navProgress.classList.add('is-slow');
+                }, 380);
+            }, 90);
+        };
+
+        document.addEventListener('click', (event) => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            const link = event.target.closest('a[href]');
+            if (!link) return;
+            if (link.hasAttribute('download') || link.getAttribute('target') === '_blank') return;
+            if (link.hasAttribute('data-bs-toggle') || link.hasAttribute('data-ajax-delete') || link.hasAttribute('data-month-pill')) return;
+            const rawHref = (link.getAttribute('href') || '').trim();
+            if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+            try {
+                const targetUrl = new URL(link.href, window.location.origin);
+                if (targetUrl.origin !== window.location.origin) return;
+                if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search) return;
+            } catch (_) {
+                return;
+            }
+            startProgress();
+        });
+
+        document.addEventListener('submit', (event) => {
+            if (event.defaultPrevented) return;
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            if (form.getAttribute('target') === '_blank') return;
+            startProgress();
+        });
+
+        window.addEventListener('pageshow', resetProgress);
+    }
 });
 
 // Run AI analysis on demand

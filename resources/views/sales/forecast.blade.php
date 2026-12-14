@@ -1875,45 +1875,189 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 
 </script>
 
-<div class="modal fade" id="modalImportForecast" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/forecast-sales/import-xlsx" method="POST" enctype="multipart/form-data">
+<div class="modal fade" id="modalImportForecast" tabindex="-1" aria-labelledby="modalImportForecastLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered raw-modal-dialog is-sm">
+        <div class="modal-content raw-modal-content">
+            <form action="/forecast-sales/import-xlsx" method="POST" enctype="multipart/form-data" id="importForecastForm" class="raw-modal-form">
                 <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold"><i class="fas fa-file-excel text-success me-2"></i>Upload Forecast
-                        Excel</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="forecastImportYear" class="form-label small fw-semibold">Tahun Forecast</label>
-                        <input type="number" id="forecastImportYear" name="forecast_year"
-                            class="form-control form-control-sm" min="2000" max="2100" value="<?= (int)$year ?>" required>
+                <div class="raw-modal-header">
+                    <div class="raw-modal-icon is-green" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5M9.5 12.5l5 5M14.5 12.5l-5 5"/></svg>
                     </div>
-                    <div class="mb-2">
-                        <label for="forecastImportFile" class="form-label small fw-semibold">File Excel (.xlsx)</label>
+                    <div>
+                        <h2 class="raw-modal-title" id="modalImportForecastLabel">Upload Forecast Excel</h2>
+                        <p class="raw-modal-subtitle">Unggah file forecast per bulan dalam satu tahun.</p>
+                    </div>
+                </div>
+                <div class="raw-modal-body">
+                    <div class="raw-modal-field">
+                        <label for="forecastImportYear">Tahun Forecast</label>
+                        <div class="raw-modal-in">
+                            <input type="number" id="forecastImportYear" name="forecast_year" class="raw-modal-input"
+                                min="2000" max="2100" value="<?= (int)$year ?>" required>
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-field mb-0">
+                        <label for="forecastImportFile">File Excel (.xlsx)</label>
                         <input type="file" id="forecastImportFile" name="forecast_file"
-                            class="form-control form-control-sm"
-                            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+                            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required hidden>
+                        <div class="sf-xlsx-dz" id="forecastImportDropzone" tabindex="0" role="button" aria-label="Pilih file Excel forecast (.xlsx)">
+                            <div class="raw-modal-dz-up" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                            </div>
+                            <b>Tarik file ke sini atau <u>pilih file</u></b>
+                            <small>Format .xlsx</small>
+                        </div>
+                        <div class="raw-modal-fc" id="forecastImportFileCard" hidden>
+                            <div class="raw-modal-fc-ext">XLSX</div>
+                            <div class="raw-modal-fc-meta">
+                                <div class="raw-modal-fc-name" id="forecastImportFileName"></div>
+                                <small id="forecastImportFileSize"></small>
+                            </div>
+                            <button type="button" class="raw-modal-fc-remove" id="forecastImportFileRemove" aria-label="Hapus file">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                            </button>
+                        </div>
                     </div>
-                    <div class="small text-muted">
-                        Satu sheet untuk setiap bulan, dengan nama sheet berupa nama bulan (contoh: Mei). Baris pertama
-                        berisi kolom <strong>Nomor Material</strong>, <strong>Nama Material</strong>, dan
-                        <strong>Forecast</strong>. Nomor material harus sudah terdaftar di master Produk Jadi. Nilai
-                        bulan yang tidak diunggah tetap dipertahankan.
+
+                    <div class="sf-xlsx-rules">
+                        <div class="sf-xlsx-rule">
+                            <span class="sf-xlsx-rule-ic" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            </span>
+                            <div class="sf-xlsx-rule-body">
+                                <div class="sf-xlsx-rule-text">Satu sheet per bulan, nama sheet = nama bulan</div>
+                                <div class="sf-xlsx-month-chips">
+                                    <?php foreach ($monthLabels as $mLabel): ?>
+                                        <span class="sf-xlsx-month-chip"><?= htmlspecialchars($mLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="sf-xlsx-rule">
+                            <span class="sf-xlsx-rule-ic" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>
+                            </span>
+                            <div class="sf-xlsx-rule-body">
+                                <div class="sf-xlsx-rule-text">Baris pertama berisi kolom</div>
+                                <div class="sf-xlsx-col-chips">
+                                    <span class="sf-xlsx-col-chip">Nomor Material</span>
+                                    <span class="sf-xlsx-col-chip">Nama Material</span>
+                                    <span class="sf-xlsx-col-chip">Forecast</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="sf-xlsx-rule">
+                            <span class="sf-xlsx-rule-ic" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+                            </span>
+                            <div class="sf-xlsx-rule-body">
+                                <div class="sf-xlsx-rule-text">Nomor material harus ada di master Produk Jadi</div>
+                            </div>
+                        </div>
+
+                        <div class="sf-xlsx-rule">
+                            <span class="sf-xlsx-rule-ic" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4z"/><path d="M9.5 12.2l1.8 1.8 3.5-3.8"/></svg>
+                            </span>
+                            <div class="sf-xlsx-rule-body">
+                                <div class="sf-xlsx-rule-text">Bulan yang tidak diunggah tetap dipertahankan</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm"
-                        data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-upload me-1"></i>Impor
-                        Forecast</button>
+                <div class="raw-modal-footer">
+                    <button type="button" class="raw-modal-btn is-ghost" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="raw-modal-btn is-green" id="forecastImportSubmitBtn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                        Impor Forecast
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<script>
+(() => {
+    const modal = document.getElementById('modalImportForecast');
+    const fileInput = document.getElementById('forecastImportFile');
+    const dropzone = document.getElementById('forecastImportDropzone');
+    const fileCard = document.getElementById('forecastImportFileCard');
+    const fileNameEl = document.getElementById('forecastImportFileName');
+    const fileSizeEl = document.getElementById('forecastImportFileSize');
+    const removeBtn = document.getElementById('forecastImportFileRemove');
+    const submitBtn = document.getElementById('forecastImportSubmitBtn');
+    if (!modal || !fileInput || !dropzone || !fileCard || !submitBtn) return;
+
+    const formatSize = (bytes) => (
+        bytes > 1048576
+            ? `${(bytes / 1048576).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(bytes / 1024))} KB`
+    );
+
+    const setFile = (file) => {
+        dropzone.hidden = Boolean(file);
+        fileCard.hidden = !file;
+        submitBtn.disabled = !file;
+        if (file) {
+            if (fileNameEl) fileNameEl.textContent = file.name;
+            if (fileSizeEl) fileSizeEl.textContent = formatSize(file.size);
+        }
+    };
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fileInput.click();
+        }
+    });
+
+    fileInput.addEventListener('change', () => {
+        setFile(fileInput.files && fileInput.files[0] ? fileInput.files[0] : null);
+    });
+
+    if (removeBtn) {
+        removeBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            setFile(null);
+        });
+    }
+
+    ['dragenter', 'dragover'].forEach((eventName) => {
+        dropzone.addEventListener(eventName, (event) => {
+            event.preventDefault();
+            dropzone.classList.add('is-drag');
+        });
+    });
+
+    ['dragleave', 'drop'].forEach((eventName) => {
+        dropzone.addEventListener(eventName, (event) => {
+            event.preventDefault();
+            dropzone.classList.remove('is-drag');
+        });
+    });
+
+    dropzone.addEventListener('drop', (event) => {
+        const droppedFile = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null;
+        if (!droppedFile || !/\.xlsx$/i.test(droppedFile.name)) return;
+        if (typeof DataTransfer !== 'undefined') {
+            const dt = new DataTransfer();
+            dt.items.add(droppedFile);
+            fileInput.files = dt.files;
+        }
+        setFile(droppedFile);
+    });
+
+    modal.addEventListener('hidden.bs.modal', () => {
+        fileInput.value = '';
+        setFile(null);
+    });
+})();
+</script>
 
 <!-- Modal Input Data Sales / Quotation / SO -->
 <div class="modal fade" id="modalAddSales" tabindex="-1" aria-labelledby="modalAddSalesLabel" aria-hidden="true">
