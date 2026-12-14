@@ -49,7 +49,6 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                 <table class="table material-storage-table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Jenis Baris</th>
                             <th>Nama Material</th>
                             <th>Kode Material</th>
                             <th>Display SAP</th>
@@ -67,12 +66,10 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <td class="material-storage-empty">-</td>
                             <td class="material-storage-empty">-</td>
                             <td class="material-storage-empty">-</td>
-                            <td class="material-storage-empty">-</td>
                         </tr>
                         <?php else: ?>
                         <?php foreach ($equivalent_materials as $equivalent): ?>
                         <tr data-paginate-item>
-                            <td><?= htmlspecialchars($equivalent['record_type']) ?></td>
                             <td><?= htmlspecialchars($equivalent['name']) ?></td>
                             <td><span class="material-storage-code"><?= htmlspecialchars($equivalent['code']) ?></span></td>
                             <td><?= htmlspecialchars($equivalent['specification']) ?></td>

@@ -388,24 +388,22 @@ try {
 
     if ($uri === '/forecast-sales/store-sales' && $method === 'POST') {
         SalesForecastController::storeSalesHistory($_POST, (int) $_SESSION['user_id']);
-        $yr = (int) ($_POST['redirect_year'] ?? date('Y'));
-        $section = in_array($_POST['redirect_section'] ?? '', ['needs', 'history'], true) ? $_POST['redirect_section'] : 'needs';
+        $submittedMonth = trim((string) ($_POST['sale_month'] ?? ''));
+        $hasValidSubmittedMonth = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $submittedMonth) === 1;
+        $yr = $hasValidSubmittedMonth
+            ? (int) substr($submittedMonth, 0, 4)
+            : (int) ($_POST['redirect_year'] ?? date('Y'));
         $redirectQuery = [
             'year' => $yr,
-            'section' => $section,
+            'section' => 'needs',
+            'chart_tab' => 'sales',
+            'source' => 'sales',
         ];
-        $redirectChartTab = (string) ($_POST['redirect_chart_tab'] ?? '');
-        if ($redirectChartTab === 'sales') {
-            $redirectQuery['chart_tab'] = 'sales';
-        }
-        $redirectSource = (string) ($_POST['redirect_source'] ?? '');
-        if (in_array($redirectSource, ['sales', 'forecast'], true)) {
-            $redirectQuery['source'] = $redirectSource;
-        }
         $redirectPeriod = trim((string) ($_POST['redirect_period'] ?? ''));
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $redirectPeriod) === 1) {
-            $redirectQuery['period_start'] = $redirectPeriod;
-            $redirectQuery['period_end'] = $redirectPeriod;
+            $targetPeriod = $hasValidSubmittedMonth ? $submittedMonth : $redirectPeriod;
+            $redirectQuery['period_start'] = $targetPeriod;
+            $redirectQuery['period_end'] = $targetPeriod;
         }
         $_SESSION['flash_success'] = 'Data penjualan / Quotation / SO berhasil dicatat!';
         header('Location: /forecast-sales?'.http_build_query($redirectQuery));

@@ -972,7 +972,15 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                         <?php if ($row['source'] === 'forecast'): ?>
                         Forecast
                         <?php elseif ($row['source'] === 'sales'): ?>
-                        Kebutuhan Sales
+                        <?php
+                        $salesDocTypeLabel = match ($row['doc_type'] ?? '') {
+                            'sales_order' => 'Sales Order',
+                            'quotation' => 'Quotation',
+                            default => 'Penjualan Aktual',
+                        };
+                        ?>
+                        <div>Kebutuhan Sales</div>
+                        <div class="small text-muted"><?= htmlspecialchars($salesDocTypeLabel, ENT_QUOTES, 'UTF-8') ?></div>
                         <?php endif; ?>
                     </td>
                     <td class="text-end font-monospace fw-bold text-nowrap">
@@ -1918,7 +1926,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     value="<?= htmlspecialchars($initialChartTab ?? 'comparison', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="redirect_period" id="addSalesRedirectPeriod" value="<?= htmlspecialchars($selectedForecastMonth, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="redirect_source" id="addSalesRedirectSource" value="<?= htmlspecialchars($effectiveSourceFilter ?? 'forecast', ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="doc_type" id="addSalesDocType" value="history">
+                <input type="hidden" name="doc_type" id="addSalesDocType" value="sales_order">
 
                 <div class="modal-header sales-input-modal-header">
                     <div class="d-flex align-items-center gap-3">
@@ -1941,12 +1949,12 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     <?php endif; ?>
 
                     <div class="sales-input-doc-tabs mb-3" role="tablist" aria-label="Jenis data penjualan">
-                        <button type="button" class="sales-input-doc-tab is-active" data-sales-doc-type="history"
-                            role="tab" aria-selected="true">Penjualan Aktual</button>
+                        <button type="button" class="sales-input-doc-tab is-active" data-sales-doc-type="sales_order"
+                            role="tab" aria-selected="true">Sales Order</button>
                         <button type="button" class="sales-input-doc-tab" data-sales-doc-type="quotation"
                             role="tab" aria-selected="false">Quotation</button>
-                        <button type="button" class="sales-input-doc-tab" data-sales-doc-type="sales_order"
-                            role="tab" aria-selected="false">Sales Order</button>
+                        <button type="button" class="sales-input-doc-tab" data-sales-doc-type="history"
+                            role="tab" aria-selected="false">Penjualan Aktual</button>
                     </div>
 
                     <div class="row g-3 mb-3">
