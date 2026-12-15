@@ -110,6 +110,22 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                         </ul>
                     </div>
                 </div>
+                <?php elseif ($activeSection === 'history'): ?>
+                <div class="sales-forecast-header-actions sales-history-sync-wrap">
+                    <?php if (!empty($_SESSION['bq_last_synced_at'])): ?>
+                    <span class="sales-history-sync-meta" title="Waktu sinkronisasi BigQuery terakhir">
+                        <i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i>
+                        Sinkron: <?= htmlspecialchars((string) $_SESSION['bq_last_synced_at'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                    <?php endif; ?>
+                    <form action="/forecast-sales/sync-bigquery" method="POST" class="d-inline" id="syncBigQueryHistoryForm">
+                        <input type="hidden" name="year" value="<?= (int)$year ?>">
+                        <button type="submit" class="btn sales-history-sync-btn" id="syncBigQueryHistoryBtn">
+                            <i class="fas fa-arrows-rotate me-1" aria-hidden="true"></i>
+                            <span>Sinkronisasi BigQuery</span>
+                        </button>
+                    </form>
+                </div>
                 <?php endif; ?>
             </div>
             <nav class="sales-forecast-tabs" aria-label="Navigasi Sales & Forecast">
@@ -1071,8 +1087,8 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 <div class="card border-0 shadow-sm mb-4 sales-history-unified-card">
     <div class="sales-history-kpi-grid">
         <div class="sales-history-kpi-card is-blue">
-            <div class="sales-history-kpi-label">Total penjualan aktual &middot; <?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?></div>
-            <div class="sales-history-kpi-value">
+            <div class="sales-history-kpi-label" id="bqKpiTotalLabel">Total penjualan aktual &middot; <?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="sales-history-kpi-value" id="bqKpiTotalValue">
                 <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
                     <strong><?= number_format((float)$history_summary['total_sales_tons'], 2, ',', '.') ?></strong>
                     <span>Ton</span>
@@ -1082,8 +1098,8 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             </div>
         </div>
         <div class="sales-history-kpi-card is-amber">
-            <div class="sales-history-kpi-label">Jumlah transaksi &middot; <?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?></div>
-            <div class="sales-history-kpi-value">
+            <div class="sales-history-kpi-label" id="bqKpiTxLabel">Jumlah transaksi &middot; <?= htmlspecialchars($bq_history_period_label, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="sales-history-kpi-value" id="bqKpiTxValue">
                 <?php if ($bq_history_statistics_available && $bq_history_has_data): ?>
                     <strong><?= number_format((int)$history_summary['transaction_count'], 0, ',', '.') ?></strong>
                     <span>transaksi</span>
@@ -1145,7 +1161,6 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
     <section class="sales-history-panel sales-history-table-panel" id="bigquerySalesHistory">
         <div class="sales-history-table-panel-head">
             <h6 class="sales-history-panel-title mb-1">Riwayat penjualan</h6>
-            <p class="small text-muted mb-0">Transaksi per periode, produk, dan pelanggan.</p>
         </div>
         <div class="sales-history-filter-panel">
             <form method="GET" action="/forecast-sales" class="sales-history-filter-grid sales-history-filter-form"
@@ -1185,7 +1200,12 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                                 <button type="button" class="sales-history-calendar-nav" data-calendar-prev
                                     aria-label="Bulan sebelumnya"><i class="fas fa-chevron-left"
                                         aria-hidden="true"></i></button>
-                                <div class="sales-history-calendar-title" data-calendar-title></div>
+                                <div class="sales-history-calendar-selects">
+                                    <select class="sales-history-calendar-select is-month" data-calendar-month
+                                        aria-label="Pilih bulan"></select>
+                                    <select class="sales-history-calendar-select is-year" data-calendar-year
+                                        aria-label="Pilih tahun"></select>
+                                </div>
                                 <button type="button" class="sales-history-calendar-nav" data-calendar-next
                                     aria-label="Bulan berikutnya"><i class="fas fa-chevron-right"
                                         aria-hidden="true"></i></button>
@@ -1231,7 +1251,12 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                                 <button type="button" class="sales-history-calendar-nav" data-calendar-prev
                                     aria-label="Bulan sebelumnya"><i class="fas fa-chevron-left"
                                         aria-hidden="true"></i></button>
-                                <div class="sales-history-calendar-title" data-calendar-title></div>
+                                <div class="sales-history-calendar-selects">
+                                    <select class="sales-history-calendar-select is-month" data-calendar-month
+                                        aria-label="Pilih bulan"></select>
+                                    <select class="sales-history-calendar-select is-year" data-calendar-year
+                                        aria-label="Pilih tahun"></select>
+                                </div>
                                 <button type="button" class="sales-history-calendar-nav" data-calendar-next
                                     aria-label="Bulan berikutnya"><i class="fas fa-chevron-right"
                                         aria-hidden="true"></i></button>
@@ -1444,8 +1469,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     row.dataset.bqHistoryRow = '1';
                     const dateText = String(item.DATA_DATE || '');
                     const dateParts = dateText.split('-');
-                    const period = dateParts.length >= 2 ? `${dateParts[1]}/${dateParts[0]}` :
-                        dateText;
+                    const period = dateParts.length >= 3
+                        ? `${dateParts[2].slice(0, 2)}/${dateParts[1]}/${dateParts[0]}`
+                        : (dateParts.length === 2 ? `${dateParts[1]}/${dateParts[0]}` : dateText);
                     const values = [String((currentPage - 1) * perPage + index + 1), String(item[
                         columns[0]] ?? ''), String(item[columns[1]] ?? ''), period, String(
                         item[columns[3]] ?? ''), String(item[columns[4]] ?? ''), String(
@@ -1474,7 +1500,65 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 next.disabled = currentPage >= lastPage;
                 pagination.hidden = total === 0;
             };
-            const loadHistory = async page => {
+            const kpiTotalLabelEl = document.getElementById('bqKpiTotalLabel');
+            const kpiTotalValueEl = document.getElementById('bqKpiTotalValue');
+            const kpiTxLabelEl = document.getElementById('bqKpiTxLabel');
+            const kpiTxValueEl = document.getElementById('bqKpiTxValue');
+
+            const updateHistoryKpiAndChart = (result) => {
+                if (!result || !result.stats_included) return;
+                const periodLabel = String(result.period_label || '');
+                if (kpiTotalLabelEl && periodLabel) {
+                    kpiTotalLabelEl.textContent = `Total penjualan aktual · ${periodLabel}`;
+                }
+                if (kpiTxLabelEl && periodLabel) {
+                    kpiTxLabelEl.textContent = `Jumlah transaksi · ${periodLabel}`;
+                }
+                const statsOk = Boolean(result.statistics_available && result.has_data && result.summary);
+                if (kpiTotalValueEl) {
+                    kpiTotalValueEl.textContent = '';
+                    if (statsOk) {
+                        const strong = document.createElement('strong');
+                        strong.textContent = Number(result.summary.total_sales_tons || 0).toLocaleString('id-ID', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2
+                        });
+                        const unit = document.createElement('span');
+                        unit.textContent = 'Ton';
+                        kpiTotalValueEl.append(strong, document.createTextNode(' '), unit);
+                    } else {
+                        const muted = document.createElement('span');
+                        muted.className = 'text-muted';
+                        muted.textContent = 'Tidak tersedia';
+                        kpiTotalValueEl.appendChild(muted);
+                    }
+                }
+                if (kpiTxValueEl) {
+                    kpiTxValueEl.textContent = '';
+                    if (statsOk) {
+                        const strong = document.createElement('strong');
+                        strong.textContent = Math.round(Number(result.summary.transaction_count || 0)).toLocaleString('id-ID');
+                        const unit = document.createElement('span');
+                        unit.textContent = 'transaksi';
+                        kpiTxValueEl.append(strong, document.createTextNode(' '), unit);
+                    } else {
+                        const muted = document.createElement('span');
+                        muted.className = 'text-muted';
+                        muted.textContent = 'Tidak tersedia';
+                        kpiTxValueEl.appendChild(muted);
+                    }
+                }
+                if (typeof window.__updateSalesHistoryChart === 'function') {
+                    window.__updateSalesHistoryChart(
+                        Array.isArray(result.month_labels) ? result.month_labels : [],
+                        Array.isArray(result.month_totals) ? result.month_totals : [],
+                        Boolean(result.statistics_available),
+                        Boolean(result.has_data)
+                    );
+                }
+            };
+
+            const loadHistory = async (page, includeStats = false) => {
                 activeRequest?.abort();
                 activeRequest = new AbortController();
                 const params = new URLSearchParams({
@@ -1488,6 +1572,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     bq_per_page: String(perPage),
                     bq_page: String(page),
                 });
+                if (includeStats) {
+                    params.set('include_stats', '1');
+                }
                 body.setAttribute('aria-busy', 'true');
                 try {
                     const response = await fetch(`/forecast-sales?${params.toString()}`, {
@@ -1508,8 +1595,22 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                         showMessage(result.error);
                     } else {
                         renderRows(Array.isArray(result.rows) ? result.rows : []);
+                        updateHistoryKpiAndChart(result);
                     }
                     updatePagination();
+                    if (includeStats) {
+                        try {
+                            const nextUrl = new URL(window.location.href);
+                            nextUrl.searchParams.set('section', 'history');
+                            if (startDateInput.value) nextUrl.searchParams.set('bq_start_date', startDateInput.value);
+                            else nextUrl.searchParams.delete('bq_start_date');
+                            if (endDateInput.value) nextUrl.searchParams.set('bq_end_date', endDateInput.value);
+                            else nextUrl.searchParams.delete('bq_end_date');
+                            window.history.replaceState(null, '', `${nextUrl.pathname}${nextUrl.search}`);
+                        } catch (_) {
+                            // Ignore URL sync errors
+                        }
+                    }
                 } catch (error) {
                     if (error.name !== 'AbortError') showMessage(error.message ||
                         'Terjadi kendala saat memuat data.');
@@ -1518,26 +1619,43 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 }
             };
 
+            let suppressDateAutoLoad = false;
             form.addEventListener('submit', event => {
                 event.preventDefault();
-                loadHistory(1);
+                loadHistory(1, true);
             });
             searchInput.addEventListener('input', () => {
                 window.clearTimeout(searchTimer);
-                searchTimer = window.setTimeout(() => loadHistory(1), 450);
+                searchTimer = window.setTimeout(() => loadHistory(1, false), 450);
             });
-            startDateInput.addEventListener('change', () => loadHistory(1));
-            endDateInput.addEventListener('change', () => loadHistory(1));
+            startDateInput.addEventListener('change', () => {
+                if (!suppressDateAutoLoad) loadHistory(1, true);
+            });
+            endDateInput.addEventListener('change', () => {
+                if (!suppressDateAutoLoad) loadHistory(1, true);
+            });
             const resetBtn = document.getElementById('bigquerySalesResetBtn');
             if (resetBtn) {
                 resetBtn.addEventListener('click', () => {
+                    suppressDateAutoLoad = true;
                     searchInput.value = '';
                     sortInput.value = '';
                     startDateInput.value = startDateInput.dataset.defaultValue || startDateInput.min || '';
                     endDateInput.value = endDateInput.dataset.defaultValue || endDateInput.max || '';
                     startDateInput.dispatchEvent(new Event('change', { bubbles: true }));
                     endDateInput.dispatchEvent(new Event('change', { bubbles: true }));
-                    loadHistory(1);
+                    suppressDateAutoLoad = false;
+                    loadHistory(1, true);
+                });
+            }
+            const syncForm = document.getElementById('syncBigQueryHistoryForm');
+            const syncBtn = document.getElementById('syncBigQueryHistoryBtn');
+            if (syncForm && syncBtn) {
+                syncForm.addEventListener('submit', () => {
+                    syncBtn.disabled = true;
+                    syncBtn.classList.add('is-syncing');
+                    const labelEl = syncBtn.querySelector('span');
+                    if (labelEl) labelEl.textContent = 'Menyinkronkan...';
                 });
             }
             pageSizeSelect.addEventListener('change', () => {
@@ -1569,7 +1687,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                             data-bq-history-sort="product" data-sort-type="text" aria-haspopup="true"
                             aria-expanded="false">Nama Produk <i class="fas fa-caret-down small text-secondary"
                                 aria-hidden="true"></i></button></th>
-                    <th class="text-nowrap">Periode Penjualan</th>
+                    <th class="text-nowrap">Tanggal Penjualan</th>
                     <th class="text-nowrap">Kode Pelanggan</th>
                     <th aria-sort="none"><button type="button"
                             class="btn btn-link p-0 text-decoration-none text-dark fw-semibold"
@@ -1614,7 +1732,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                         $bqPeriodTimestamp = strtotime((string) ($bqRow['DATA_DATE'] ?? ''));
                         $bqPeriodLabel = $bqPeriodTimestamp === false
                             ? (string) ($bqRow['DATA_DATE'] ?? '')
-                            : date('m/Y', $bqPeriodTimestamp);
+                            : date('d/m/Y', $bqPeriodTimestamp);
                         ?>
                 <tr data-bq-history-row="1">
                     <td class="text-center text-muted"><?= $bqFirstRow + $bqRowIndex ?></td>
@@ -1636,7 +1754,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
         <div class="finish-product-page-size">
             <label for="bigquerySalesHistoryPageSize">Tampilkan</label>
             <select id="bigquerySalesHistoryPageSize" aria-label="Jumlah baris riwayat per halaman">
-                <?php foreach ([50, 100, 150] as $historyPageSize): ?>
+                <?php foreach ([50, 100, 150, 500, 1000] as $historyPageSize): ?>
                 <option value="<?= $historyPageSize ?>" <?= (int) $bq_history_per_page === $historyPageSize ? 'selected' : '' ?>><?= $historyPageSize ?></option>
                 <?php endforeach; ?>
             </select>
@@ -2277,10 +2395,10 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             month: 'short',
             year: 'numeric'
         });
-        const monthDate = new Intl.DateTimeFormat('id-ID', {
-            month: 'long',
-            year: 'numeric'
-        });
+        const monthNamesFull = [
+            'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+        ];
         let activePicker = null;
 
         const pickerParts = picker => ({
@@ -2288,7 +2406,8 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             trigger: picker.querySelector('[data-date-trigger]'),
             display: picker.querySelector('[data-date-display]'),
             calendar: picker.querySelector('[data-date-calendar]'),
-            title: picker.querySelector('[data-calendar-title]'),
+            monthSelect: picker.querySelector('[data-calendar-month]'),
+            yearSelect: picker.querySelector('[data-calendar-year]'),
             days: picker.querySelector('[data-calendar-days]'),
             previous: picker.querySelector('[data-calendar-prev]'),
             next: picker.querySelector('[data-calendar-next]'),
@@ -2328,11 +2447,48 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             const value = parts.input.value;
             const minDate = parts.input.min;
             const maxDate = parts.input.max;
+            const startInputVal = document.getElementById('bigquerySalesStartDate')?.value || '';
+            const endInputVal = document.getElementById('bigquerySalesEndDate')?.value || '';
+            const hasActiveRange = Boolean(startInputVal && endInputVal && startInputVal <= endInputVal);
+            const minDateValue = picker.dataset.rangeMin || '';
+            const maxDateValue = picker.dataset.rangeMax || '';
+            const minDateParsed = parseDate(minDateValue);
+            const maxDateParsed = parseDate(maxDateValue);
+            const minMonth = minDateParsed ? minDateParsed.getFullYear() * 12 + minDateParsed.getMonth() : null;
+            const maxMonth = maxDateParsed ? maxDateParsed.getFullYear() * 12 + maxDateParsed.getMonth() : null;
+
+            if (parts.yearSelect) {
+                const startYear = minDateParsed ? Math.min(minDateParsed.getFullYear(), picker.viewYear) : picker.viewYear - 5;
+                const endYear = maxDateParsed ? Math.max(maxDateParsed.getFullYear(), picker.viewYear) : picker.viewYear + 5;
+                parts.yearSelect.replaceChildren();
+                for (let yr = startYear; yr <= endYear; yr++) {
+                    const opt = document.createElement('option');
+                    opt.value = String(yr);
+                    opt.textContent = String(yr);
+                    if (yr === picker.viewYear) opt.selected = true;
+                    parts.yearSelect.appendChild(opt);
+                }
+            }
+
+            if (parts.monthSelect) {
+                parts.monthSelect.replaceChildren();
+                monthNamesFull.forEach((label, mIdx) => {
+                    const opt = document.createElement('option');
+                    opt.value = String(mIdx);
+                    opt.textContent = label;
+                    const monthIndex = picker.viewYear * 12 + mIdx;
+                    if ((minMonth !== null && monthIndex < minMonth) || (maxMonth !== null && monthIndex > maxMonth)) {
+                        opt.disabled = true;
+                    }
+                    if (mIdx === picker.viewMonth) opt.selected = true;
+                    parts.monthSelect.appendChild(opt);
+                });
+            }
+
             const firstOfMonth = new Date(picker.viewYear, picker.viewMonth, 1);
             const leadingDays = (firstOfMonth.getDay() + 6) % 7;
             const daysInMonth = new Date(picker.viewYear, picker.viewMonth + 1, 0).getDate();
             const cellCount = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
-            parts.title.textContent = monthDate.format(firstOfMonth);
             parts.days.replaceChildren();
 
             for (let index = 0; index < cellCount; index++) {
@@ -2347,6 +2503,15 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 dayButton.disabled = !allowed(isoDate, minDate, maxDate);
 
                 if (date.getMonth() !== picker.viewMonth) dayButton.classList.add('is-outside-month');
+                if (hasActiveRange) {
+                    if (isoDate > startInputVal && isoDate < endInputVal) {
+                        dayButton.classList.add('is-in-range');
+                    } else if (isoDate === startInputVal && startInputVal < endInputVal) {
+                        dayButton.classList.add('is-range-start');
+                    } else if (isoDate === endInputVal && startInputVal < endInputVal) {
+                        dayButton.classList.add('is-range-end');
+                    }
+                }
                 if (isoDate === value) dayButton.classList.add('is-selected');
                 if (isoDate === toIsoDate(new Date())) dayButton.classList.add('is-today');
                 dayButton.addEventListener('click', () => {
@@ -2362,17 +2527,11 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 parts.days.appendChild(dayButton);
             }
 
-            const minDateValue = picker.dataset.rangeMin || '';
-            const maxDateValue = picker.dataset.rangeMax || '';
-            const minDateParsed = parseDate(minDateValue);
-            const maxDateParsed = parseDate(maxDateValue);
             const hasAvailableRange = Boolean(minDateParsed && maxDateParsed);
             parts.range.classList.toggle('has-range', hasAvailableRange);
             parts.range.textContent = hasAvailableRange ?
-                `Rentang data ${shortDate.format(minDateParsed)} – ${shortDate.format(maxDateParsed)}` :
+                `${shortDate.format(minDateParsed)} – ${shortDate.format(maxDateParsed)}` :
                 'Rentang data belum tersedia';
-            const minMonth = minDateParsed ? minDateParsed.getFullYear() * 12 + minDateParsed.getMonth() : null;
-            const maxMonth = maxDateParsed ? maxDateParsed.getFullYear() * 12 + maxDateParsed.getMonth() : null;
             const viewMonth = picker.viewYear * 12 + picker.viewMonth;
             parts.previous.disabled = minMonth !== null && viewMonth <= minMonth;
             parts.next.disabled = maxMonth !== null && viewMonth >= maxMonth;
@@ -2441,6 +2600,32 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 }
                 renderCalendar(picker);
             });
+            if (parts.monthSelect) {
+                parts.monthSelect.addEventListener('change', () => {
+                    const nextMonth = Number(parts.monthSelect.value);
+                    if (Number.isInteger(nextMonth) && nextMonth >= 0 && nextMonth <= 11) {
+                        picker.viewMonth = nextMonth;
+                        renderCalendar(picker);
+                    }
+                });
+            }
+            if (parts.yearSelect) {
+                parts.yearSelect.addEventListener('change', () => {
+                    const nextYear = Number(parts.yearSelect.value);
+                    if (!Number.isInteger(nextYear)) return;
+                    picker.viewYear = nextYear;
+                    const minParsed = parseDate(picker.dataset.rangeMin || '');
+                    const maxParsed = parseDate(picker.dataset.rangeMax || '');
+                    const minAbs = minParsed ? minParsed.getFullYear() * 12 + minParsed.getMonth() : null;
+                    const maxAbs = maxParsed ? maxParsed.getFullYear() * 12 + maxParsed.getMonth() : null;
+                    let targetAbs = picker.viewYear * 12 + picker.viewMonth;
+                    if (minAbs !== null && targetAbs < minAbs) targetAbs = minAbs;
+                    if (maxAbs !== null && targetAbs > maxAbs) targetAbs = maxAbs;
+                    picker.viewYear = Math.floor(targetAbs / 12);
+                    picker.viewMonth = targetAbs % 12;
+                    renderCalendar(picker);
+                });
+            }
             parts.clear.addEventListener('click', () => {
                 input.value = '';
                 input.required = false;
@@ -2564,13 +2749,18 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 January: 'Jan', February: 'Feb', March: 'Mar', May: 'Mei',
                 June: 'Jun', July: 'Jul', August: 'Agu', October: 'Okt', December: 'Des'
             };
-            const maxHistoryValue = Math.max(...historyValues, 0);
-            const peakIndex = historyValues.indexOf(maxHistoryValue);
+            let currentHistoryLabels = historyLabels.slice();
+            let currentHistoryValues = historyValues.slice();
+            let maxHistoryValue = Math.max(...currentHistoryValues, 0);
+            let peakIndex = currentHistoryValues.indexOf(maxHistoryValue);
             const formatTonValue = (val) => Number(val || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
             const updateHistoryCaption = (idx) => {
-                if (!historyCaptionEl || idx === -1 || historyLabels[idx] === undefined) return;
-                const labelText = String(historyLabels[idx]);
-                const valText = formatTonValue(historyValues[idx]);
+                if (!historyCaptionEl || idx === -1 || currentHistoryLabels[idx] === undefined) {
+                    if (historyCaptionEl) historyCaptionEl.hidden = true;
+                    return;
+                }
+                const labelText = String(currentHistoryLabels[idx]);
+                const valText = formatTonValue(currentHistoryValues[idx]);
                 historyCaptionEl.textContent = '';
                 const strongEl = document.createElement('strong');
                 strongEl.textContent = labelText;
@@ -2594,13 +2784,13 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 return grad;
             };
 
-            new Chart(historyChart, {
+            const historyChartInstance = new Chart(historyChart, {
                 type: 'bar',
                 data: {
-                    labels: historyLabels,
+                    labels: currentHistoryLabels,
                     datasets: [{
                         label: 'Penjualan Aktual (Ton)',
-                        data: historyValues,
+                        data: currentHistoryValues,
                         backgroundColor: barColors,
                         hoverBackgroundColor: '#1d4ed8',
                         borderWidth: 0,
@@ -2641,7 +2831,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                                 color: '#64748b',
                                 font: { size: 11 },
                                 callback: function (value) {
-                                    const raw = this.getLabelForValue ? this.getLabelForValue(value) : historyLabels[value];
+                                    const raw = this.getLabelForValue ? this.getLabelForValue(value) : currentHistoryLabels[value];
                                     const parts = String(raw || '').trim().split(/\s+/);
                                     if (parts.length === 2 && /^\d{4}$/.test(parts[1])) {
                                         const mShort = historyMonthShortMap[parts[0]] || parts[0].slice(0, 3);
@@ -2671,6 +2861,35 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             if (peakIndex !== -1) {
                 updateHistoryCaption(peakIndex);
             }
+            window.__updateSalesHistoryChart = (nextLabels, nextValues, statsAvailable, hasData) => {
+                const valid = Boolean(
+                    statsAvailable &&
+                    hasData &&
+                    Array.isArray(nextLabels) &&
+                    Array.isArray(nextValues) &&
+                    nextLabels.length > 0 &&
+                    nextLabels.length === nextValues.length
+                );
+                if (!valid) {
+                    if (historyStatus) {
+                        historyStatus.textContent = 'Tidak ada data grafik pada rentang tanggal yang dipilih.';
+                        historyStatus.hidden = false;
+                    }
+                    historyChart.hidden = true;
+                    if (historyCaptionEl) historyCaptionEl.hidden = true;
+                    return;
+                }
+                if (historyStatus) historyStatus.hidden = true;
+                historyChart.hidden = false;
+                currentHistoryLabels = nextLabels.map(String);
+                currentHistoryValues = nextValues.map((v) => Number(v) || 0);
+                maxHistoryValue = Math.max(...currentHistoryValues, 0);
+                peakIndex = currentHistoryValues.indexOf(maxHistoryValue);
+                historyChartInstance.data.labels = currentHistoryLabels;
+                historyChartInstance.data.datasets[0].data = currentHistoryValues;
+                historyChartInstance.update();
+                updateHistoryCaption(peakIndex);
+            };
             console.info(
                 `${historyLogPrefix} stage=initialized labels=${historyLabels.length} dataset_values=${historyValues.length}`
             );

@@ -223,6 +223,7 @@ try {
         $search = isset($_GET['search']) && is_string($_GET['search']) ? $_GET['search'] : null;
         $page = isset($_GET['page']) && is_scalar($_GET['page']) ? (int) $_GET['page'] : null;
         if ($section === 'history' && ($_GET['ajax'] ?? '') === 'history-data') {
+            $includeStats = ($_GET['include_stats'] ?? '') === '1';
             $historyData = SalesHistoryController::index(
                 isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
                 isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
@@ -232,17 +233,28 @@ try {
                 bin2hex(random_bytes(8)),
                 isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null,
                 isset($_GET['bq_per_page']) && is_scalar($_GET['bq_per_page']) ? (int) $_GET['bq_per_page'] : null,
-                true
+                true,
+                $includeStats
             );
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode([
+            $payload = [
                 'rows' => $historyData['bq_history_rows'],
                 'total' => $historyData['bq_history_total'],
                 'page' => $historyData['bq_history_page'],
                 'per_page' => $historyData['bq_history_per_page'],
                 'last_page' => $historyData['bq_history_last_page'],
                 'error' => $historyData['bq_history_error'],
-            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                'stats_included' => $includeStats,
+            ];
+            if ($includeStats) {
+                $payload['summary'] = $historyData['history_summary'] ?? null;
+                $payload['period_label'] = $historyData['bq_history_period_label'] ?? '';
+                $payload['month_labels'] = $historyData['bq_history_month_labels'] ?? [];
+                $payload['month_totals'] = $historyData['bq_history_month_totals'] ?? [];
+                $payload['statistics_available'] = ! empty($historyData['bq_history_statistics_available']);
+                $payload['has_data'] = ! empty($historyData['bq_history_has_data']);
+            }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             exit;
         }
         $data = SalesForecastController::index(
@@ -291,6 +303,30 @@ try {
             ));
         }
         echo $html;
+        exit;
+    }
+
+    if ($uri === '/forecast-sales/sync-bigquery' && $method === 'POST') {
+        $yr = (int) ($_POST['year'] ?? date('Y'));
+        try {
+            $syncResult = SalesHistoryController::sync(null, (int) ($_SESSION['user_id'] ?? 0));
+            $_SESSION['bq_last_synced_at'] = $syncResult['synced_at'];
+            $startFormatted = date('d M Y', strtotime($syncResult['start_date']));
+            $endFormatted = date('d M Y', strtotime($syncResult['end_date']));
+            $txFormatted = number_format((int) $syncResult['transaction_count'], 0, ',', '.');
+            $_SESSION['flash_success'] = "Sinkronisasi BigQuery berhasil! Data terbaru tersedia dari {$startFormatted} sampai {$endFormatted} ({$txFormatted} transaksi).";
+            $redirectQuery = [
+                'section' => 'history',
+                'year' => $yr,
+                'bq_start_date' => $syncResult['start_date'],
+                'bq_end_date' => $syncResult['end_date'],
+            ];
+            header('Location: /forecast-sales?'.http_build_query($redirectQuery));
+        } catch (Throwable $e) {
+            error_log('Sinkronisasi BigQuery gagal: '.$e->getMessage());
+            $_SESSION['flash_error'] = 'Sinkronisasi BigQuery gagal: '.$e->getMessage();
+            header('Location: /forecast-sales?'.http_build_query(['section' => 'history', 'year' => $yr]));
+        }
         exit;
     }
 

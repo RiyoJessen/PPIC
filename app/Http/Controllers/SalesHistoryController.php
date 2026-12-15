@@ -24,6 +24,8 @@ class SalesHistoryController extends Controller
         'revenue-desc',
     ];
 
+    public const MIN_START_DATE = '2025-09-01';
+
     private const DEFAULT_START_DATE = '2025-09-01';
 
     private const DEFAULT_END_DATE = '2026-09-30';
@@ -52,7 +54,8 @@ class SalesHistoryController extends Controller
         ?string $diagnosticId = null,
         ?string $sort = null,
         ?int $requestedPerPage = null,
-        bool $rowsOnly = false
+        bool $rowsOnly = false,
+        bool $includeStats = false
     ): array {
         $diagnosticId = $diagnosticId !== null && preg_match('/^[a-f0-9]{16}$/i', $diagnosticId)
             ? $diagnosticId
@@ -67,7 +70,7 @@ class SalesHistoryController extends Controller
 
         $search = substr(trim((string) $search), 0, 100);
         $page = max(1, $page ?? 1);
-        $perPage = in_array($requestedPerPage, [50, 100, 150], true) ? $requestedPerPage : self::PER_PAGE;
+        $perPage = in_array($requestedPerPage, [50, 100, 150, 500, 1000], true) ? $requestedPerPage : self::PER_PAGE;
         $selectedStartDate = $requestedStartDate ?? '';
         $selectedEndDate = $requestedEndDate ?? '';
 
@@ -77,11 +80,13 @@ class SalesHistoryController extends Controller
             $availableStartDate = $selectedStartDate;
             $availableEndDate = $selectedEndDate;
             if ($rowsOnly) {
-                $selectedStartDate = $requestedStartDate ?? self::DEFAULT_START_DATE;
-                $selectedEndDate = $requestedEndDate ?? self::DEFAULT_END_DATE;
+                $selectedStartDate = max(self::MIN_START_DATE, $requestedStartDate ?? self::DEFAULT_START_DATE);
+                $selectedEndDate = $requestedEndDate !== null
+                    ? max($selectedStartDate, $requestedEndDate)
+                    : '';
             } else {
                 $stage = 'date_range';
-                $availableRange = $service->getSalesHistoryDateRange($diagnosticId);
+                $availableRange = $service->getSalesHistoryDateRange($diagnosticId, self::MIN_START_DATE);
                 $availableStartDate = $availableRange['start_date'] ?? null;
                 $availableEndDate = $availableRange['end_date'] ?? null;
 
@@ -94,24 +99,27 @@ class SalesHistoryController extends Controller
                     return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort, $perPage);
                 }
 
-                $selectedStartDate = max(
-                    $availableStartDate,
-                    min($requestedStartDate ?? self::DEFAULT_START_DATE, $availableEndDate)
-                );
-                $selectedEndDate = max(
-                    $availableStartDate,
-                    min($requestedEndDate ?? self::DEFAULT_END_DATE, $availableEndDate)
-                );
+                $availableStartDate = max(self::MIN_START_DATE, (string) $availableStartDate);
+                $availableEndDate = max($availableStartDate, (string) $availableEndDate);
+
+                $selectedStartDate = $requestedStartDate !== null
+                    ? max($availableStartDate, min($requestedStartDate, $availableEndDate))
+                    : $availableStartDate;
+                $selectedEndDate = $requestedEndDate !== null
+                    ? max($selectedStartDate, min($requestedEndDate, $availableEndDate))
+                    : $availableEndDate;
             }
             $filters = [
                 'start_date' => $selectedStartDate,
-                'end_date' => $selectedEndDate,
             ];
+            if ($selectedEndDate !== '') {
+                $filters['end_date'] = $selectedEndDate;
+            }
 
             $summary = null;
             $monthLabels = [];
             $monthlyActualTotals = [];
-            if (! $rowsOnly) {
+            if (! $rowsOnly || $includeStats) {
             $stage = 'statistics';
             $statisticsRows = $service->getSalesHistoryStatistics($filters, $diagnosticId);
             $summary = null;
@@ -144,8 +152,18 @@ class SalesHistoryController extends Controller
             $monthLabels = [];
             $monthlyActualTotals = [];
             $zeroFilledMonths = 0;
+            $lastMonthlyKey = $monthlyTotals !== [] ? (string) array_key_last($monthlyTotals) : null;
+            $effectiveEndDate = $selectedEndDate !== ''
+                ? $selectedEndDate
+                : ($lastMonthlyKey !== null ? $lastMonthlyKey.'-01' : $selectedStartDate);
+            if ($selectedEndDate === '' && $effectiveEndDate !== '') {
+                $selectedEndDate = $effectiveEndDate;
+            }
             $firstMonth = new \DateTimeImmutable(substr($selectedStartDate, 0, 7).'-01');
-            $lastMonth = new \DateTimeImmutable(substr($selectedEndDate, 0, 7).'-01');
+            $lastMonth = new \DateTimeImmutable(substr($effectiveEndDate, 0, 7).'-01');
+            if ($lastMonth < $firstMonth) {
+                $lastMonth = $firstMonth;
+            }
             for ($month = $firstMonth; $month <= $lastMonth; $month = $month->modify('+1 month')) {
                 $period = $month->format('Y-m');
                 $monthLabels[] = self::formatMonth($period);
@@ -271,6 +289,71 @@ class SalesHistoryController extends Controller
                 $perPage
             );
         }
+    }
+
+    public static function sync(?BigQueryService $service = null, int $userId = 0): array
+    {
+        $service = $service ?? new BigQueryService;
+        $clearedCacheFiles = $service->clearSalesHistoryAggregateCache();
+        $service->setBypassQueryCache(true);
+
+        $availableRange = $service->getSalesHistoryDateRange(null, self::MIN_START_DATE);
+        $rawStart = (string) ($availableRange['start_date'] ?? '');
+        $rawEnd = (string) ($availableRange['end_date'] ?? '');
+
+        if ($rawStart === '' || $rawEnd === '') {
+            throw new \RuntimeException('Tidak ditemukan data penjualan mulai 1 September 2025 di BigQuery.');
+        }
+
+        $startDate = max(self::MIN_START_DATE, $rawStart);
+        $endDate = max($startDate, $rawEnd);
+
+        $statisticsRows = $service->getSalesHistoryStatistics([
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ]);
+
+        $totalTons = 0.0;
+        $transactionCount = 0;
+        foreach ($statisticsRows as $row) {
+            if (($row['period'] ?? '') === '__TOTAL__') {
+                $totalTons = (float) ($row['total_sales_tons'] ?? 0);
+                $transactionCount = (int) ($row['transaction_count'] ?? 0);
+                break;
+            }
+        }
+
+        $syncedAt = date('d M Y, H:i');
+        if ($userId > 0) {
+            try {
+                \App\Database\Database::insert('audit_logs', [
+                    'user_id' => $userId,
+                    'action' => 'SYNC_BIGQUERY_SALES_HISTORY',
+                    'module' => 'Forecast Sales',
+                    'description' => sprintf(
+                        'Sinkronisasi BigQuery selesai (%s s/d %s, %d transaksi, %.2f Ton, %d cache dibersihkan).',
+                        $startDate,
+                        $endDate,
+                        $transactionCount,
+                        $totalTons,
+                        $clearedCacheFiles
+                    ),
+                    'ip_address' => '127.0.0.1',
+                    'created_at' => date('Y-m-d H:i:s'),
+                ]);
+            } catch (\Throwable $e) {
+                error_log('Gagal mencatat audit log sinkronisasi BigQuery: '.$e->getMessage());
+            }
+        }
+
+        return [
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'total_sales_tons' => $totalTons,
+            'transaction_count' => $transactionCount,
+            'cleared_cache_files' => $clearedCacheFiles,
+            'synced_at' => $syncedAt,
+        ];
     }
 
     private static function validateDate(?string $date, string $label): ?string

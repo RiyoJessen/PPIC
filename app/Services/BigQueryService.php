@@ -16,6 +16,8 @@ class BigQueryService
 
     private const QUERY_MAX_ATTEMPTS = 3;
 
+    private bool $bypassQueryCache = false;
+
     private const QUERY_RETRY_BASE_DELAY_MS = 250;
 
     private const RETRYABLE_CURL_ERROR_CODES = [5, 6, 7, 35, 52, 55, 56, 92];
@@ -78,8 +80,8 @@ class BigQueryService
         // Membuat Guzzle Client dengan verifikasi SSL aktif.
         $httpClient = new Client([
             'verify' => $caBundle,
-            'connect_timeout' => 5,
-            'timeout' => 15,
+            'connect_timeout' => 20,
+            'timeout' => 120,
         ]);
 
         // Membuat HTTP handler menggunakan Guzzle Client.
@@ -93,6 +95,29 @@ class BigQueryService
             'authHttpHandler' => $httpHandler,
         ]);
 
+    }
+
+    public function setBypassQueryCache(bool $bypass): void
+    {
+        $this->bypassQueryCache = $bypass;
+    }
+
+    public function clearSalesHistoryAggregateCache(): int
+    {
+        $cacheDirectory = dirname(__DIR__, 2).DIRECTORY_SEPARATOR
+            .'storage'.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'
+            .DIRECTORY_SEPARATOR.'sales-history';
+        if (! is_dir($cacheDirectory)) {
+            return 0;
+        }
+        $deleted = 0;
+        foreach (glob($cacheDirectory.DIRECTORY_SEPARATOR.'*.json') ?: [] as $filePath) {
+            if (is_file($filePath) && @unlink($filePath)) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
     }
 
     // =========================================================
@@ -113,7 +138,7 @@ class BigQueryService
             // Reuse the generated BigQuery request ID for every retry attempt.
             $queryJobConfig = $this->client->query($sql);
             $queryJobConfig->useLegacySql(false);
-            $queryJobConfig->useQueryCache(true);
+            $queryJobConfig->useQueryCache(! $this->bypassQueryCache);
 
             if (! empty($params)) {
                 $queryJobConfig->parameters($params);
@@ -260,13 +285,20 @@ class BigQueryService
         return false;
     }
 
-    public function getSalesHistoryDateRange(?string $diagnosticId = null): array
+    public function getSalesHistoryDateRange(?string $diagnosticId = null, ?string $minStartDate = null): array
     {
+        $whereClause = '';
+        $params = [];
+        if ($minStartDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $minStartDate) === 1) {
+            $whereClause = ' WHERE DATA_DATE >= CAST(@min_start_date AS DATE)';
+            $params['min_start_date'] = $minStartDate;
+        }
+
         $rows = $this->query('
             SELECT
                 CAST(MIN(DATA_DATE) AS STRING) AS start_date,
                 CAST(MAX(DATA_DATE) AS STRING) AS end_date
-            FROM '.self::BQ_TABLE, [], self::diagnosticOperation('sales_history_date_range', $diagnosticId));
+            FROM '.self::BQ_TABLE.$whereClause, $params, self::diagnosticOperation('sales_history_date_range', $diagnosticId));
 
         return [
             'start_date' => $rows[0]['start_date'] ?? null,
@@ -540,7 +572,7 @@ class BigQueryService
     ): array
     {
         [$whereClause, $params] = $this->buildSalesHistoryConditions($filters);
-        $limit = max(1, min($limit, 200));
+        $limit = max(1, min($limit, 1000));
         $offset = max(0, $offset);
         $defaultOrder = '
                 DATA_DATE DESC,
