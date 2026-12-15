@@ -1,6 +1,6 @@
 @php
 $activeSection = $_GET['section'] ?? 'needs';
-if (!in_array($activeSection, ['needs', 'history'], true)) {
+if (!in_array($activeSection, ['needs', 'availability', 'history'], true)) {
 $activeSection = 'needs';
 }
 $pageTitle = 'Pusat Kebutuhan & Forecast PPIC';
@@ -68,14 +68,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 </div>
                 <?php if ($activeSection === 'needs'): ?>
                 <div class="sales-forecast-header-actions">
-                    <form action="/forecast-sales/generate" method="POST" class="d-inline">
-                        <input type="hidden" name="forecast_year" value="<?= (int)$year ?>">
-                        <input type="hidden" name="redirect_section" value="needs">
-                        <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
-                        <button type="submit" class="btn sales-forecast-generate-btn">
-                            Generate forecast <?= (int)$year ?>
-                        </button>
-                    </form>
+                    <button type="button" class="btn sales-forecast-generate-btn" data-bs-toggle="modal" data-bs-target="#modalGenerateForecast">
+                        Generate forecast <?= (int)$year ?>
+                    </button>
                     <div class="dropdown">
                         <button type="button" class="btn sales-forecast-aksi-btn dropdown-toggle" id="salesForecastAksiToggle"
                             data-bs-toggle="dropdown" aria-expanded="false">
@@ -99,13 +94,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                             </li>
                             <li><hr class="dropdown-divider my-1"></li>
                             <li>
-                                <form action="/forecast-sales/delete-all" method="POST" id="deleteAllSalesForecastForm">
-                                    <input type="hidden" name="year" value="<?= (int)$year ?>">
-                                    <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
-                                    <button type="submit" class="dropdown-item text-danger">
-                                        Hapus semua data
-                                    </button>
-                                </form>
+                                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteSalesForecast">
+                                    Hapus data
+                                </button>
                             </li>
                         </ul>
                     </div>
@@ -133,6 +124,10 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     <?= $activeSection === 'needs' ? 'aria-current="page"' : '' ?>>
                     Kebutuhan &amp; Forecast
                 </a>
+                <a href="/forecast-sales?section=availability&year=<?= (int)$year ?>"
+                    class="btn sales-forecast-tab <?= $activeSection === 'availability' ? 'is-active' : '' ?>" <?= $activeSection === 'availability' ? 'aria-current="page"' : '' ?>>
+                    Ketersediaan Finish Good
+                </a>
                 <a href="/forecast-sales?section=history&year=<?= (int)$year ?>"
                     class="btn sales-forecast-tab <?= $activeSection === 'history' ? 'is-active' : '' ?>" <?= $activeSection === 'history' ? 'aria-current="page"' : '' ?>>
                     Riwayat Penjualan
@@ -142,6 +137,12 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
     </div>
 
 </div>
+
+<?php if ($activeSection === 'availability'): ?>
+@include('sales.partials.fg_availability')
+@include('layouts.footer')
+<?php return; ?>
+<?php endif; ?>
 
 <?php if ($activeSection === 'needs'): ?>
 <div class="modal fade" id="modalBulkForecast" tabindex="-1" aria-labelledby="modalBulkForecastLabel"
@@ -2174,6 +2175,378 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
         fileInput.value = '';
         setFile(null);
     });
+})();
+</script>
+
+<!-- Modal Hapus Data Forecast / Sales per Bulan atau Tahun -->
+<div class="modal fade" id="modalDeleteSalesForecast" tabindex="-1" aria-labelledby="modalDeleteSalesForecastLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered raw-modal-dialog is-sm">
+        <div class="modal-content raw-modal-content">
+            <form action="/forecast-sales/delete-period" method="POST" id="deletePeriodSalesForecastForm" class="raw-modal-form">
+                <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="delete_target" id="deletePeriodTarget" value="both">
+                <input type="hidden" name="delete_scope" id="deletePeriodScope" value="months">
+
+                <div class="raw-modal-header">
+                    <div class="raw-modal-icon is-red" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="raw-modal-title" id="modalDeleteSalesForecastLabel">Hapus Data Forecast &amp; Sales</h2>
+                        <p class="raw-modal-subtitle">Pilih bulan atau satu tahun penuh agar data di periode lain tetap aman.</p>
+                    </div>
+                </div>
+
+                <div class="raw-modal-body">
+                    <div class="raw-modal-field">
+                        <label>Jenis data yang dihapus</label>
+                        <div class="sf-del-targets" role="tablist" aria-label="Jenis data yang dihapus">
+                            <button type="button" class="sf-del-target is-active" data-del-target="both" role="tab" aria-selected="true">Forecast &amp; Sales</button>
+                            <button type="button" class="sf-del-target" data-del-target="forecast" role="tab" aria-selected="false">Forecast saja</button>
+                            <button type="button" class="sf-del-target" data-del-target="sales" role="tab" aria-selected="false">Kebutuhan Sales</button>
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-g2">
+                        <div class="raw-modal-field">
+                            <label for="deletePeriodYear">Tahun</label>
+                            <div class="raw-modal-in">
+                                <input type="number" id="deletePeriodYear" name="delete_year" class="raw-modal-input"
+                                    min="2000" max="2100" value="<?= (int) $year ?>" required>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label>Cakupan penghapusan</label>
+                            <div class="sf-del-scopes" role="radiogroup" aria-label="Cakupan penghapusan">
+                                <button type="button" class="sf-del-scope is-active" data-del-scope="months" role="radio" aria-checked="true">Pilih bulan</button>
+                                <button type="button" class="sf-del-scope" data-del-scope="year" role="radio" aria-checked="false">1 tahun penuh</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-field" id="deletePeriodMonthsWrap">
+                        <div class="sf-del-months-head">
+                            <label class="mb-0">Pilih bulan yang ingin dihapus</label>
+                            <div class="sf-del-months-quick">
+                                <button type="button" id="deleteMonthsSelectAll">Pilih semua</button>
+                                <span>&middot;</span>
+                                <button type="button" id="deleteMonthsClearAll">Bersihkan</button>
+                            </div>
+                        </div>
+                        <?php
+                        $preselectedDelMonth = $selectedForecastMonth !== ''
+                            ? (int) substr($selectedForecastMonth, 5, 2)
+                            : 0;
+                        ?>
+                        <div class="sf-del-months-grid" id="deletePeriodMonthsGrid">
+                            <?php foreach ($monthLabels as $mIdx => $mLabel): $mNum = $mIdx + 1; $isChecked = $mNum === $preselectedDelMonth; ?>
+                                <label class="sf-del-month-chip <?= $isChecked ? 'is-selected' : '' ?>">
+                                    <input type="checkbox" name="delete_months[]" value="<?= $mNum ?>" <?= $isChecked ? 'checked' : '' ?> hidden>
+                                    <span><?= htmlspecialchars($mLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="sf-del-warning" id="deletePeriodSummary" role="status" aria-live="polite"></div>
+                </div>
+
+                <div class="raw-modal-footer">
+                    <button type="button" class="raw-modal-btn is-ghost" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="raw-modal-btn is-danger" id="deletePeriodSubmitBtn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+                        <span>Hapus Data</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(() => {
+    const form = document.getElementById('deletePeriodSalesForecastForm');
+    if (!form) return;
+    const targetInput = document.getElementById('deletePeriodTarget');
+    const scopeInput = document.getElementById('deletePeriodScope');
+    const yearInput = document.getElementById('deletePeriodYear');
+    const monthsWrap = document.getElementById('deletePeriodMonthsWrap');
+    const summaryEl = document.getElementById('deletePeriodSummary');
+    const submitBtn = document.getElementById('deletePeriodSubmitBtn');
+    const selectAllBtn = document.getElementById('deleteMonthsSelectAll');
+    const clearAllBtn = document.getElementById('deleteMonthsClearAll');
+    const targetBtns = Array.from(form.querySelectorAll('[data-del-target]'));
+    const scopeBtns = Array.from(form.querySelectorAll('[data-del-scope]'));
+    const monthCheckboxes = Array.from(form.querySelectorAll('input[name="delete_months[]"]'));
+    const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    const syncUI = () => {
+        const yearVal = parseInt(yearInput?.value || '0', 10) || '';
+        const scope = scopeInput?.value === 'year' ? 'year' : 'months';
+        const target = targetInput?.value || 'both';
+        const targetLabel = target === 'forecast'
+            ? 'Forecast saja'
+            : (target === 'sales' ? 'Kebutuhan Sales saja' : 'Forecast & Kebutuhan Sales');
+
+        if (monthsWrap) monthsWrap.hidden = scope === 'year';
+
+        const checkedMonths = monthCheckboxes
+            .filter((cb) => cb.checked)
+            .map((cb) => Number(cb.value))
+            .filter((n) => n >= 1 && n <= 12);
+
+        monthCheckboxes.forEach((cb) => {
+            const chip = cb.closest('.sf-del-month-chip');
+            if (chip) chip.classList.toggle('is-selected', cb.checked);
+        });
+
+        const valid = Boolean(yearVal && (scope === 'year' || checkedMonths.length > 0));
+        if (submitBtn) submitBtn.disabled = !valid;
+
+        if (!summaryEl) return;
+        if (!yearVal) {
+            summaryEl.textContent = 'Isi tahun terlebih dahulu.';
+            return;
+        }
+        if (scope === 'year') {
+            summaryEl.innerHTML = `Akan menghapus <strong>${targetLabel}</strong> untuk <strong>seluruh tahun ${yearVal} (Jan–Des)</strong>. Data di tahun lain tetap aman.`;
+        } else if (checkedMonths.length === 0) {
+            summaryEl.textContent = 'Pilih minimal satu bulan di atas untuk dihapus.';
+        } else {
+            const names = checkedMonths.map((m) => shortMonths[m - 1]).join(', ');
+            summaryEl.innerHTML = `Akan menghapus <strong>${targetLabel}</strong> untuk <strong>${names} ${yearVal}</strong>. Bulan dan tahun lainnya tetap aman.`;
+        }
+    };
+
+    targetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (targetInput) targetInput.value = btn.dataset.delTarget || 'both';
+            targetBtns.forEach((item) => {
+                const active = item === btn;
+                item.classList.toggle('is-active', active);
+                item.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            syncUI();
+        });
+    });
+
+    scopeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (scopeInput) scopeInput.value = btn.dataset.delScope === 'year' ? 'year' : 'months';
+            scopeBtns.forEach((item) => {
+                const active = item === btn;
+                item.classList.toggle('is-active', active);
+                item.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+            syncUI();
+        });
+    });
+
+    monthCheckboxes.forEach((cb) => cb.addEventListener('change', syncUI));
+    if (yearInput) yearInput.addEventListener('input', syncUI);
+
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            monthCheckboxes.forEach((cb) => { cb.checked = true; });
+            syncUI();
+        });
+    }
+    if (clearAllBtn) {
+        clearAllBtn.addEventListener('click', () => {
+            monthCheckboxes.forEach((cb) => { cb.checked = false; });
+            syncUI();
+        });
+    }
+
+    form.addEventListener('submit', () => {
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            const label = submitBtn.querySelector('span');
+            if (label) label.textContent = 'Menghapus...';
+        }
+    });
+
+    syncUI();
+})();
+</script>
+
+<!-- Modal Generate Forecast -->
+<div class="modal fade" id="modalGenerateForecast" tabindex="-1" aria-labelledby="modalGenerateForecastLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered raw-modal-dialog is-sm">
+        <div class="modal-content raw-modal-content">
+            <form action="/forecast-sales/generate" method="POST" id="generateForecastForm" class="raw-modal-form">
+                <input type="hidden" name="redirect_section" value="needs">
+                <input type="hidden" name="redirect_chart_tab" data-sync-chart-tab value="<?= htmlspecialchars($initialChartTab, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="horizon_months" id="genForecastHorizon" value="3">
+                <input type="hidden" name="keep_other_months" id="genForecastKeepOther" value="1">
+
+                <div class="raw-modal-header">
+                    <div class="raw-modal-icon is-blue" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="raw-modal-title" id="modalGenerateForecastLabel">Generate Forecast AI Gemini</h2>
+                        <p class="raw-modal-subtitle">Proyeksi berbasis AI Gemini dari data penjualan aktual BigQuery (mulai 1 Sep 2025) &amp; SO lokal.</p>
+                    </div>
+                </div>
+
+                <div class="raw-modal-body">
+                    <?php
+                    $geminiConfigured = ! empty(\App\Config\AppConfig::getGeminiApiKey());
+                    $geminiActiveModel = \App\Config\AppConfig::getGeminiModel();
+                    ?>
+                    <div class="sf-gen-ai-status <?= $geminiConfigured ? 'is-ready' : 'is-fallback' ?>">
+                        <?php if ($geminiConfigured): ?>
+                            <i class="fas fa-sparkles" aria-hidden="true"></i>
+                            <span><strong>AI Gemini aktif</strong> (<code><?= htmlspecialchars($geminiActiveModel, ENT_QUOTES, 'UTF-8') ?></code>) &middot; Diproses hemat token per batch, otomatis fallback jika kuota limit.</span>
+                        <?php else: ?>
+                            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                            <span>API Key Gemini belum diisi di <a href="/settings" class="fw-semibold">Pengaturan AI &amp; Data</a>. Sementara akan memakai perhitungan fallback otomatis.</span>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="raw-modal-g2">
+                        <div class="raw-modal-field">
+                            <label for="genForecastYear">Tahun target</label>
+                            <div class="raw-modal-in">
+                                <input type="number" id="genForecastYear" name="forecast_year" class="raw-modal-input"
+                                    min="2020" max="2100" value="<?= (int) $year ?>" required>
+                            </div>
+                        </div>
+                        <div class="raw-modal-field">
+                            <label for="genForecastStartMonth">Mulai dari bulan</label>
+                            <div class="raw-modal-in">
+                                <?php
+                                $defaultGenStartMonth = $selectedForecastMonth !== ''
+                                    ? (int) substr($selectedForecastMonth, 5, 2)
+                                    : ((int) $year === (int) date('Y') ? (int) date('n') : 1);
+                                ?>
+                                <select id="genForecastStartMonth" name="start_month" class="raw-modal-select">
+                                    <?php foreach ($monthNames as $mIdx => $mName): ?>
+                                        <option value="<?= $mIdx + 1 ?>" <?= ($mIdx + 1) === $defaultGenStartMonth ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($mName, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="raw-modal-field">
+                        <label>Jumlah bulan (horizon)</label>
+                        <div class="sf-gen-horizons" role="group" aria-label="Pilih jumlah bulan forecast">
+                            <?php foreach ([1, 2, 3, 4, 5, 6, 12] as $hOption): ?>
+                                <button type="button" class="sf-gen-horizon-btn <?= $hOption === 3 ? 'is-active' : '' ?>"
+                                    data-gen-horizon="<?= $hOption ?>" aria-pressed="<?= $hOption === 3 ? 'true' : 'false' ?>">
+                                    <?= $hOption ?> bln
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="sf-gen-preview" aria-live="polite">
+                        <div class="sf-gen-preview-head">
+                            <span>Periode yang akan dihitung</span>
+                            <strong id="genForecastPreviewCount">3 bulan</strong>
+                        </div>
+                        <div class="sf-gen-preview-chips" id="genForecastPreviewChips"></div>
+                    </div>
+
+                    <div class="raw-modal-field mb-0 mt-3">
+                        <label>Bulan di luar rentang pilihan</label>
+                        <div class="sf-gen-modes" role="radiogroup" aria-label="Perilaku bulan di luar rentang">
+                            <button type="button" class="sf-gen-mode is-active" data-gen-keep="1" role="radio" aria-checked="true">
+                                <strong>Pertahankan nilai bulan lain</strong>
+                                <small>Hanya bulan terpilih yang diperbarui; bulan lainnya tetap aman.</small>
+                            </button>
+                            <button type="button" class="sf-gen-mode" data-gen-keep="0" role="radio" aria-checked="false">
+                                <strong>Kosongkan bulan lain</strong>
+                                <small>Bulan di luar rentang pada tahun target di-set 0.</small>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="raw-modal-footer">
+                    <button type="button" class="raw-modal-btn is-ghost" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="raw-modal-btn is-primary" id="genForecastSubmitBtn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>
+                        <span>Generate Forecast</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(() => {
+    const form = document.getElementById('generateForecastForm');
+    if (!form) return;
+    const yearInput = document.getElementById('genForecastYear');
+    const startSelect = document.getElementById('genForecastStartMonth');
+    const horizonInput = document.getElementById('genForecastHorizon');
+    const keepInput = document.getElementById('genForecastKeepOther');
+    const previewCount = document.getElementById('genForecastPreviewCount');
+    const previewChips = document.getElementById('genForecastPreviewChips');
+    const submitBtn = document.getElementById('genForecastSubmitBtn');
+    const horizonBtns = Array.from(form.querySelectorAll('[data-gen-horizon]'));
+    const modeBtns = Array.from(form.querySelectorAll('[data-gen-keep]'));
+    const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    const renderPreview = () => {
+        const baseYear = parseInt(yearInput?.value || '2026', 10) || 2026;
+        const startMonth = Math.max(1, Math.min(12, parseInt(startSelect?.value || '1', 10) || 1));
+        const horizon = Math.max(1, Math.min(12, parseInt(horizonInput?.value || '3', 10) || 3));
+        if (previewCount) previewCount.textContent = `${horizon} bulan`;
+        if (!previewChips) return;
+        previewChips.replaceChildren();
+        for (let step = 0; step < horizon; step++) {
+            const absMonth = (baseYear * 12) + (startMonth - 1) + step;
+            const yr = Math.floor(absMonth / 12);
+            const mIdx = absMonth % 12;
+            const chip = document.createElement('span');
+            chip.className = 'sf-gen-preview-chip';
+            chip.textContent = `${shortMonths[mIdx]} ${yr}`;
+            previewChips.appendChild(chip);
+        }
+    };
+
+    horizonBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const val = btn.dataset.genHorizon || '3';
+            if (horizonInput) horizonInput.value = val;
+            horizonBtns.forEach((item) => {
+                const active = item === btn;
+                item.classList.toggle('is-active', active);
+                item.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            renderPreview();
+        });
+    });
+
+    modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const val = btn.dataset.genKeep === '0' ? '0' : '1';
+            if (keepInput) keepInput.value = val;
+            modeBtns.forEach((item) => {
+                const active = item === btn;
+                item.classList.toggle('is-active', active);
+                item.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+        });
+    });
+
+    if (yearInput) yearInput.addEventListener('input', renderPreview);
+    if (startSelect) startSelect.addEventListener('change', renderPreview);
+
+    form.addEventListener('submit', () => {
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            const label = submitBtn.querySelector('span');
+            if (label) label.textContent = 'Menghitung...';
+        }
+    });
+
+    renderPreview();
 })();
 </script>
 

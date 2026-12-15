@@ -14,6 +14,7 @@ use App\Http\Controllers\SettingsController;
 use App\Services\AccessControl;
 use App\Services\BladeEngine;
 use App\Services\EmailNotificationService;
+use App\Services\FinishGoodAvailabilityService;
 use App\Services\FormulaCatalogService;
 use App\Services\FormulaFamilyCatalogService;
 use App\Services\NotificationService;
@@ -214,7 +215,8 @@ try {
     // DATA SALES, QUOTATION/SO & FORECAST SALES 12 BULAN
     if ($uri === '/forecast-sales') {
         $year = isset($_GET['year']) ? (int) $_GET['year'] : (int) date('Y');
-        $section = ($_GET['section'] ?? 'needs') === 'history' ? 'history' : 'needs';
+        $rawSection = $_GET['section'] ?? 'needs';
+        $section = in_array($rawSection, ['needs', 'availability', 'history'], true) ? $rawSection : 'needs';
         $historyDiagnosticId = $section === 'history' ? bin2hex(random_bytes(8)) : null;
         $pid = isset($_GET['product_id']) ? (int) $_GET['product_id'] : null;
         $sourceFilter = isset($_GET['source']) && is_string($_GET['source']) ? $_GET['source'] : null;
@@ -255,6 +257,38 @@ try {
             }
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            exit;
+        }
+        if ($section === 'availability') {
+            $fgStartMonth = isset($_GET['fg_start_month']) && $_GET['fg_start_month'] !== ''
+                ? (int) $_GET['fg_start_month']
+                : null;
+            $fgHorizon = isset($_GET['fg_horizon']) ? (int) $_GET['fg_horizon'] : 3;
+            $fgSource = isset($_GET['fg_source']) && is_string($_GET['fg_source']) ? $_GET['fg_source'] : 'forecast';
+            $fgStatus = isset($_GET['fg_status']) && is_string($_GET['fg_status']) ? $_GET['fg_status'] : 'all';
+
+            $yearRows = Database::select('SELECT DISTINCT forecast_year FROM sales_forecasts ORDER BY forecast_year ASC');
+            $availableYears = array_map(static fn (array $r): int => (int) $r['forecast_year'], $yearRows);
+            $currentYr = (int) date('Y');
+            foreach ([$currentYr - 1, $currentYr, $currentYr + 1, $year] as $candidateYr) {
+                if (! in_array($candidateYr, $availableYears, true)) {
+                    $availableYears[] = $candidateYr;
+                }
+            }
+            sort($availableYears);
+
+            $data = [
+                'year' => $year,
+                'available_years' => $availableYears,
+                'fg_availability' => FinishGoodAvailabilityService::analyze(
+                    $year,
+                    $fgStartMonth,
+                    $fgHorizon,
+                    $fgSource,
+                    $fgStatus
+                ),
+            ];
+            echo view('sales.forecast', $data);
             exit;
         }
         $data = SalesForecastController::index(
@@ -498,6 +532,30 @@ try {
         exit;
     }
 
+    if ($uri === '/forecast-sales/delete-period' && $method === 'POST') {
+        $yr = (int) ($_POST['delete_year'] ?? $_POST['year'] ?? date('Y'));
+        try {
+            $deleted = SalesForecastController::deleteSalesForecastByPeriod($_POST, (int) $_SESSION['user_id']);
+            $summaryParts = [];
+            if ($deleted['target'] === 'both' || $deleted['target'] === 'forecast') {
+                $summaryParts[] = "{$deleted['forecasts']} data forecast";
+            }
+            if ($deleted['target'] === 'both' || $deleted['target'] === 'sales') {
+                $summaryParts[] = "{$deleted['sales']} data kebutuhan sales";
+            }
+            $_SESSION['flash_success'] = 'Berhasil menghapus '.implode(' dan ', $summaryParts)." untuk {$deleted['period_label']}.";
+        } catch (Throwable $e) {
+            error_log('Gagal menghapus data forecast/sales per periode: '.$e->getMessage());
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+        $redirectQuery = ['year' => $yr, 'section' => 'needs'];
+        if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
+            $redirectQuery['chart_tab'] = 'sales';
+        }
+        header('Location: /forecast-sales?'.http_build_query($redirectQuery));
+        exit;
+    }
+
     if ($uri === '/forecast-sales/delete-all' && $method === 'POST') {
         $yr = (int) ($_POST['year'] ?? date('Y'));
         $deleted = SalesForecastController::deleteAllSalesForecastData((int) $_SESSION['user_id']);
@@ -556,9 +614,30 @@ try {
     }
 
     if ($uri === '/forecast-sales/generate' && $method === 'POST') {
+        @set_time_limit(120);
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
-        $cnt = SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
-        $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales 12 Bulan ({$yr}) otomatis untuk {$cnt} produk dari riwayat penjualan aktual!";
+        try {
+            $gen = SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
+            $cnt = (int) ($gen['count'] ?? 0);
+            $geminiCount = (int) ($gen['gemini_count'] ?? 0);
+            $fallbackCount = (int) ($gen['fallback_count'] ?? 0);
+            $geminiModel = (string) ($gen['gemini_model'] ?? '');
+            $horizon = (int) ($gen['horizon_months'] ?? 12);
+            $targetRange = (string) ($gen['target_range_label'] ?? (string) $yr);
+            $periodText = ! empty($gen['period_label']) ? " ({$gen['period_label']})" : '';
+            if ($geminiCount > 0) {
+                $extraFallback = $fallbackCount > 0
+                    ? " ({$fallbackCount} produk sisanya memakai fallback otomatis karena batas kuota/respon)"
+                    : '';
+                $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales {$horizon} bulan ({$targetRange}) dengan AI Gemini ({$geminiModel}) untuk {$geminiCount} dari {$cnt} produk berbasis data aktual BigQuery{$periodText}!{$extraFallback}";
+            } else {
+                $reason = ! empty($gen['gemini_error']) ? " ({$gen['gemini_error']})" : '';
+                $_SESSION['flash_success'] = "Forecast Sales {$horizon} bulan ({$targetRange}) selesai untuk {$cnt} produk memakai fallback otomatis karena AI Gemini belum aktif/limit{$reason}.";
+            }
+        } catch (Throwable $e) {
+            error_log('Gagal generate forecast otomatis: '.$e->getMessage());
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
         $redirectQuery = ['year' => $yr, 'section' => 'needs'];
         if (($_POST['redirect_chart_tab'] ?? '') === 'sales') {
             $redirectQuery['chart_tab'] = 'sales';

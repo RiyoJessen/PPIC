@@ -3,13 +3,25 @@ $pageTitle = 'Kebutuhan Formula - ' . $product['name'];
 $compositionPercentage = $bom ? (float) $bom['total_formula_percentage'] : 0;
 $compositionComplete = abs($compositionPercentage - 100) <= 0.01;
 $defaultOutput = $bom ? (float) $bom['default_target_output'] : 0;
+$requestedTargetOutput = isset($_GET['target_output']) && is_numeric($_GET['target_output'])
+    ? (float) $_GET['target_output']
+    : 0.0;
+if ($bom && $requestedTargetOutput > 0) {
+    $defaultOutput = $requestedTargetOutput;
+}
+$formulaReturnTo = (isset($_GET['return_to']) && is_string($_GET['return_to']) && str_starts_with($_GET['return_to'], '/') && !str_starts_with($_GET['return_to'], '//'))
+    ? $_GET['return_to']
+    : '/master/products';
+$formulaBackLabel = str_contains($formulaReturnTo, 'section=availability')
+    ? 'Kembali ke Ketersediaan Finish Good'
+    : 'Kembali ke Produk Jadi';
 $catalogFormulaActive = $bom && !empty($bom['source_formula_id']);
 @endphp
 @include('layouts.header')
 
 <div class="material-detail-page product-formula-page">
-    <a href="/master/products" class="material-detail-back">
-        <i class="fas fa-arrow-left"></i> Kembali ke Produk Jadi
+    <a href="<?= htmlspecialchars($formulaReturnTo, ENT_QUOTES, 'UTF-8') ?>" class="material-detail-back">
+        <i class="fas fa-arrow-left"></i> <?= htmlspecialchars($formulaBackLabel, ENT_QUOTES, 'UTF-8') ?>
     </a>
 
     <header class="material-detail-heading">
@@ -457,6 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     targetInput.addEventListener('input', updateRequirements);
+    updateRequirements();
 });
 </script>
 

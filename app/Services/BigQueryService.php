@@ -429,7 +429,7 @@ class BigQueryService
         return $rows;
     }
 
-    private static function normalizeSalesProductCode(string $productCode): string
+    public static function normalizeSalesProductCode(string $productCode): string
     {
         $productCode = trim($productCode);
         if (preg_match('/^\d+$/', $productCode) === 1) {

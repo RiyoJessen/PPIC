@@ -17,11 +17,7 @@ class SettingsController extends Controller
         $model = AppConfig::getGeminiModel();
 
         $mailConfig = [
-            'host' => AppConfig::get('MAIL_HOST', 'smtp.gmail.com'),
-            'port' => AppConfig::get('MAIL_PORT', 587),
             'username' => AppConfig::get('MAIL_USERNAME', ''),
-            'password' => AppConfig::get('MAIL_PASSWORD', ''),
-            'encryption' => AppConfig::get('MAIL_ENCRYPTION', 'tls'),
             'from_address' => AppConfig::get('MAIL_FROM_ADDRESS', 'ppic@duniakimia.co.id'),
             'from_name' => AppConfig::get('MAIL_FROM_NAME', 'PPIC Alert'),
             'recipients' => AppConfig::get('MAIL_ALERT_RECIPIENTS', 'ppic@duniakimia.co.id'),
@@ -41,32 +37,20 @@ class SettingsController extends Controller
 
     public static function saveMailSettings(array $data, int $userId): void
     {
-        $host = trim($data['mail_host'] ?? 'smtp.gmail.com');
-        $port = trim($data['mail_port'] ?? '587');
-        $user = trim($data['mail_username'] ?? '');
-        $pass = trim($data['mail_password'] ?? '');
-        $enc = trim($data['mail_encryption'] ?? 'tls');
-        $recipients = trim($data['mail_recipients'] ?? 'ppic@duniakimia.co.id');
-        $from = trim($data['mail_from'] ?? 'ppic@duniakimia.co.id');
+        $user = trim($data['mail_username'] ?? AppConfig::get('MAIL_USERNAME', ''));
+        $recipients = trim($data['mail_recipients'] ?? AppConfig::get('MAIL_ALERT_RECIPIENTS', 'ppic@duniakimia.co.id'));
+        $from = trim($data['mail_from'] ?? AppConfig::get('MAIL_FROM_ADDRESS', 'ppic@duniakimia.co.id'));
 
         $envPath = dirname(__DIR__, 3).DIRECTORY_SEPARATOR.'.env';
         if (file_exists($envPath)) {
             $content = file_get_contents($envPath);
-            $content = preg_replace('/^MAIL_HOST=.*$/m', 'MAIL_HOST='.$host, $content);
-            $content = preg_replace('/^MAIL_PORT=.*$/m', 'MAIL_PORT='.$port, $content);
             $content = preg_replace('/^MAIL_USERNAME=.*$/m', 'MAIL_USERNAME='.$user, $content);
-            $content = preg_replace('/^MAIL_PASSWORD=.*$/m', 'MAIL_PASSWORD='.$pass, $content);
-            $content = preg_replace('/^MAIL_ENCRYPTION=.*$/m', 'MAIL_ENCRYPTION='.$enc, $content);
             $content = preg_replace('/^MAIL_ALERT_RECIPIENTS=.*$/m', 'MAIL_ALERT_RECIPIENTS='.$recipients, $content);
             $content = preg_replace('/^MAIL_FROM_ADDRESS=.*$/m', 'MAIL_FROM_ADDRESS='.$from, $content);
             file_put_contents($envPath, $content);
         }
 
-        AppConfig::set('MAIL_HOST', $host);
-        AppConfig::set('MAIL_PORT', $port);
         AppConfig::set('MAIL_USERNAME', $user);
-        AppConfig::set('MAIL_PASSWORD', $pass);
-        AppConfig::set('MAIL_ENCRYPTION', $enc);
         AppConfig::set('MAIL_ALERT_RECIPIENTS', $recipients);
         AppConfig::set('MAIL_FROM_ADDRESS', $from);
 

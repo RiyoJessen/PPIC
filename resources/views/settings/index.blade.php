@@ -23,26 +23,9 @@ $pageTitle = 'Pengaturan Sistem';
             </div>
             <div class="card-body">
                 <form action="/settings/save-mail" method="POST" class="mb-3">
-                    <div class="row g-2 mb-2">
-                        <div class="col-8">
-                            <label class="form-label small fw-semibold">SMTP Host</label>
-                            <input type="text" name="mail_host" class="form-control form-control-sm font-monospace" value="<?= htmlspecialchars($mail_config['host']) ?>" required>
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small fw-semibold">Port</label>
-                            <input type="number" name="mail_port" class="form-control form-control-sm font-monospace" value="<?= $mail_config['port'] ?>" required>
-                        </div>
-                    </div>
-
-                    <div class="row g-2 mb-2">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Username / Email Pengirim</label>
-                            <input type="text" name="mail_username" class="form-control form-control-sm font-monospace" value="<?= htmlspecialchars($mail_config['username']) ?>" placeholder="contoh@gmail.com">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">App Password</label>
-                            <input type="password" name="mail_password" class="form-control form-control-sm font-monospace" value="<?= htmlspecialchars($mail_config['password']) ?>" placeholder="Password aplikasi">
-                        </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Username / Email Pengirim</label>
+                        <input type="text" name="mail_username" class="form-control form-control-sm font-monospace" value="<?= htmlspecialchars($mail_config['username']) ?>" placeholder="contoh@gmail.com">
                     </div>
 
                     <div class="mb-2">
@@ -53,6 +36,10 @@ $pageTitle = 'Pengaturan Sistem';
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Alamat Pengirim (From Header)</label>
                         <input type="text" name="mail_from" class="form-control form-control-sm" value="<?= htmlspecialchars($mail_config['from_address']) ?>" required>
+                    </div>
+
+                    <div class="form-text small mb-3" style="font-size: 11px;">
+                        <i class="fas fa-lock me-1 text-secondary"></i> Pengaturan teknis server (SMTP Host, Port, dan App Password) dijaga aman di konfigurasi server (<code>.env</code>) dan tidak ditampilkan/dikirim lewat halaman ini.
                     </div>
 
                     <button type="submit" class="btn btn-danger btn-sm w-100">
@@ -98,9 +85,11 @@ $pageTitle = 'Pengaturan Sistem';
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Model Gemini</label>
                         <select name="gemini_model" class="form-select form-select-sm">
-                            <option value="gemini-1.5-flash" <?= ($model === 'gemini-1.5-flash') ? 'selected' : '' ?>>gemini-1.5-flash (Cepat &amp; Rekomendasi)</option>
-                            <option value="gemini-2.0-flash" <?= ($model === 'gemini-2.0-flash') ? 'selected' : '' ?>>gemini-2.0-flash (Generasi Terbaru)</option>
-                            <option value="gemini-1.5-pro" <?= ($model === 'gemini-1.5-pro') ? 'selected' : '' ?>>gemini-1.5-pro (Analisis Kompleks)</option>
+                            <option value="gemini-2.5-flash" <?= ($model === 'gemini-2.5-flash') ? 'selected' : '' ?>>gemini-2.5-flash (Rekomendasi Terbaru)</option>
+                            <option value="gemini-2.5-flash-lite" <?= ($model === 'gemini-2.5-flash-lite') ? 'selected' : '' ?>>gemini-2.5-flash-lite (Paling Hemat Kuota)</option>
+                            <option value="gemini-2.0-flash" <?= ($model === 'gemini-2.0-flash') ? 'selected' : '' ?>>gemini-2.0-flash</option>
+                            <option value="gemini-1.5-flash" <?= ($model === 'gemini-1.5-flash') ? 'selected' : '' ?>>gemini-1.5-flash (Legacy)</option>
+                            <option value="gemini-1.5-pro" <?= ($model === 'gemini-1.5-pro') ? 'selected' : '' ?>>gemini-1.5-pro (Legacy)</option>
                         </select>
                     </div>
 

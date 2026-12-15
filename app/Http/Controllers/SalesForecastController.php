@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Database\Database;
 use App\Services\BigQueryService;
+use App\Services\GeminiService;
 use App\Services\SalesForecastService;
 
 class SalesForecastController extends Controller
@@ -1001,32 +1002,259 @@ class SalesForecastController extends Controller
         Database::statement('DELETE FROM sales_histories WHERE id = :id', ['id' => $id]);
     }
 
-    public static function generateForecast(array $post, int $userId): int
+    public static function generateForecast(array $post, int $userId, ?BigQueryService $bigQueryService = null): array
     {
         $year = (int) ($post['forecast_year'] ?? date('Y'));
         $productId = (int) ($post['product_id'] ?? 0);
+        $startMonth = max(1, min(12, (int) ($post['start_month'] ?? 1)));
+        $horizonMonths = max(1, min(12, (int) ($post['horizon_months'] ?? 12)));
+        $keepOtherMonths = ! isset($post['keep_other_months']) || (string) $post['keep_other_months'] !== '0';
+
+        $shortMonths = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        $endAbsMonth = ($year * 12) + ($startMonth - 1) + ($horizonMonths - 1);
+        $endYear = (int) floor($endAbsMonth / 12);
+        $endMonth = ($endAbsMonth % 12) + 1;
+        $targetRangeLabel = $horizonMonths === 1
+            ? $shortMonths[$startMonth].' '.$year
+            : ($endYear === $year
+                ? $shortMonths[$startMonth].' – '.$shortMonths[$endMonth].' '.$year
+                : $shortMonths[$startMonth].' '.$year.' – '.$shortMonths[$endMonth].' '.$endYear);
 
         if ($productId > 0) {
-            SalesForecastService::generateForecast12Months($productId, $year, $userId);
+            SalesForecastService::generateForecast12Months(
+                $productId,
+                $year,
+                $userId,
+                null,
+                null,
+                true,
+                $startMonth,
+                $horizonMonths,
+                $keepOtherMonths
+            );
 
-            return 1;
+            return [
+                'count' => 1,
+                'bq_count' => 0,
+                'local_count' => 1,
+                'period_label' => null,
+                'horizon_months' => $horizonMonths,
+                'target_range_label' => $targetRangeLabel,
+            ];
         }
 
-        // Generate otomatis untuk semua produk yang memiliki riwayat penjualan
-        $prodRows = Database::select("
-            SELECT DISTINCT product_id FROM sales_histories WHERE status IN ('fulfilled', 'confirmed_so')
+        // 1. Ambil seluruh produk jadi dari master
+        $products = Database::select('SELECT id, code, name FROM products ORDER BY id ASC');
+        $productIdsByNormalizedCode = [];
+        $allCodes = [];
+        foreach ($products as $prod) {
+            $normCode = BigQueryService::normalizeSalesProductCode((string) ($prod['code'] ?? ''));
+            if ($normCode !== '') {
+                $productIdsByNormalizedCode[$normCode][] = (int) $prod['id'];
+                $allCodes[$normCode] = $normCode;
+            }
+        }
+
+        // 2. Ambil agregasi penjualan aktual per produk per bulan dari BigQuery (1 Sep 2025 – terbaru) dalam 1 query batch
+        $bqMonthlyByProductId = [];
+        $bqPeriodLabel = null;
+        if ($allCodes !== []) {
+            try {
+                $bq = $bigQueryService ?? new BigQueryService;
+                $range = $bq->getSalesHistoryDateRange(null, SalesHistoryController::MIN_START_DATE);
+                $bqStart = max(SalesHistoryController::MIN_START_DATE, (string) ($range['start_date'] ?? ''));
+                $bqEnd = (string) ($range['end_date'] ?? '');
+                if ($bqStart !== '' && $bqEnd !== '' && $bqEnd >= $bqStart) {
+                    $bqEndExclusive = (new \DateTimeImmutable($bqEnd))->modify('+1 day')->format('Y-m-d');
+                    $bqPeriodLabel = date('d M Y', strtotime($bqStart)).' – '.date('d M Y', strtotime($bqEnd));
+                    $bqRows = $bq->getSalesHistoryByProductsAndMonth(array_values($allCodes), $bqStart, $bqEndExclusive);
+                    foreach ($bqRows as $row) {
+                        $normCode = BigQueryService::normalizeSalesProductCode((string) ($row['product_number'] ?? ''));
+                        $monthKey = (string) ($row['sales_month'] ?? '');
+                        $qty = max(0.0, (float) ($row['quantity_kg'] ?? 0));
+                        if ($normCode === '' || $monthKey === '' || $qty <= 0 || ! isset($productIdsByNormalizedCode[$normCode])) {
+                            continue;
+                        }
+                        foreach ($productIdsByNormalizedCode[$normCode] as $pid) {
+                            $bqMonthlyByProductId[$pid][$monthKey] = ($bqMonthlyByProductId[$pid][$monthKey] ?? 0.0) + $qty;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('BigQuery tidak tersedia saat generateForecast batch, fallback ke data lokal: '.$e->getMessage());
+            }
+        }
+
+        // 3. Gabungkan dengan produk yang punya data penjualan / SO lokal (>= 2025-09)
+        $localAggRows = Database::select("
+            SELECT product_id, sale_month, status, SUM(quantity) as qty
+            FROM sales_histories
+            WHERE status IN ('fulfilled', 'confirmed_so')
+              AND sale_month >= '2025-09'
+            GROUP BY product_id, sale_month, status
+            ORDER BY sale_month ASC
         ");
-        if (empty($prodRows)) {
-            throw new \RuntimeException('Belum ada data riwayat penjualan / SO untuk di-forecast. Silakan input data sales terlebih dahulu.');
+        $localFulfilledByPid = [];
+        $localSoByPid = [];
+        foreach ($localAggRows as $lr) {
+            $pid = (int) ($lr['product_id'] ?? 0);
+            $mKey = (string) ($lr['sale_month'] ?? '');
+            $qty = max(0.0, (float) ($lr['qty'] ?? 0));
+            if ($pid <= 0 || $mKey === '' || $qty <= 0) {
+                continue;
+            }
+            if (($lr['status'] ?? '') === 'confirmed_so') {
+                $localSoByPid[$pid][$mKey] = ($localSoByPid[$pid][$mKey] ?? 0.0) + $qty;
+            } else {
+                $localFulfilledByPid[$pid][$mKey] = ($localFulfilledByPid[$pid][$mKey] ?? 0.0) + $qty;
+            }
         }
+
+        $productsById = [];
+        foreach ($products as $prod) {
+            $productsById[(int) $prod['id']] = $prod;
+        }
+
+        $targetProductIds = [];
+        foreach (array_keys($bqMonthlyByProductId) as $pid) {
+            $targetProductIds[(int) $pid] = true;
+        }
+        foreach (array_keys($localFulfilledByPid) as $pid) {
+            $targetProductIds[(int) $pid] = true;
+        }
+        foreach (array_keys($localSoByPid) as $pid) {
+            $targetProductIds[(int) $pid] = true;
+        }
+
+        if ($targetProductIds === []) {
+            throw new \RuntimeException('Belum ada data riwayat penjualan aktual BigQuery (mulai 1 Sep 2025) maupun SO lokal untuk di-forecast.');
+        }
+
+        // 4. Susun daftar bulan target & panggil AI Gemini secara batch (hemat token: 20-35 produk/request)
+        $targetMonthKeys = [];
+        for ($step = 0; $step < $horizonMonths; $step++) {
+            $absMonth = ($year * 12) + ($startMonth - 1) + $step;
+            $yr = (int) floor($absMonth / 12);
+            $m = ($absMonth % 12) + 1;
+            $targetMonthKeys[] = sprintf('%04d-%02d', $yr, $m);
+        }
+
+        $geminiInputProducts = [];
+        foreach (array_keys($targetProductIds) as $pid) {
+            $bqMap = $bqMonthlyByProductId[$pid] ?? [];
+            $soMap = $localSoByPid[$pid] ?? [];
+            $fulMap = $localFulfilledByPid[$pid] ?? [];
+            $monthKeys = array_unique(array_merge(array_keys($bqMap), array_keys($soMap), array_keys($fulMap)));
+            sort($monthKeys);
+            $combinedHistory = [];
+            foreach ($monthKeys as $mk) {
+                $bqQ = (float) ($bqMap[$mk] ?? 0);
+                $soQ = (float) ($soMap[$mk] ?? 0);
+                $fulQ = (float) ($fulMap[$mk] ?? 0);
+                $val = $bqQ > 0 ? ($bqQ + $soQ) : ($fulQ + $soQ);
+                if ($val > 0) {
+                    $combinedHistory[$mk] = $val;
+                }
+            }
+            if ($combinedHistory === []) {
+                continue;
+            }
+            $prodInfo = $productsById[$pid] ?? ['code' => '', 'name' => 'Produk #'.$pid, 'unit' => 'Kg'];
+            $geminiInputProducts[] = [
+                'id' => $pid,
+                'code' => (string) ($prodInfo['code'] ?? ''),
+                'name' => (string) ($prodInfo['name'] ?? ''),
+                'unit' => (string) ($prodInfo['unit'] ?? 'Kg'),
+                'history' => $combinedHistory,
+            ];
+        }
+
+        $geminiBatch = GeminiService::forecastSalesBatch($geminiInputProducts, $targetMonthKeys);
+        $geminiForecastsByPid = $geminiBatch['forecasts'] ?? [];
+        $geminiModel = (string) ($geminiBatch['model'] ?? '');
+        $geminiQuotaLimited = ! empty($geminiBatch['quota_limited']);
+        $geminiError = $geminiBatch['error'] ?? null;
 
         $count = 0;
-        foreach ($prodRows as $pr) {
-            SalesForecastService::generateForecast12Months((int) $pr['product_id'], $year, $userId);
-            $count++;
+        $bqCount = 0;
+        $localOnlyCount = 0;
+        $geminiCount = 0;
+        $fallbackCount = 0;
+        Database::beginTransaction();
+        try {
+            foreach (array_keys($targetProductIds) as $pid) {
+                $bqSeries = $bqMonthlyByProductId[$pid] ?? [];
+                $geminiOverride = isset($geminiForecastsByPid[$pid])
+                    ? [
+                        'months' => $geminiForecastsByPid[$pid]['months'],
+                        'reason' => $geminiForecastsByPid[$pid]['reason'] ?? '',
+                        'model' => $geminiModel,
+                    ]
+                    : ['months' => []];
+                SalesForecastService::generateForecast12Months(
+                    $pid,
+                    $year,
+                    $userId,
+                    $bqSeries,
+                    $bqPeriodLabel,
+                    false,
+                    $startMonth,
+                    $horizonMonths,
+                    $keepOtherMonths,
+                    $geminiOverride
+                );
+                $count++;
+                if ($bqSeries !== []) {
+                    $bqCount++;
+                } else {
+                    $localOnlyCount++;
+                }
+                if (isset($geminiForecastsByPid[$pid])) {
+                    $geminiCount++;
+                } else {
+                    $fallbackCount++;
+                }
+            }
+
+            $engineSummary = $geminiCount > 0
+                ? "AI Gemini ({$geminiModel}: {$geminiCount} produk".($fallbackCount > 0 ? ", fallback {$fallbackCount} produk" : '').')'
+                : "fallback statistik ({$fallbackCount} produk)";
+            $sourceSummary = $bqCount > 0
+                ? sprintf(
+                    'BigQuery (%s, %d produk)%s',
+                    $bqPeriodLabel ?? 'mulai 1 Sep 2025',
+                    $bqCount,
+                    $localOnlyCount > 0 ? " & {$localOnlyCount} produk dari SO/penjualan lokal" : ''
+                )
+                : "{$localOnlyCount} produk dari SO/penjualan lokal";
+
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'GENERATE_SALES_FORECAST',
+                'module' => 'Forecast Sales',
+                'description' => "Generate Forecast Sales {$horizonMonths} bulan ({$targetRangeLabel}) via {$engineSummary} untuk {$count} produk dari {$sourceSummary}.",
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Database::commit();
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
         }
 
-        return $count;
+        return [
+            'count' => $count,
+            'bq_count' => $bqCount,
+            'local_count' => $localOnlyCount,
+            'gemini_count' => $geminiCount,
+            'fallback_count' => $fallbackCount,
+            'gemini_model' => $geminiModel,
+            'gemini_quota_limited' => $geminiQuotaLimited,
+            'gemini_error' => $geminiError,
+            'period_label' => $bqPeriodLabel,
+            'horizon_months' => $horizonMonths,
+            'target_range_label' => $targetRangeLabel,
+        ];
     }
 
     public static function storeForecastManual(array $post, int $userId): int
@@ -1192,6 +1420,140 @@ class SalesForecastController extends Controller
             Database::commit();
 
             return ['sales' => $deletedSales, 'forecasts' => $deletedForecasts];
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
+    }
+
+    public static function deleteSalesForecastByPeriod(array $post, int $userId): array
+    {
+        $year = (int) ($post['delete_year'] ?? $post['year'] ?? 0);
+        if ($year < 2000 || $year > 2100) {
+            throw new \InvalidArgumentException('Tahun yang dipilih tidak valid.');
+        }
+
+        $scope = ($post['delete_scope'] ?? 'months') === 'year' ? 'year' : 'months';
+        $target = in_array($post['delete_target'] ?? 'both', ['both', 'forecast', 'sales'], true)
+            ? (string) $post['delete_target']
+            : 'both';
+
+        $selectedMonths = [];
+        if ($scope === 'year') {
+            $selectedMonths = range(1, 12);
+        } else {
+            $rawMonths = $post['delete_months'] ?? [];
+            if (! is_array($rawMonths)) {
+                $rawMonths = [$rawMonths];
+            }
+            foreach ($rawMonths as $rawMonth) {
+                $m = (int) $rawMonth;
+                if ($m >= 1 && $m <= 12) {
+                    $selectedMonths[$m] = $m;
+                }
+            }
+            ksort($selectedMonths);
+            $selectedMonths = array_values($selectedMonths);
+            if ($selectedMonths === []) {
+                throw new \InvalidArgumentException('Pilih minimal satu bulan yang ingin dihapus.');
+            }
+        }
+
+        $shortMonths = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        $periodLabel = $scope === 'year'
+            ? "seluruh tahun {$year} (Jan–Des)"
+            : implode(', ', array_map(static fn (int $m): string => $shortMonths[$m], $selectedMonths))." {$year}";
+
+        $deletedForecasts = 0;
+        $deletedSales = 0;
+
+        Database::beginTransaction();
+        try {
+            if ($target === 'both' || $target === 'forecast') {
+                if ($scope === 'year') {
+                    $deletedForecasts = Database::delete(
+                        'sales_forecasts',
+                        'forecast_year = :year',
+                        ['year' => $year]
+                    );
+                } else {
+                    $forecastRows = Database::select(
+                        'SELECT * FROM sales_forecasts WHERE forecast_year = :year',
+                        ['year' => $year]
+                    );
+                    $now = date('Y-m-d H:i:s');
+                    foreach ($forecastRows as $row) {
+                        $hadSelectedValue = false;
+                        $updatePayload = [];
+                        foreach ($selectedMonths as $m) {
+                            $col = 'm'.$m;
+                            if ((float) ($row[$col] ?? 0) > 0) {
+                                $hadSelectedValue = true;
+                                $deletedForecasts++;
+                            }
+                            $updatePayload[$col] = 0.0;
+                        }
+                        if (! $hadSelectedValue) {
+                            continue;
+                        }
+                        $remainingTotal = 0.0;
+                        for ($m = 1; $m <= 12; $m++) {
+                            $col = 'm'.$m;
+                            $val = array_key_exists($col, $updatePayload)
+                                ? 0.0
+                                : max(0.0, (float) ($row[$col] ?? 0));
+                            $remainingTotal += $val;
+                        }
+                        if ($remainingTotal <= 0.0) {
+                            Database::delete('sales_forecasts', 'id = :id', ['id' => (int) $row['id']]);
+                        } else {
+                            $updatePayload['total_12m_qty'] = round($remainingTotal, 2);
+                            $updatePayload['updated_at'] = $now;
+                            Database::update('sales_forecasts', $updatePayload, 'id = :id', ['id' => (int) $row['id']]);
+                        }
+                    }
+                }
+            }
+
+            if ($target === 'both' || $target === 'sales') {
+                $placeholders = [];
+                $params = [];
+                foreach ($selectedMonths as $idx => $m) {
+                    $key = 'p'.$idx;
+                    $placeholders[] = ':'.$key;
+                    $params[$key] = sprintf('%04d-%02d', $year, $m);
+                }
+                $deletedSales = Database::delete(
+                    'sales_histories',
+                    'sale_month IN ('.implode(', ', $placeholders).')',
+                    $params
+                );
+            }
+
+            $targetLabel = match ($target) {
+                'forecast' => 'Forecast',
+                'sales' => 'Kebutuhan Sales',
+                default => 'Forecast & Kebutuhan Sales',
+            };
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'DELETE_SALES_FORECAST_PERIOD',
+                'module' => 'Forecast Sales',
+                'description' => "Menghapus {$targetLabel} untuk {$periodLabel} ({$deletedForecasts} data forecast, {$deletedSales} data kebutuhan sales).",
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            Database::commit();
+
+            return [
+                'year' => $year,
+                'scope' => $scope,
+                'target' => $target,
+                'period_label' => $periodLabel,
+                'forecasts' => $deletedForecasts,
+                'sales' => $deletedSales,
+            ];
         } catch (\Throwable $e) {
             Database::rollBack();
             throw $e;
