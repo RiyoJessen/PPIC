@@ -11,7 +11,6 @@ class Seeder
     public static function run(): void
     {
         self::ensureBaseSystemReferences();
-        self::seedFinishGoodDemoData();
     }
 
     public static function seedFinishGoodDemoData(): void

@@ -64,8 +64,8 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <th>Kode Material</th>
                             <th>Display SAP</th>
                             <th>Vendor</th>
-                            <th>Stok (<?= htmlspecialchars((string) ($material['source_uom'] ?? 'UOM')) ?>)</th>
-                            <th>Posisi Gudang</th>
+                            <th class="text-end">Stok (<?= htmlspecialchars((string) ($material['source_uom'] ?? 'UOM')) ?>)</th>
+                            <th class="ps-4">Posisi Gudang</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -88,7 +88,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <td class="material-detail-numeric-cell font-monospace">
                                 <?= $equivalent['available_stock'] === null ? '-' : $formatQuantity((float) $equivalent['available_stock']) ?>
                             </td>
-                            <td><?= htmlspecialchars($equivalent['warehouse_name'] ?? '-') ?></td>
+                            <td class="ps-4"><?= htmlspecialchars($equivalent['warehouse_name'] ?? '-') ?></td>
                         </tr>
                         <?php endforeach; ?>
                         <?php endif; ?>
@@ -131,7 +131,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                         <tr>
                             <th>Material</th>
                             <th>Vendor</th>
-                            <th class="text-center">Lead Time</th>
+                            <th class="text-center">Lead Time (Hari)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -145,7 +145,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                         <tr data-paginate-item>
                             <td><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></td>
                             <td><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></td>
-                            <td class="material-detail-numeric-cell"><?= (int) $vendor['lead_time_days'] ?> hari</td>
+                            <td class="text-center font-monospace"><?= (int) $vendor['lead_time_days'] ?></td>
                         </tr>
                         <?php endforeach; ?>
                         <?php endif; ?>
@@ -189,8 +189,8 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <th>Jenis transaksi</th>
                             <th>No. referensi</th>
                             <th>No. batch / lot</th>
-                            <th>Jumlah (kg)</th>
-                            <th>Gudang</th>
+                            <th class="text-end">Jumlah (kg)</th>
+                            <th class="ps-4">Gudang</th>
                             <th>Tanggal kedaluwarsa</th>
                             <th>Catatan</th>
                         </tr>
@@ -213,7 +213,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <td class="material-detail-numeric-cell font-monospace">
                                 <strong class="<?= $transaction['quantity'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $transaction['quantity'] < 0 ? '−' : '+' ?><?= $formatQuantity(abs((float) $transaction['quantity'])) ?></strong>
                             </td>
-                            <td><?= htmlspecialchars($transaction['warehouse_name']) ?></td>
+                            <td class="ps-4"><?= htmlspecialchars($transaction['warehouse_name']) ?></td>
                             <td><?= !empty($transaction['expired_date']) ? htmlspecialchars(date('d-m-Y', strtotime($transaction['expired_date']))) : '-' ?></td>
                             <td><?= htmlspecialchars($transaction['notes']) ?></td>
                         </tr>
@@ -258,9 +258,9 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                         <tr>
                             <th>Produk</th>
                             <th>Versi formula</th>
-                            <th class="text-center">Status</th>
-                            <th>Basis batch produk (kg)</th>
-                            <th>Kebutuhan bahan per batch (kg)</th>
+                            <th>Status</th>
+                            <th class="text-end">Basis batch produk (kg)</th>
+                            <th class="text-end">Kebutuhan bahan per batch (kg)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -277,7 +277,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                                 <div class="material-storage-meta"><?= htmlspecialchars($product['product_code']) ?></div>
                             </td>
                             <td><span class="material-storage-code"><?= htmlspecialchars($product['version']) ?></span></td>
-                            <td class="text-center">
+                            <td>
                                 <span class="material-storage-status <?= (int) $product['is_active'] === 1 ? 'status-aman' : 'status-waspada' ?>">
                                     <?= (int) $product['is_active'] === 1 ? 'Aktif' : 'Tidak aktif' ?>
                                 </span>

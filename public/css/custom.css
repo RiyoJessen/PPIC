@@ -2613,11 +2613,12 @@ body.modal-open .modal {
 
 #bigquerySalesHistoryTable thead th {
     position: sticky;
-    top: var(--sales-history-table-top, 420px);
-    z-index: 1000;
+    top: var(--sales-history-table-top, 240px);
+    z-index: 1005;
     background-color: #eef4ff;
     color: #1e293b;
     border-bottom: 1px solid #dbe6fa;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
     padding: 0.75rem 1rem;
 }
 
@@ -2706,11 +2707,14 @@ body.modal-open .modal {
     position: sticky;
     top: var(--raw-material-table-header-top, 280px);
     z-index: 1000;
-    background-color: #f8f9fa;
+    background-color: #eef4ff;
+    color: #1e293b;
+    border-bottom: 1px solid #dbe6fa;
 }
 
 #materialsMasterTable > tbody > tr > td.raw-material-numeric-cell {
-    text-align: center !important;
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 991.98px) {
@@ -2910,9 +2914,9 @@ body.modal-open .modal {
 
 .finish-product-table > thead > tr > th {
     padding: 0.9rem 1rem;
-    border-bottom: 1px solid #e2e8f0;
-    background: #f8fafc;
-    color: #64748b;
+    border-bottom: 1px solid #dbe6fa;
+    background: #eef4ff;
+    color: #1e293b;
     font-size: 0.84rem;
     font-weight: 600;
     white-space: nowrap;
@@ -2933,13 +2937,38 @@ body.modal-open .modal {
     text-align: center !important;
 }
 
-#finishProductTable > tbody > tr > td.product-numeric-cell {
-    text-align: center !important;
+#finishProductTable > thead > tr > th:nth-child(2),
+#finishProductTable > thead > tr > th:nth-child(3),
+#finishProductTable > thead > tr > th:nth-child(4),
+#finishProductTable > tbody > tr > td.product-numeric-cell,
+#finishProductTable > tbody > tr > td:nth-child(4) {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+}
+
+#finishProductTable > thead > tr > th:nth-child(2) .raw-sort-control,
+#finishProductTable > thead > tr > th:nth-child(3) .raw-sort-control,
+#finishProductTable > thead > tr > th:nth-child(4) .raw-sort-control {
+    justify-content: flex-end !important;
+    width: 100%;
+}
+
+#finishProductTable > thead > tr > th:nth-child(2) .raw-sort-header,
+#finishProductTable > thead > tr > th:nth-child(3) .raw-sort-header,
+#finishProductTable > thead > tr > th:nth-child(4) .raw-sort-header {
+    justify-content: flex-end !important;
+    text-align: right !important;
 }
 
 #finishProductTable .finish-product-minimum-stock > .product-minimum-value {
     display: block;
-    text-align: center !important;
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+}
+
+#finishProductTable > thead > tr > th:nth-child(5),
+#finishProductTable > tbody > tr > td:nth-child(5) {
+    padding-left: 1.75rem;
 }
 
 .finish-product-table [hidden] {
@@ -3380,6 +3409,41 @@ body.modal-open .modal {
     text-align: center !important;
 }
 
+.material-raw-detail-page .material-storage-table > thead > tr > th,
+.finish-good-detail-page .material-storage-table > thead > tr > th {
+    background-color: #eef4ff !important;
+    color: #1e293b !important;
+    border-bottom: 1px solid #dbe6fa !important;
+}
+
+.material-raw-detail-page .material-storage-table > thead > tr > th.text-end,
+.finish-good-detail-page .material-storage-table > thead > tr > th.text-end {
+    text-align: right !important;
+}
+
+.material-raw-detail-page .material-storage-table > thead > tr > th.text-end .raw-sort-control,
+.material-raw-detail-page .material-storage-table > thead > tr > th.text-end .raw-sort-header,
+.finish-good-detail-page .material-storage-table > thead > tr > th.text-end .raw-sort-control,
+.finish-good-detail-page .material-storage-table > thead > tr > th.text-end .raw-sort-header {
+    justify-content: flex-end !important;
+    text-align: right !important;
+    width: 100%;
+}
+
+.material-raw-detail-page .material-storage-table > thead > tr > th.text-center,
+.material-raw-detail-page .material-storage-table > tbody > tr > td.text-center,
+.finish-good-detail-page .material-storage-table > thead > tr > th.text-center,
+.finish-good-detail-page .material-storage-table > tbody > tr > td.text-center {
+    text-align: center !important;
+}
+
+.material-raw-detail-page .material-storage-table > tbody > tr > td.material-detail-numeric-cell,
+.finish-good-detail-page .material-storage-table > tbody > tr > td.finish-good-detail-numeric-cell,
+.finish-good-detail-page .material-storage-table > tbody > tr > td.raw-usage-qty-cell {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+}
+
 .material-raw-detail-page .material-detail-summary > div,
 .material-raw-detail-page .material-detail-section-heading > span {
     text-align: center;
@@ -3400,7 +3464,8 @@ body.modal-open .modal {
 }
 
 .finish-good-detail-page .material-storage-table > tbody > tr > td.finish-good-detail-numeric-cell {
-    text-align: center !important;
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
 }
 
 .finish-good-detail-page .product-detail-material-use {
@@ -3999,12 +4064,12 @@ body.modal-open .modal {
 
 .raw-usage-table > thead > tr > th:nth-child(3) {
     width: 16%;
-    text-align: center;
+    text-align: left;
 }
 
 .raw-usage-table > thead > tr > th:nth-child(4) {
     width: 22%;
-    text-align: center;
+    text-align: left;
 }
 
 .raw-usage-group[hidden],
@@ -4085,8 +4150,9 @@ body.modal-open .modal {
 }
 
 .raw-usage-qty-cell {
-    text-align: center;
+    text-align: right !important;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .raw-usage-qty-num {
@@ -7125,10 +7191,38 @@ body.modal-open .modal {
     gap: 0.25rem;
 }
 
-#materialsMasterTable > thead > tr > th.text-center .raw-sort-header,
+#materialsMasterTable > thead > tr > th {
+    text-align: left !important;
+    background-color: #eef4ff;
+    color: #1e293b;
+    border-bottom: 1px solid #dbe6fa;
+}
+
+#materialsMasterTable > thead > tr > th.text-center {
+    text-align: center !important;
+}
+
+#materialsMasterTable > thead > tr > th.text-center .raw-sort-control,
+#materialsMasterTable > thead > tr > th.text-center .raw-sort-header {
+    justify-content: center !important;
+    text-align: center !important;
+    width: 100%;
+}
+
+#materialsMasterTable > thead > tr > th.text-end {
+    text-align: right !important;
+}
+
+#materialsMasterTable > thead > tr > th.text-end .raw-sort-control,
 #materialsMasterTable > thead > tr > th.text-end .raw-sort-header {
-    justify-content: center;
-    text-align: center;
+    justify-content: flex-end !important;
+    text-align: right !important;
+    width: 100%;
+}
+
+#materialsMasterTable > thead > tr > th:nth-child(9),
+#materialsMasterTable > tbody > tr > td:nth-child(9) {
+    padding-left: 1rem;
 }
 
 #materialsMasterTable > thead > tr > th:nth-child(n+7) .raw-sort-menu {
@@ -8460,4 +8554,1003 @@ body.modal-open .modal {
     .fg-avail-kpi:last-child {
         border-bottom: 0;
     }
+}
+
+
+/* On-Demand Month Picker untuk Riwayat Penjualan BigQuery */
+.sales-history-month-bar {
+    background: #ffffff;
+}
+
+.bq-month-filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+}
+
+.bq-month-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.bq-month-filter-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #64748b;
+    text-transform: uppercase;
+    margin: 0;
+}
+
+.bq-month-select-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bq-month-select {
+    height: 40px;
+    min-width: 140px;
+    border-radius: 10px;
+    border-color: #dbe3ee;
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.bq-year-select {
+    height: 40px;
+    min-width: 96px;
+    border-radius: 10px;
+    border-color: #dbe3ee;
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.bq-month-filter-sep {
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.bq-month-filter-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.bq-apply-btn {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #2563eb;
+    border-color: #2563eb;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+}
+
+.bq-apply-btn:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.bq-select-period-state {
+    padding: 54px 24px;
+    text-align: center;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 14px;
+}
+
+.bq-select-period-state[hidden],
+#bqHistoryContentWrap[hidden] {
+    display: none !important;
+}
+
+.bq-select-period-icon {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 14px;
+    border-radius: 15px;
+    background: #eff6ff;
+    color: #2563eb;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+}
+
+.bq-select-period-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 6px;
+}
+
+.bq-select-period-sub {
+    max-width: 520px;
+    margin: 0 auto 18px;
+    font-size: 13.5px;
+    color: #475569;
+    line-height: 1.5;
+}
+
+.bq-quick-range-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.bq-quick-range-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.bq-quick-range-chip {
+    border: 1px solid #dbe3ee;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #334155;
+    padding: 6px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.bq-quick-range-chip:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+#bqHistoryContentWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: opacity 0.16s ease;
+}
+
+#bqHistoryContentWrap.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.bq-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.bq-table-search-wrap {
+    position: relative;
+    flex: 1 1 240px;
+    max-width: 340px;
+}
+
+.bq-table-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 12.5px;
+    pointer-events: none;
+}
+
+.bq-table-search-input {
+    height: 38px;
+    padding-left: 34px;
+    border-radius: 10px;
+    border-color: #dbe3ee;
+}
+
+@media (max-width: 767.98px) {
+    .bq-month-filter-sep {
+        display: none;
+    }
+
+    .bq-month-filter-actions {
+        margin-left: 0;
+        width: 100%;
+    }
+}
+
+
+.sales-history-chart-box {
+    position: relative;
+    overflow: hidden;
+}
+
+.bq-chart-empty-status {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bq-chart-empty-status[hidden],
+#monthlySalesHistoryChart[hidden],
+#monthlySalesHistoryCaption[hidden],
+#bqMonthValidationAlert[hidden],
+#bqHistoryErrorAlert[hidden] {
+    display: none !important;
+}
+
+
+/* Custom 3x4 Grid Popover untuk Pilih Bulan & Tahun (Riwayat Penjualan) */
+.bq-grid-picker {
+    position: relative;
+}
+
+.bq-picker-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 42px;
+    padding: 0 14px;
+    border: 1.5px solid #dbe3ee;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.bq-picker-trigger--month {
+    min-width: 138px;
+}
+
+.bq-picker-trigger--year {
+    min-width: 108px;
+}
+
+.bq-picker-trigger.has-value {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.bq-picker-trigger:hover {
+    border-color: #cbd5e1;
+}
+
+.bq-grid-picker.is-open .bq-picker-trigger,
+.bq-picker-trigger:focus-visible {
+    outline: none;
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+}
+
+.bq-picker-chevron {
+    font-size: 11px;
+    color: #64748b;
+    transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.bq-grid-picker.is-open .bq-picker-chevron {
+    transform: rotate(180deg);
+    color: #2563eb;
+}
+
+.bq-picker-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 1085;
+    width: 268px;
+    padding: 14px;
+    border: 1px solid #e6ecf5;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.bq-picker-popover.is-align-right {
+    left: auto;
+    right: 0;
+}
+
+.bq-picker-popover[hidden] {
+    display: none !important;
+}
+
+.bq-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.bq-picker-head.is-month-only {
+    justify-content: center;
+    padding: 4px 0 2px;
+}
+
+.bq-picker-range-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #1e293b;
+    font-variant-numeric: tabular-nums;
+}
+
+.bq-picker-nav {
+    width: 34px;
+    height: 34px;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.bq-picker-nav:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.bq-picker-nav:disabled {
+    color: #cbd5e1;
+    border-color: #f1f5f9;
+    background: #f8fafc;
+    cursor: not-allowed;
+}
+
+.bq-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.bq-picker-tile {
+    height: 42px;
+    border: 1.5px solid transparent;
+    border-radius: 11px;
+    background: #f8fafc;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.bq-picker-tile:hover:not(:disabled):not(.is-selected) {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
+}
+
+.bq-picker-tile.is-current {
+    background: #ffffff;
+    border-color: #93c5fd;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.bq-picker-tile.is-selected {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.24);
+}
+
+.bq-picker-tile.is-disabled,
+.bq-picker-tile:disabled {
+    background: #fafbfc;
+    color: #cbd5e1;
+    border-color: transparent;
+    cursor: not-allowed;
+}
+
+
+/* Polished Executive Cards & Chart Footer untuk Riwayat Penjualan */
+.bq-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.bq-kpi-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.bq-kpi-period-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#bqSalesHistoryRoot .sales-history-kpi-card {
+    padding: 1.2rem 1.45rem;
+    border: 1px solid #e6ecf5;
+    border-radius: 16px;
+}
+
+#bqSalesHistoryRoot .sales-history-kpi-card::before {
+    display: none;
+    content: none;
+}
+
+#bqSalesHistoryRoot .sales-history-kpi-value strong {
+    font-size: 1.85rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+}
+
+#bqSalesHistoryRoot .sales-history-kpi-value span {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.bq-chart-panel {
+    border-radius: 16px !important;
+    border-color: #e6ecf5 !important;
+}
+
+.bq-unit-pill {
+    background: #f1f5f9 !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    padding: 5px 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #475569 !important;
+}
+
+.bq-chart-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 16px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 13.5px;
+}
+
+.bq-chart-footer-left {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    color: #64748b;
+}
+
+.bq-chart-footer-left strong {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.bq-chart-footer-right {
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+}
+
+.bq-chart-footer-right strong {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+#bqSalesHistoryRoot .sales-history-table-panel {
+    border-radius: 16px;
+    border-color: #e6ecf5;
+}
+
+#bqSalesHistoryRoot .bq-table-toolbar {
+    padding: 1.1rem 1.35rem 0.95rem;
+    margin-bottom: 0;
+}
+
+.bq-table-period-sub {
+    font-size: 12.5px;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+#bqSalesHistoryRoot .bq-table-search-wrap {
+    max-width: 360px;
+}
+
+#bqSalesHistoryRoot .bq-table-search-input {
+    height: 42px;
+    padding-left: 38px;
+    border-radius: 12px;
+    border-color: #e2e8f0;
+    font-size: 13.5px;
+}
+
+#bqSalesHistoryRoot .bq-table-search-icon {
+    left: 14px;
+    font-size: 13.5px;
+}
+
+
+/* Layout Kartu Terpisah (Separate Cards) untuk Tab Kebutuhan & Forecast */
+.sales-forecast-dashboard-top {
+    margin-bottom: 14px !important;
+    background: transparent !important;
+}
+
+.sales-forecast-dashboard-top .sales-forecast-dashboard-header {
+    border-radius: 16px !important;
+    border: 1px solid #e6ecf5 !important;
+    background: #ffffff !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+.sales-forecast-dashboard-main {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    background: #ffffff !important;
+    border: 1px solid #e6ecf5 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+/* Card 2: Filter Bulan & Tahun (inner card) */
+.sales-forecast-dashboard-main > .card-header {
+    background: #ffffff !important;
+    border: 1px solid #e6ecf5 !important;
+    border-radius: 14px !important;
+    padding: 14px 16px !important;
+    box-shadow: none;
+}
+
+/* Card 3: 4 Kartu KPI Terpisah (inner cards) */
+.sales-forecast-dashboard-main .sales-forecast-kpis {
+    background: transparent !important;
+    border: 0 !important;
+    gap: 12px;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-kpi {
+    background: #ffffff;
+    border: 1px solid #e6ecf5 !important;
+    border-radius: 14px;
+    padding: 15px 18px;
+    box-shadow: none;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-kpi .fs-4 {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    margin-top: 2px;
+}
+
+/* Section 4 + Card 5: Switcher & 2 Kartu Grafik Terpisah (inner cards) */
+.sales-forecast-dashboard-main .sales-forecast-chart-section {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-toolbar {
+    margin-bottom: 12px;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-switcher {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    gap: 8px;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-tab {
+    padding: 8px 16px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    color: #475569;
+    background: #f1f5f9;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-tab:hover:not(.is-active) {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-tab.is-active {
+    background: #ffffff;
+    border-color: #dbe3ee;
+    color: #1d4ed8;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-tab[data-chart-panel-tab="sales"].is-active {
+    color: #0f766e;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart,
+.sales-forecast-dashboard-main .sales-forecast-charts > :first-child .sales-forecast-chart,
+.sales-forecast-dashboard-main .sales-forecast-charts > :last-child .sales-forecast-chart {
+    background: #ffffff;
+    border: 1px solid #e6ecf5 !important;
+    border-radius: 14px;
+    padding: 16px 18px !important;
+    box-shadow: none;
+}
+
+.sales-forecast-dashboard-main .sales-forecast-chart-empty {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+/* Card 6: Kartu Daftar Forecast / Daftar Kebutuhan Sales (inner card) */
+.sales-forecast-list-card {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.sales-forecast-list-card .sales-forecast-list-sticky {
+    border-radius: 14px 14px 0 0;
+    padding: 16px 18px !important;
+    border-bottom-color: #eef2f7 !important;
+}
+
+.sales-forecast-list-card #combinedSearch {
+    height: 40px;
+    border-radius: 10px !important;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-color: #e2e8f0;
+    font-size: 13.5px;
+}
+
+.sales-forecast-list-card #combinedPagination {
+    border-radius: 0 0 14px 14px;
+}
+
+@media (max-width: 767.98px) {
+    .sales-forecast-dashboard-main .sales-forecast-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .sales-forecast-dashboard-main .sales-forecast-kpis {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* Kunci posisi kolom tabel & scrollbar agar tidak bergeser saat pindah Forecast vs Kebutuhan Sales */
+:root,
+html {
+    scrollbar-gutter: stable;
+    scroll-behavior: auto !important;
+}
+
+@media (min-width: 992px) {
+    #combinedNeedsTable {
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    #combinedNeedsTable th:nth-child(1),
+    #combinedNeedsTable td:nth-child(1) {
+        width: 6%;
+    }
+
+    #combinedNeedsTable th:nth-child(2),
+    #combinedNeedsTable td:nth-child(2) {
+        width: 15%;
+    }
+
+    #combinedNeedsTable th:nth-child(3),
+    #combinedNeedsTable td:nth-child(3) {
+        width: 29%;
+        overflow-wrap: break-word;
+    }
+
+    #combinedNeedsTable th:nth-child(4),
+    #combinedNeedsTable td:nth-child(4) {
+        width: 16%;
+    }
+
+    #combinedNeedsTable th:nth-child(5),
+    #combinedNeedsTable td:nth-child(5) {
+        width: 14%;
+    }
+
+    #combinedNeedsTable th:nth-child(6),
+    #combinedNeedsTable td:nth-child(6) {
+        width: 20%;
+    }
+}
+
+
+.sales-forecast-kpi-unit {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0;
+}
+
+
+html.app-restoring-scroll #page-content-wrapper > main {
+    visibility: hidden;
+}
+
+
+/* Card dalam Card untuk Halaman Stok Bahan Baku (Data Raw Material) */
+.raw-material-outer-card {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1.5rem;
+}
+
+.raw-material-outer-card .raw-material-sticky-header.raw-header-shell {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin: 0 0 14px 0 !important;
+    box-shadow: none;
+}
+
+.raw-material-table-card {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    overflow: visible;
+}
+
+.raw-material-table-card #materialsMasterTable > thead > tr > th:first-child {
+    border-top-left-radius: 13px;
+}
+
+.raw-material-table-card #materialsMasterTable > thead > tr > th:last-child {
+    border-top-right-radius: 13px;
+}
+
+.raw-material-table-card .finish-product-pagination {
+    border-top: 1px solid #eef2f7;
+    border-radius: 0 0 13px 13px;
+    margin-top: 0;
+}
+
+.raw-leadtime-plain {
+    color: #334155;
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* Card dalam Card untuk Halaman Persediaan Finish Good */
+.finish-good-outer-card {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1.5rem;
+}
+
+.finish-good-outer-card .finish-good-sticky-header.raw-header-shell {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin: 0 0 14px 0 !important;
+    box-shadow: none;
+}
+
+.finish-good-outer-card .finish-product-table-wrap.finish-good-table-wrap {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    overflow: visible;
+}
+
+.finish-good-outer-card #finishProductTable > thead > tr > th:first-child {
+    border-top-left-radius: 13px;
+}
+
+.finish-good-outer-card #finishProductTable > thead > tr > th:last-child {
+    border-top-right-radius: 13px;
+}
+
+.finish-good-outer-card .finish-product-pagination {
+    border-top: 1px solid #eef2f7;
+    border-radius: 0 0 13px 13px;
+    margin-top: 0;
+}
+
+
+/* Card dalam Card untuk Halaman Persediaan Data Formula */
+.ff-page {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1.5rem;
+}
+
+.ff-page .ff-hero {
+    border-radius: 14px;
+    padding: 18px 22px;
+    background: #f0f5ff;
+    border: 1px solid #e2ecff;
+    margin-bottom: 14px;
+}
+
+.ff-page .ff-hero::after {
+    display: none;
+}
+
+.ff-page .ff-hero h1 {
+    margin: 0;
+    font-size: 23px;
+}
+
+.ff-page .ff-kpis {
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.ff-page .ff-kpi {
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+.ff-page .ff-dist {
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    box-shadow: none;
+}
+
+.ff-page .ff-cards {
+    gap: 14px;
+}
+
+.ff-page .ff-cat {
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: none;
+}
+
+.ff-page .ff-cat::before {
+    height: 3px;
+}
+
+.ff-page .ff-tag {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin-left: 8px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+.ff-page .ff-src {
+    padding: 4px 11px;
+    border-radius: 8px;
+}
+
+
+/* Penyelarasan Card & Tabel Halaman Detail Data Raw Material */
+.material-raw-detail-page .material-detail-section {
+    background: #ffffff;
+    border: 1px solid #e6ecf5;
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.material-raw-detail-page .material-detail-section-heading {
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.material-raw-detail-page .material-detail-section-heading h2 {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.material-raw-detail-page .material-storage-table-wrap {
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+}
+
+.material-raw-detail-page .material-storage-table > thead > tr > th {
+    padding: 0.72rem 0.9rem;
+    background: #eef4ff !important;
+    color: #0f172a !important;
+    font-size: 0.86rem;
+    font-weight: 600;
+    border-bottom: 1px solid #dbe6fa !important;
+    vertical-align: middle;
+}
+
+.material-raw-detail-page .material-storage-table > tbody > tr > td {
+    padding: 0.85rem 0.9rem;
+    font-size: 0.88rem;
+    color: #1e293b;
+    border-bottom: 1px solid #edf2f7;
+    vertical-align: middle;
+}
+
+.material-raw-detail-page .material-storage-table > tbody > tr:last-child > td {
+    border-bottom: 0;
+}
+
+.material-raw-detail-page .material-storage-table .material-storage-code {
+    display: inline;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #334155;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 500;
+}
+
+.material-raw-detail-page .material-storage-table .material-storage-meta {
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: #64748b;
+}
+
+.material-raw-detail-page .material-storage-table > tbody > tr > td.text-center {
+    font-variant-numeric: tabular-nums;
+}
+
+.material-raw-detail-page .finish-product-pagination {
+    margin-top: 8px;
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px solid #eef2f7;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
 }

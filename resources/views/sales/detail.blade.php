@@ -286,7 +286,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             const draftForecastValues = { ...forecastMonthData, [periodInput.value]: Number(input.value) };
             let selectedPeriod = periodInput.value;
             let calendarYear = Number(selectedPeriod.slice(0, 4));
-            let actual = realizationAvailable && Object.prototype.hasOwnProperty.call(realizationMonthData, selectedPeriod)
+            let actual = Object.prototype.hasOwnProperty.call(realizationMonthData, selectedPeriod)
                 ? Number(realizationMonthData[selectedPeriod])
                 : null;
 
@@ -304,7 +304,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                     realizationBar.style.width = '0%';
                     realizationBar.classList.remove('bg-success', 'bg-forecast-mismatch');
                     realizationBar.classList.add('bg-secondary');
-                    insight.textContent = realizationStatusMessage || 'Realisasi BigQuery hanya dievaluasi untuk periode Mei–September 2026.';
+                    insight.textContent = realizationStatusMessage || 'Belum ada data realisasi penjualan di BigQuery untuk periode ini.';
                     return;
                 }
                 const delta = forecast - actual;
@@ -350,7 +350,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 periodLabel.textContent = label;
                 headerPeriod.textContent = label;
                 input.value = Number(draftForecastValues[period] || 0);
-                actual = realizationAvailable && Object.prototype.hasOwnProperty.call(realizationMonthData, period)
+                actual = Object.prototype.hasOwnProperty.call(realizationMonthData, period)
                     ? Number(realizationMonthData[period])
                     : null;
                 realizationDisplay.textContent = actual === null

@@ -104,9 +104,6 @@ $distAriaLabel = implode(', ', array_map(
             <?php foreach ($familySummaries as $item): ?>
                 <article class="ff-cat <?= $item['theme_class'] ?>">
                     <div class="ff-ch">
-                        <div class="ff-cic" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 001.3 2h12.4a1.5 1.5 0 001.3-2L14 9V3M7.5 15h9"/></svg>
-                        </div>
                         <h2>
                             <?= htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') ?><?php if ($item['is_largest']): ?><span class="ff-tag">Terbanyak</span><?php endif; ?>
                         </h2>
@@ -126,7 +123,6 @@ $distAriaLabel = implode(', ', array_map(
 
                     <div class="ff-avg">
                         <span class="ff-src">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5"/></svg>
                             <?= htmlspecialchars($item['source_file'], ENT_QUOTES, 'UTF-8') ?>
                         </span>
                         <span><b><?= $item['avg_per_series'] ?></b> varian/seri</span>

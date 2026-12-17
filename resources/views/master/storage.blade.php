@@ -60,8 +60,8 @@ $pageTitle = $storageConfig['title'];
                             <th>Nama Bahan</th>
                             <th>Material</th>
                             <th>Vendor</th>
-                            <th class="text-center">Lead Time</th>
-                            <th>Kategori</th>
+                            <th class="text-end">Lead Time (Hari)</th>
+                            <th class="ps-4">Kategori</th>
                             <th class="text-end">Stok Tersedia</th>
                             <th class="text-center">Status</th>
                             <th>Gudang / Kondisi</th>
@@ -94,8 +94,8 @@ $pageTitle = $storageConfig['title'];
                                     </td>
                                     <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
                                     <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>Vendor tidak terdaftar<?php endif; ?></td>
-                                    <td class="text-center"><?php foreach ($vendorRows as $vendor): ?><div><?= is_numeric($vendor['lead_time_days'] ?? null) ? (int) $vendor['lead_time_days'] . ' hari' : '-' ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
-                                    <td><?= htmlspecialchars($material['category_name'] ?? '-') ?></td>
+                                    <td class="text-end font-monospace"><?php foreach ($vendorRows as $vendor): ?><div><?= is_numeric($vendor['lead_time_days'] ?? null) ? (int) $vendor['lead_time_days'] : '-' ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
+                                    <td class="ps-4"><?= htmlspecialchars($material['category_name'] ?? '-') ?></td>
                                     <td class="text-end font-monospace">
                                         <?php if (!empty($material['stock_available'])): ?>
                                             <strong><?= number_format((float) $material['available_stock'], 2, ',', '.') ?></strong>

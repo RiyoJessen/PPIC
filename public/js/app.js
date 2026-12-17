@@ -54,7 +54,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const activeButton = document.querySelector(`[${attribute}].is-active`);
             return activeButton ? [{ attribute, value: activeButton.getAttribute(attribute) }] : [];
         });
-        if (controls.length === 0 && pages.length === 0 && filters.length === 0) return;
+        if (controls.length === 0 && pages.length === 0 && filters.length === 0 && window.scrollY <= 0) {
+            try {
+                sessionStorage.removeItem(searchStateKey);
+            } catch (_) {}
+            return;
+        }
 
         try {
             sessionStorage.setItem(searchStateKey, JSON.stringify({
@@ -71,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    let scrollSaveTimer = null;
     document.addEventListener('input', saveSearchState);
     document.addEventListener('change', saveSearchState);
     document.addEventListener('click', event => {
@@ -78,6 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
             saveSearchState();
         }
     });
+    window.addEventListener('scroll', () => {
+        window.clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = window.setTimeout(saveSearchState, 120);
+    }, { passive: true });
     window.addEventListener('pagehide', saveSearchState);
 
     let savedSearchState = null;
@@ -90,7 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (savedSearchState) {
-        setTimeout(() => {
+        const restorePageState = () => {
             const controls = statefulControls();
             controls.forEach((control, index) => {
                 const savedControl = savedSearchState.controls?.find(item => item.key === getControlKey(control, index));
@@ -120,10 +130,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            if (Number.isFinite(savedSearchState.scrollY)) {
-                window.scrollTo(0, savedSearchState.scrollY);
+            if (Number.isFinite(savedSearchState.scrollY) && savedSearchState.scrollY > 0) {
+                const targetY = savedSearchState.scrollY;
+                window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+                document.documentElement.classList.remove('app-restoring-scroll');
+                window.requestAnimationFrame(() => {
+                    if (Math.abs(window.scrollY - targetY) > 2) {
+                        window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+                    }
+                });
+            } else {
+                document.documentElement.classList.remove('app-restoring-scroll');
             }
-        }, 0);
+        };
+
+        restorePageState();
+    } else {
+        document.documentElement.classList.remove('app-restoring-scroll');
     }
 
     // Auto-reset notification badge when bell button is clicked or dropdown is opened

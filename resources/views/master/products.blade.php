@@ -16,6 +16,7 @@ uksort($formulaCategories, 'strnatcasecmp');
 @endphp
 @include('layouts.header')
 
+<div class="finish-good-outer-card">
 <div class="finish-good-sticky-header raw-header-shell">
     <div class="raw-header-top">
         <h1 class="raw-header-title">Persediaan Finish Good</h1>
@@ -172,23 +173,24 @@ foreach ($products as $product) {
             </tbody>
         </table>
     </div>
+    <div class="finish-product-pagination px-3" id="finishProductPagination">
+        <div class="finish-product-page-size">
+            <label for="productPageSize">Tampilkan</label>
+            <select id="productPageSize" aria-label="Jumlah produk per halaman">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+            </select>
+            <span>produk</span>
+        </div>
+        <span class="finish-product-page-status" id="productPageStatus" aria-live="polite"></span>
+        <div class="finish-product-page-controls">
+            <button type="button" id="productPreviousPage" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
+            <span id="productPageNumber"></span>
+            <button type="button" id="productNextPage" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
+        </div>
+    </div>
 </div>
-<div class="finish-product-pagination" id="finishProductPagination">
-    <div class="finish-product-page-size">
-        <label for="productPageSize">Tampilkan</label>
-        <select id="productPageSize" aria-label="Jumlah produk per halaman">
-            <option value="10">10</option>
-            <option value="25">25</option>
-            <option value="50">50</option>
-        </select>
-        <span>produk</span>
-    </div>
-    <span class="finish-product-page-status" id="productPageStatus" aria-live="polite"></span>
-    <div class="finish-product-page-controls">
-        <button type="button" id="productPreviousPage" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
-        <span id="productPageNumber"></span>
-        <button type="button" id="productNextPage" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
-    </div>
 </div>
 
 <script>

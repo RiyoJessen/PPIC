@@ -61,60 +61,50 @@ class SalesHistoryController extends Controller
             ? $diagnosticId
             : null;
         $sort = in_array($sort, self::SORT_OPTIONS, true) ? $sort : 'default';
-        $requestedStartDate = self::validateDate($startDate, 'Tanggal awal');
-        $requestedEndDate = self::validateDate($endDate, 'Tanggal akhir');
-
-        if ($requestedStartDate !== null && $requestedEndDate !== null && $requestedStartDate > $requestedEndDate) {
-            throw new \InvalidArgumentException('Tanggal awal tidak boleh setelah tanggal akhir.');
-        }
+        $requestedStartDate = self::validatePeriodBound($startDate, 'Periode mulai', false);
+        $requestedEndDate = self::validatePeriodBound($endDate, 'Periode sampai', true);
 
         $search = substr(trim((string) $search), 0, 100);
         $page = max(1, $page ?? 1);
         $perPage = in_array($requestedPerPage, [50, 100, 150, 500, 1000], true) ? $requestedPerPage : self::PER_PAGE;
-        $selectedStartDate = $requestedStartDate ?? '';
-        $selectedEndDate = $requestedEndDate ?? '';
+
+        // Jangan tarik data BigQuery sebelum user memilih periode bulan.
+        if ($requestedStartDate === null && $requestedEndDate === null) {
+            return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort, $perPage, false);
+        }
+
+        if ($requestedStartDate !== null && $requestedEndDate === null) {
+            $requestedEndDate = self::monthEndDate(substr($requestedStartDate, 0, 7));
+        } elseif ($requestedStartDate === null && $requestedEndDate !== null) {
+            $requestedStartDate = substr($requestedEndDate, 0, 7).'-01';
+        }
+
+        if ($requestedStartDate > $requestedEndDate) {
+            return self::emptyResult(
+                $search,
+                $requestedStartDate,
+                $requestedEndDate,
+                true,
+                'Periode bulan mulai tidak boleh setelah bulan sampai.',
+                $diagnosticId,
+                $sort,
+                $perPage,
+                true
+            );
+        }
+
+        $selectedStartDate = $requestedStartDate;
+        $selectedEndDate = $requestedEndDate;
 
         $stage = 'initializing';
         try {
             $service = $service ?? new BigQueryService;
             $availableStartDate = $selectedStartDate;
             $availableEndDate = $selectedEndDate;
-            if ($rowsOnly) {
-                $selectedStartDate = max(self::MIN_START_DATE, $requestedStartDate ?? self::DEFAULT_START_DATE);
-                $selectedEndDate = $requestedEndDate !== null
-                    ? max($selectedStartDate, $requestedEndDate)
-                    : '';
-            } else {
-                $stage = 'date_range';
-                $availableRange = $service->getSalesHistoryDateRange($diagnosticId, self::MIN_START_DATE);
-                $availableStartDate = $availableRange['start_date'] ?? null;
-                $availableEndDate = $availableRange['end_date'] ?? null;
-
-                if (! $availableStartDate || ! $availableEndDate) {
-                    error_log(sprintf(
-                        'Sales history controller request_id=%s stage=date_range rows_received=0',
-                        $diagnosticId ?? 'untracked'
-                    ));
-
-                    return self::emptyResult($search, '', '', true, null, $diagnosticId, $sort, $perPage);
-                }
-
-                $availableStartDate = max(self::MIN_START_DATE, (string) $availableStartDate);
-                $availableEndDate = max($availableStartDate, (string) $availableEndDate);
-
-                $selectedStartDate = $requestedStartDate !== null
-                    ? max($availableStartDate, min($requestedStartDate, $availableEndDate))
-                    : $availableStartDate;
-                $selectedEndDate = $requestedEndDate !== null
-                    ? max($selectedStartDate, min($requestedEndDate, $availableEndDate))
-                    : $availableEndDate;
-            }
             $filters = [
                 'start_date' => $selectedStartDate,
+                'end_date' => $selectedEndDate,
             ];
-            if ($selectedEndDate !== '') {
-                $filters['end_date'] = $selectedEndDate;
-            }
 
             $summary = null;
             $monthLabels = [];
@@ -248,6 +238,8 @@ class SalesHistoryController extends Controller
                 implode(',', array_keys($rows[0] ?? []))
             ));
 
+            $hasData = ($summary !== null && (int) ($summary['transaction_count'] ?? 0) > 0) || $total > 0;
+
             return [
                 'bq_history_rows' => $rows,
                 'bq_history_diagnostic_id' => $diagnosticId,
@@ -257,13 +249,16 @@ class SalesHistoryController extends Controller
                 'bq_history_last_page' => $lastPage,
                 'bq_history_start_date' => $selectedStartDate,
                 'bq_history_end_date' => $selectedEndDate,
+                'bq_history_start_month' => substr($selectedStartDate, 0, 7),
+                'bq_history_end_month' => substr($selectedEndDate, 0, 7),
+                'bq_history_period_selected' => true,
                 'bq_history_min_date' => $availableStartDate,
                 'bq_history_max_date' => $availableEndDate,
                 'bq_history_period_label' => self::formatPeriod($selectedStartDate, $selectedEndDate),
                 'bq_history_search' => $search,
                 'bq_history_sort' => $sort,
                 'bq_history_available' => true,
-                'bq_history_has_data' => true,
+                'bq_history_has_data' => $hasData,
                 'bq_history_statistics_available' => $summary !== null,
                 'bq_history_error' => null,
                 'history_summary' => $summary,
@@ -286,41 +281,50 @@ class SalesHistoryController extends Controller
                 'Data Riwayat Penjualan tidak berhasil dimuat dari BigQuery. Periksa koneksi ke sumber data atau coba lagi nanti.',
                 $diagnosticId,
                 $sort,
-                $perPage
+                $perPage,
+                true
             );
         }
     }
 
-    public static function sync(?BigQueryService $service = null, int $userId = 0): array
-    {
+    public static function sync(
+        ?BigQueryService $service = null,
+        int $userId = 0,
+        ?string $requestedStart = null,
+        ?string $requestedEnd = null
+    ): array {
         $service = $service ?? new BigQueryService;
         $clearedCacheFiles = $service->clearSalesHistoryAggregateCache();
         $service->setBypassQueryCache(true);
 
-        $availableRange = $service->getSalesHistoryDateRange(null, self::MIN_START_DATE);
-        $rawStart = (string) ($availableRange['start_date'] ?? '');
-        $rawEnd = (string) ($availableRange['end_date'] ?? '');
-
-        if ($rawStart === '' || $rawEnd === '') {
-            throw new \RuntimeException('Tidak ditemukan data penjualan mulai 1 September 2025 di BigQuery.');
+        $startDate = self::validatePeriodBound($requestedStart, 'Periode mulai', false);
+        $endDate = self::validatePeriodBound($requestedEnd, 'Periode sampai', true);
+        if ($startDate !== null && $endDate === null) {
+            $endDate = self::monthEndDate(substr($startDate, 0, 7));
+        } elseif ($startDate === null && $endDate !== null) {
+            $startDate = substr($endDate, 0, 7).'-01';
         }
-
-        $startDate = max(self::MIN_START_DATE, $rawStart);
-        $endDate = max($startDate, $rawEnd);
-
-        $statisticsRows = $service->getSalesHistoryStatistics([
-            'start_date' => $startDate,
-            'end_date' => $endDate,
-        ]);
 
         $totalTons = 0.0;
         $transactionCount = 0;
-        foreach ($statisticsRows as $row) {
-            if (($row['period'] ?? '') === '__TOTAL__') {
-                $totalTons = (float) ($row['total_sales_tons'] ?? 0);
-                $transactionCount = (int) ($row['transaction_count'] ?? 0);
-                break;
+
+        if ($startDate !== null && $endDate !== null && $startDate <= $endDate) {
+            $statisticsRows = $service->getSalesHistoryStatistics([
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+            ]);
+
+            foreach ($statisticsRows as $row) {
+                if (($row['period'] ?? '') === '__TOTAL__') {
+                    $totalTons = (float) ($row['total_sales_tons'] ?? 0);
+                    $transactionCount = (int) ($row['transaction_count'] ?? 0);
+                    break;
+                }
             }
+        } else {
+            $availableRange = $service->getSalesHistoryDateRange(null, null);
+            $startDate = (string) ($availableRange['start_date'] ?? '');
+            $endDate = (string) ($availableRange['end_date'] ?? '');
         }
 
         $syncedAt = date('d M Y, H:i');
@@ -331,11 +335,9 @@ class SalesHistoryController extends Controller
                     'action' => 'SYNC_BIGQUERY_SALES_HISTORY',
                     'module' => 'Forecast Sales',
                     'description' => sprintf(
-                        'Sinkronisasi BigQuery selesai (%s s/d %s, %d transaksi, %.2f Ton, %d cache dibersihkan).',
-                        $startDate,
-                        $endDate,
-                        $transactionCount,
-                        $totalTons,
+                        'Sinkronisasi BigQuery selesai (%s s/d %s, %d cache dibersihkan).',
+                        $startDate !== '' ? $startDate : '-',
+                        $endDate !== '' ? $endDate : '-',
                         $clearedCacheFiles
                     ),
                     'ip_address' => '127.0.0.1',
@@ -354,6 +356,34 @@ class SalesHistoryController extends Controller
             'cleared_cache_files' => $clearedCacheFiles,
             'synced_at' => $syncedAt,
         ];
+    }
+
+    private static function validatePeriodBound(?string $input, string $label, bool $isEnd): ?string
+    {
+        if ($input === null) {
+            return null;
+        }
+        $trimmed = trim($input);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $trimmed, $m)) {
+            $ym = $m[1].'-'.$m[2];
+
+            return $isEnd ? self::monthEndDate($ym) : $ym.'-01';
+        }
+
+        return self::validateDate($trimmed, $label);
+    }
+
+    private static function monthEndDate(string $ym): string
+    {
+        $year = (int) substr($ym, 0, 4);
+        $month = (int) substr($ym, 5, 2);
+        $lastDay = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+
+        return sprintf('%04d-%02d-%02d', $year, $month, $lastDay);
     }
 
     private static function validateDate(?string $date, string $label): ?string
@@ -400,7 +430,8 @@ class SalesHistoryController extends Controller
         ?string $error,
         ?string $diagnosticId = null,
         string $sort = 'default',
-        int $perPage = self::PER_PAGE
+        int $perPage = self::PER_PAGE,
+        bool $periodSelected = false
     ): array {
         return [
             'bq_history_rows' => [],
@@ -411,9 +442,12 @@ class SalesHistoryController extends Controller
             'bq_history_last_page' => 1,
             'bq_history_start_date' => $startDate,
             'bq_history_end_date' => $endDate,
+            'bq_history_start_month' => $startDate !== '' ? substr($startDate, 0, 7) : '',
+            'bq_history_end_month' => $endDate !== '' ? substr($endDate, 0, 7) : '',
+            'bq_history_period_selected' => $periodSelected,
             'bq_history_min_date' => '',
             'bq_history_max_date' => '',
-            'bq_history_period_label' => self::formatPeriod($startDate, $endDate),
+            'bq_history_period_label' => $periodSelected ? self::formatPeriod($startDate, $endDate) : 'Pilih periode bulan',
             'bq_history_search' => $search,
             'bq_history_sort' => $sort,
             'bq_history_available' => $available,

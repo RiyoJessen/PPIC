@@ -217,15 +217,51 @@ PROMPT;
 
             $compactInput = [];
             foreach ($chunk as $item) {
-                $roundedHistory = [];
-                foreach ($item['history'] as $monthKey => $qty) {
-                    $roundedHistory[$monthKey] = round((float) $qty, 0);
+                $historyMap = is_array($item['history'] ?? null) ? $item['history'] : [];
+                ksort($historyMap);
+
+                // Ringkasan pintar: 24 bulan terakhir detail bulanan (`h`), histori lebih lama diringkas rata-rata bulanan per tahun (`y`)
+                $totalHistoryMonths = count($historyMap);
+                $recentSlice = $totalHistoryMonths > 24
+                    ? array_slice($historyMap, -24, null, true)
+                    : $historyMap;
+                $olderSlice = $totalHistoryMonths > 24
+                    ? array_slice($historyMap, 0, $totalHistoryMonths - 24, true)
+                    : [];
+
+                $roundedRecent = [];
+                foreach ($recentSlice as $monthKey => $qty) {
+                    $roundedRecent[$monthKey] = round((float) $qty, 0);
                 }
-                $compactInput[] = [
+
+                $entry = [
                     'id' => (int) $item['id'],
                     'name' => mb_substr((string) $item['name'], 0, 48),
-                    'h' => $roundedHistory,
+                    'h' => $roundedRecent,
                 ];
+
+                if ($olderSlice !== []) {
+                    $yearlySum = [];
+                    $yearlyCount = [];
+                    foreach ($olderSlice as $monthKey => $qty) {
+                        $yr = substr((string) $monthKey, 0, 4);
+                        if ($yr === '') {
+                            continue;
+                        }
+                        $yearlySum[$yr] = ($yearlySum[$yr] ?? 0.0) + (float) $qty;
+                        $yearlyCount[$yr] = ($yearlyCount[$yr] ?? 0) + 1;
+                    }
+                    $yearlyAvg = [];
+                    foreach ($yearlySum as $yr => $sumQty) {
+                        $cnt = max(1, (int) ($yearlyCount[$yr] ?? 1));
+                        $yearlyAvg[$yr] = round($sumQty / $cnt, 0);
+                    }
+                    if ($yearlyAvg !== []) {
+                        $entry['y'] = $yearlyAvg;
+                    }
+                }
+
+                $compactInput[] = $entry;
             }
 
             $inputJson = json_encode([
@@ -234,9 +270,10 @@ PROMPT;
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
             $prompt = "Anda adalah engine forecast permintaan PPIC industri kimia PT Dunia Kimia Jaya.\n"
-                ."Tugas: Berdasarkan riwayat penjualan bulanan aktual (Kg) pada key `h` untuk setiap produk, "
+                ."Tugas: Berdasarkan riwayat penjualan bulanan aktual (Kg) pada key `h` (hingga 24 bulan terakhir) "
+                ."dan ringkasan rata-rata bulanan per tahun histori lebih lama pada key `y` (jika ada), "
                 ."proyeksikan kuantitas penjualan (Kg, angka bulat non-negatif) untuk setiap bulan di `target_months`.\n"
-                ."Pertimbangkan tren naik/turun, musiman, dan redam anomali/outlier ekstrem agar proyeksi realistis.\n"
+                ."Prioritaskan tren & pola musiman 12–24 bulan terakhir (`h`), gunakan `y` sebagai konteks baseline jangka panjang, dan redam outlier ekstrem.\n"
                 ."WAJIB kembalikan JSON valid saja sesuai skema ini:\n"
                 .'{"items":[{"id":1,"f":{"YYYY-MM":12345},"r":"alasan singkat maks 7 kata"}]}'."\n"
                 ."Pastikan setiap produk dalam input memiliki entri di `items` dengan semua bulan pada `target_months`.\n"

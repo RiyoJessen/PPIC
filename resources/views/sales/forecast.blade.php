@@ -17,6 +17,12 @@ $formatted = number_format($quantity, 2, ',', '.');
 
 return (substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted).' Kg';
 };
+$renderSummaryQuantityHtml = static function (float $quantity, string $prefix = ''): string {
+$formatted = number_format($quantity, 2, ',', '.');
+$num = substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
+
+return htmlspecialchars($prefix.$num, ENT_QUOTES, 'UTF-8').' <span class="sales-forecast-kpi-unit">Kg</span>';
+};
 $requestedChartTab = $_GET['chart_tab'] ?? '';
 $initialChartTab = in_array($requestedChartTab, ['comparison', 'sales'], true)
 ? $requestedChartTab
@@ -111,6 +117,8 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     <?php endif; ?>
                     <form action="/forecast-sales/sync-bigquery" method="POST" class="d-inline" id="syncBigQueryHistoryForm">
                         <input type="hidden" name="year" value="<?= (int)$year ?>">
+                        <input type="hidden" name="bq_start_month" id="syncBigQueryStartMonth" value="<?= htmlspecialchars((string) ($bq_history_start_month ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="bq_end_month" id="syncBigQueryEndMonth" value="<?= htmlspecialchars((string) ($bq_history_end_month ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         <button type="submit" class="btn sales-history-sync-btn" id="syncBigQueryHistoryBtn">
                             <i class="fas fa-arrows-rotate me-1" aria-hidden="true"></i>
                             <span>Sinkronisasi BigQuery</span>
@@ -140,6 +148,12 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 
 <?php if ($activeSection === 'availability'): ?>
 @include('sales.partials.fg_availability')
+@include('layouts.footer')
+<?php return; ?>
+<?php endif; ?>
+
+<?php if ($activeSection === 'history'): ?>
+@include('sales.partials.sales_history')
 @include('layouts.footer')
 <?php return; ?>
 <?php endif; ?>
@@ -381,10 +395,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             $differenceStatusLabel = $differencePeriodTotal === null
                 ? 'Data realisasi tidak tersedia'
                 : ($differencePeriodTotal > 0 ? 'Overforecast' : ($differencePeriodTotal < 0 ? 'Underforecast' : 'Sesuai'));
-            $differenceDisplay = $differencePeriodTotal === null
-                ? '—'
-                : ($differencePeriodTotal > 0 ? '+' : ($differencePeriodTotal < 0 ? '-' : ''))
-                    .$formatSummaryQuantity(abs($differencePeriodTotal));
+            $differencePrefix = $differencePeriodTotal === null
+                ? ''
+                : ($differencePeriodTotal > 0 ? '+' : ($differencePeriodTotal < 0 ? '-' : ''));
         ?>
         <div class="sales-forecast-kpi" data-kpi-group="comparison" <?= $initialChartTab === 'sales' ? 'hidden' : '' ?>>
             <div class="small text-muted" id="kpiDifferenceLabel">
@@ -392,7 +405,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     ? 'Selisih '.htmlspecialchars($monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]).' '.htmlspecialchars(substr($selectedForecastMonth, 0, 4))
                     : 'Selisih Secara Keseluruhan · '.(int) $year ?>
             </div>
-            <div class="fs-4 fw-bold text-dark" id="kpiDifferenceValue"><?= htmlspecialchars($differenceDisplay) ?></div>
+            <div class="fs-4 fw-bold text-dark" id="kpiDifferenceValue"><?= $differencePeriodTotal === null ? '—' : $renderSummaryQuantityHtml(abs($differencePeriodTotal), $differencePrefix) ?></div>
             <div class="small text-muted" id="kpiDifferenceStatus"><?= htmlspecialchars($differenceStatusLabel) ?></div>
         </div>
         <div class="sales-forecast-kpi" data-kpi-group="comparison" <?= $initialChartTab === 'sales' ? 'hidden' : '' ?>>
@@ -401,7 +414,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     ? 'Forecast '.htmlspecialchars($monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]).' '.htmlspecialchars(substr($selectedForecastMonth, 0, 4))
                     : 'Forecast Secara Keseluruhan · '.(int) $year ?>
             </div>
-            <div class="fs-4 fw-bold text-dark" id="kpiForecastValue"><?= htmlspecialchars($formatSummaryQuantity((float) ($forecast_period_total ?? 0))) ?></div>
+            <div class="fs-4 fw-bold text-dark" id="kpiForecastValue"><?= $renderSummaryQuantityHtml((float) ($forecast_period_total ?? 0)) ?></div>
         </div>
         <div class="sales-forecast-kpi" data-kpi-group="comparison" data-kpi-realization <?= $initialChartTab === 'sales' ? 'hidden' : '' ?>>
             <div class="small text-muted" id="kpiRealizationLabel">
@@ -412,7 +425,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
             <div class="fs-4 fw-bold text-dark" id="kpiRealizationValue">
                 <?= ($realization_period_total ?? null) === null
                     ? '—'
-                    : htmlspecialchars($formatSummaryQuantity((float) $realization_period_total)) ?>
+                    : $renderSummaryQuantityHtml((float) $realization_period_total) ?>
             </div>
         </div>
         <div class="sales-forecast-kpi" data-kpi-group="sales" <?= $initialChartTab === 'sales' ? '' : 'hidden' ?>>
@@ -421,7 +434,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     ? 'Total Kebutuhan Sales '.htmlspecialchars($monthNames[(int) substr($selectedForecastMonth, 5, 2) - 1]).' '.htmlspecialchars(substr($selectedForecastMonth, 0, 4))
                     : 'Total Kebutuhan Sales Secara Keseluruhan · '.(int) $year ?>
             </div>
-            <div class="fs-4 fw-bold text-dark" id="kpiSalesTotalValue"><?= htmlspecialchars($formatSummaryQuantity($salesChartPeriodTotal)) ?></div>
+            <div class="fs-4 fw-bold text-dark" id="kpiSalesTotalValue"><?= $renderSummaryQuantityHtml($salesChartPeriodTotal) ?></div>
         </div>
     </div>
 
@@ -449,7 +462,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 <?= htmlspecialchars((string) $comparison_chart_realization_status_message, ENT_QUOTES, 'UTF-8') ?>
             </div>
             <?php endif; ?>
-            <div class="row g-0 sales-forecast-charts">
+            <div class="row g-3 sales-forecast-charts">
                 <div class="col-12 col-xl-6">
                     <div class="sales-forecast-chart h-100">
                         <div class="sales-forecast-chart-title"><span>Forecast vs Realisasi per Periode</span><span
@@ -476,7 +489,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 <p class="mb-0 small text-muted">Tambahkan data melalui tombol <strong>Input Kebutuhan Sales</strong> di
                     atas untuk melihat grafik per periode dan trennya.</p>
             </div>
-            <div class="row g-0 sales-forecast-charts" data-sales-chart-grid <?= $hasSalesChartData ? '' : 'hidden' ?>>
+            <div class="row g-3 sales-forecast-charts" data-sales-chart-grid <?= $hasSalesChartData ? '' : 'hidden' ?>>
                 <div class="col-12 col-xl-6">
                     <div class="sales-forecast-chart h-100">
                         <div class="sales-forecast-chart-title"><span>Kebutuhan Sales per Periode</span><span
@@ -499,6 +512,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
     <script type="application/json" id="fullYearMonthStateData"><?= json_encode($full_year_month_state ?? null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 
     <!-- ============ 3. DAFTAR FORECAST (pencarian + tabel) ============ -->
+    <div class="sales-forecast-list-card">
     <div class="px-3 py-3 border-bottom sales-forecast-list-sticky">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
             <?php $initialListPrefix = $initialChartTab === 'sales' ? 'Daftar Kebutuhan Sales' : 'Daftar Forecast'; ?>
@@ -640,10 +654,6 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
 
             function openSourceFilterMenu(trigger) {
                 const options = [{
-                        label: 'Semua Data',
-                        value: 'all'
-                    },
-                    {
                         label: 'Forecast',
                         value: 'forecast'
                     },
@@ -697,7 +707,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     const scrollAdjustment = paginationTopAfterUpdate - paginationTopBeforeUpdate;
                     window.scrollTo({
                         top: Math.max(0, window.scrollY + scrollAdjustment),
-                        behavior: 'auto'
+                        behavior: 'instant'
                     });
                 });
             }
@@ -943,7 +953,22 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     });
             });
 
+            const savedInitState = window.__ppicSavedState;
+            if (savedInitState) {
+                const savedSize = savedInitState.controls?.find(c => c.key === '#combinedPageSize');
+                if (savedSize && savedSize.value) pageSizeSelect.value = savedSize.value;
+                const savedSearch = savedInitState.controls?.find(c => c.key === '#combinedSearch');
+                if (savedSearch && typeof savedSearch.value === 'string' && !searchInput.value) {
+                    searchInput.value = savedSearch.value;
+                }
+                const savedPg = savedInitState.pages?.find(p => p.id === 'combinedPageNumber');
+                if (savedPg && Number(savedPg.page) > 1) currentPage = Number(savedPg.page);
+            }
+
             updateCombinedList();
+            if (typeof window.__ppicPendingScrollY === 'number' && window.__ppicPendingScrollY > 0) {
+                window.scrollTo({ top: window.__ppicPendingScrollY, left: 0, behavior: 'instant' });
+            }
         });
 
     </script>
@@ -1078,8 +1103,9 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     class="fas fa-chevron-right"></i></button>
         </div>
     </div>
+    </div><!-- penutup kartu daftar forecast -->
 
-</div><!-- penutup satu kartu utama -->
+</div><!-- penutup wrapper utama -->
 
 <?php endif; ?>
 
@@ -2385,7 +2411,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     </div>
                     <div>
                         <h2 class="raw-modal-title" id="modalGenerateForecastLabel">Generate Forecast AI Gemini</h2>
-                        <p class="raw-modal-subtitle">Proyeksi berbasis AI Gemini dari data penjualan aktual BigQuery (mulai 1 Sep 2025) &amp; SO lokal.</p>
+                        <p class="raw-modal-subtitle">Proyeksi berbasis AI Gemini dari seluruh histori penjualan aktual BigQuery &amp; SO lokal.</p>
                     </div>
                 </div>
 
@@ -3746,9 +3772,22 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     `Selisih ${monthDisplayName}` :
                     `Selisih Secara Keseluruhan · ${yearNum}`;
             }
+            const setKpiKgValue = (el, qty, prefix = '') => {
+                if (!el) return;
+                if (qty === null || qty === undefined) {
+                    el.textContent = '—';
+                    return;
+                }
+                const formatted = formatKgSummary(qty).replace(/\s*Kg$/i, '');
+                el.textContent = '';
+                const unitSpan = document.createElement('span');
+                unitSpan.className = 'sales-forecast-kpi-unit';
+                unitSpan.textContent = 'Kg';
+                el.append(document.createTextNode(`${prefix}${formatted} `), unitSpan);
+            };
             if (kpiDifferenceValue) {
                 if (realizationTotal === null) {
-                    kpiDifferenceValue.textContent = '—';
+                    setKpiKgValue(kpiDifferenceValue, null);
                     if (kpiDifferenceStatus) kpiDifferenceStatus.textContent =
                         'Data realisasi tidak tersedia';
                 } else {
@@ -3756,7 +3795,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     const isOver = diffVal > 0;
                     const isUnder = 0 > diffVal;
                     const diffPrefix = isOver ? '+' : (isUnder ? '-' : '');
-                    kpiDifferenceValue.textContent = `${diffPrefix}${formatKgSummary(Math.abs(diffVal))}`;
+                    setKpiKgValue(kpiDifferenceValue, Math.abs(diffVal), diffPrefix);
                     if (kpiDifferenceStatus) {
                         kpiDifferenceStatus.textContent = isOver ? 'Overforecast' : (isUnder ?
                             'Underforecast' : 'Sesuai');
@@ -3769,7 +3808,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     `Forecast Secara Keseluruhan · ${yearNum}`;
             }
             if (kpiForecastValue) {
-                kpiForecastValue.textContent = formatKgSummary(forecastTotal);
+                setKpiKgValue(kpiForecastValue, forecastTotal);
             }
             if (kpiRealizationLabel) {
                 kpiRealizationLabel.textContent = monthDisplayName ?
@@ -3777,9 +3816,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     `Realisasi Secara Keseluruhan · ${yearNum}`;
             }
             if (kpiRealizationValue) {
-                kpiRealizationValue.textContent = realizationTotal === null ?
-                    '—' :
-                    formatKgSummary(realizationTotal);
+                setKpiKgValue(kpiRealizationValue, realizationTotal);
             }
             syncCombinedListHeading(monthDisplayName);
 
@@ -3836,7 +3873,7 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                     `Total Kebutuhan Sales Secara Keseluruhan · ${yearNum}`;
             }
             if (kpiSalesTotalValue) {
-                kpiSalesTotalValue.textContent = formatKgSummary(salesTotalQty);
+                setKpiKgValue(kpiSalesTotalValue, salesTotalQty);
             }
             if (salesEmptyEl) salesEmptyEl.hidden = hasAnySales;
             if (salesGridEl) salesGridEl.hidden = !hasAnySales;

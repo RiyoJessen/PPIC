@@ -11,17 +11,6 @@ use App\Services\SalesForecastService;
 
 class SalesForecastController extends Controller
 {
-    private const FORECAST_REALIZATION_START_DATE = '2026-05-01';
-
-    private const FORECAST_REALIZATION_END_DATE = '2026-10-01';
-
-    private const FORECAST_REALIZATION_MONTHS = [
-        '2026-05',
-        '2026-06',
-        '2026-07',
-        '2026-08',
-        '2026-09',
-    ];
 
     public static function updateForecastDetail(array $post, int $userId): int
     {
@@ -141,29 +130,67 @@ class SalesForecastController extends Controller
 
             $realizationMonthData = [];
             $realizationAvailable = false;
-            $realizationStatusMessage = 'Realisasi BigQuery hanya dievaluasi untuk periode Mei–September 2026.';
-            if (in_array($period, self::FORECAST_REALIZATION_MONTHS, true)) {
-                $productCode = trim((string) $record['product_code']);
-                if ($productCode === '') {
-                    $realizationStatusMessage = 'Kode produk Forecast tidak tersedia untuk pencocokan BigQuery.';
-                } else {
-                    try {
-                        $realizationRows = ($bigQueryService ?? new BigQueryService())->getSalesHistoryByProductAndMonth(
-                            $productCode,
-                            self::FORECAST_REALIZATION_START_DATE,
-                            self::FORECAST_REALIZATION_END_DATE
-                        );
-                        $realizationMonthData = self::mapForecastRealizationRows($realizationRows);
+            $realizationStatusMessage = 'Belum ada data realisasi penjualan di BigQuery untuk periode ini.';
+            $productCode = trim((string) $record['product_code']);
+            if ($productCode === '') {
+                $realizationStatusMessage = 'Kode produk Forecast tidak tersedia untuk pencocokan BigQuery.';
+            } else {
+                try {
+                    $periodYear = (int) substr($period, 0, 4);
+                    $minYear = $periodYear;
+                    $maxYear = $periodYear;
+                    foreach ($forecastRows as $fr) {
+                        $fy = (int) ($fr['forecast_year'] ?? $periodYear);
+                        if ($fy > 0) {
+                            $minYear = min($minYear, $fy);
+                            $maxYear = max($maxYear, $fy);
+                        }
+                    }
+
+                    $realizationRows = ($bigQueryService ?? new BigQueryService())->getSalesHistoryByProductAndMonth(
+                        $productCode,
+                        sprintf('%04d-01-01', $minYear),
+                        sprintf('%04d-01-01', $maxYear + 1)
+                    );
+
+                    $maxReturnedPeriod = '';
+                    foreach ($realizationRows as $rRow) {
+                        $rMonth = trim((string) ($rRow['sales_month'] ?? ''));
+                        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $rMonth)) {
+                            continue;
+                        }
+                        if (! is_numeric($rRow['quantity_kg'] ?? null)) {
+                            throw new \RuntimeException('BigQuery mengembalikan kuantitas realisasi yang tidak valid.');
+                        }
+                        $realizationMonthData[$rMonth] = ($realizationMonthData[$rMonth] ?? 0.0) + (float) $rRow['quantity_kg'];
+                        if ($rMonth > $maxReturnedPeriod) {
+                            $maxReturnedPeriod = $rMonth;
+                        }
+                    }
+
+                    // Untuk bulan yang sudah berjalan/tersedia (<= bulan sekarang atau <= bulan terbaru BigQuery),
+                    // isi 0 jika produk memang belum mencatat penjualan pada bulan tersebut.
+                    $cutoffPeriod = max(date('Y-m'), $maxReturnedPeriod);
+                    for ($yr = $minYear; $yr <= $maxYear; $yr++) {
+                        for ($m = 1; $m <= 12; $m++) {
+                            $ym = sprintf('%04d-%02d', $yr, $m);
+                            if ($ym <= $cutoffPeriod && ! array_key_exists($ym, $realizationMonthData)) {
+                                $realizationMonthData[$ym] = 0.0;
+                            }
+                        }
+                    }
+
+                    if (array_key_exists($period, $realizationMonthData)) {
                         $realizationAvailable = true;
                         $realizationStatusMessage = '';
-                    } catch (\Throwable $e) {
-                        error_log(
-                            'BigQuery forecast realization unavailable for product '.$productCode
-                            .' period '.$period.': '.$e->getMessage()
-                        );
-                        $realizationMonthData = [];
-                        $realizationStatusMessage = 'Data realisasi BigQuery tidak tersedia. Coba muat ulang halaman.';
                     }
+                } catch (\Throwable $e) {
+                    error_log(
+                        'BigQuery forecast realization unavailable for product '.$productCode
+                        .' period '.$period.': '.$e->getMessage()
+                    );
+                    $realizationMonthData = [];
+                    $realizationStatusMessage = 'Data realisasi BigQuery tidak tersedia. Coba muat ulang halaman.';
                 }
             }
             $realizationQuantity = $realizationAvailable ? ($realizationMonthData[$period] ?? 0.0) : null;
@@ -1055,14 +1082,14 @@ class SalesForecastController extends Controller
             }
         }
 
-        // 2. Ambil agregasi penjualan aktual per produk per bulan dari BigQuery (1 Sep 2025 – terbaru) dalam 1 query batch
+        // 2. Ambil agregasi seluruh penjualan aktual per produk per bulan dari BigQuery (awal – terbaru) dalam 1 query batch
         $bqMonthlyByProductId = [];
         $bqPeriodLabel = null;
         if ($allCodes !== []) {
             try {
                 $bq = $bigQueryService ?? new BigQueryService;
-                $range = $bq->getSalesHistoryDateRange(null, SalesHistoryController::MIN_START_DATE);
-                $bqStart = max(SalesHistoryController::MIN_START_DATE, (string) ($range['start_date'] ?? ''));
+                $range = $bq->getSalesHistoryDateRange(null, null);
+                $bqStart = (string) ($range['start_date'] ?? '');
                 $bqEnd = (string) ($range['end_date'] ?? '');
                 if ($bqStart !== '' && $bqEnd !== '' && $bqEnd >= $bqStart) {
                     $bqEndExclusive = (new \DateTimeImmutable($bqEnd))->modify('+1 day')->format('Y-m-d');
@@ -1085,12 +1112,11 @@ class SalesForecastController extends Controller
             }
         }
 
-        // 3. Gabungkan dengan produk yang punya data penjualan / SO lokal (>= 2025-09)
+        // 3. Gabungkan dengan produk yang punya data penjualan / SO lokal
         $localAggRows = Database::select("
             SELECT product_id, sale_month, status, SUM(quantity) as qty
             FROM sales_histories
             WHERE status IN ('fulfilled', 'confirmed_so')
-              AND sale_month >= '2025-09'
             GROUP BY product_id, sale_month, status
             ORDER BY sale_month ASC
         ");
@@ -1127,7 +1153,7 @@ class SalesForecastController extends Controller
         }
 
         if ($targetProductIds === []) {
-            throw new \RuntimeException('Belum ada data riwayat penjualan aktual BigQuery (mulai 1 Sep 2025) maupun SO lokal untuk di-forecast.');
+            throw new \RuntimeException('Belum ada data riwayat penjualan aktual BigQuery maupun SO lokal untuk di-forecast.');
         }
 
         // 4. Susun daftar bulan target & panggil AI Gemini secara batch (hemat token: 20-35 produk/request)
@@ -1222,7 +1248,7 @@ class SalesForecastController extends Controller
             $sourceSummary = $bqCount > 0
                 ? sprintf(
                     'BigQuery (%s, %d produk)%s',
-                    $bqPeriodLabel ?? 'mulai 1 Sep 2025',
+                    $bqPeriodLabel ?? 'seluruh histori',
                     $bqCount,
                     $localOnlyCount > 0 ? " & {$localOnlyCount} produk dari SO/penjualan lokal" : ''
                 )

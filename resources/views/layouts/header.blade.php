@@ -4,7 +4,33 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="view-transition" content="same-origin">
+    <link rel="expect" blocking="render" href="#appRenderReady">
     <title><?= htmlspecialchars($pageTitle ?? 'PPIC') ?> — PT Dunia Kimia Jaya Gresik</title>
+    <script>
+    (function () {
+        try {
+            var raw = sessionStorage.getItem('ppic:search-state:' + window.location.pathname + window.location.search);
+            if (raw) {
+                var st = JSON.parse(raw);
+                window.__ppicSavedState = st;
+                if (st && typeof st.scrollY === 'number' && st.scrollY > 0) {
+                    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+                    window.__ppicPendingScrollY = st.scrollY;
+                    document.documentElement.classList.add('app-restoring-scroll');
+                    window.addEventListener('pagereveal', function () {
+                        var y = window.__ppicPendingScrollY;
+                        if (typeof y === 'number' && y > 0) {
+                            window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+                        }
+                    }, { once: true });
+                    window.setTimeout(function () {
+                        document.documentElement.classList.remove('app-restoring-scroll');
+                    }, 350);
+                }
+            }
+        } catch (_) {}
+    })();
+    </script>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome 6 -->

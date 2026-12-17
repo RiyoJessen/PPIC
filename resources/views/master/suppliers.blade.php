@@ -27,7 +27,7 @@ require dirname(__DIR__) . '/layouts/header.php';
                             <th>Kontak Person &amp; Telepon</th>
                             <th>Email</th>
                             <th>Alamat Kantor / Pabrik</th>
-                            <th class="text-center">Standar Lead Time</th>
+                            <th class="text-end">Standar Lead Time (Hari)</th>
                             <th class="text-center">Rating Kualitas</th>
                         </tr>
                     </thead>
@@ -42,7 +42,7 @@ require dirname(__DIR__) . '/layouts/header.php';
                                 </td>
                                 <td><small class="text-muted"><?= htmlspecialchars($s['email'] ?? '-') ?></small></td>
                                 <td><small class="text-muted"><?= htmlspecialchars($s['address'] ?? '-') ?></small></td>
-                                <td class="text-center"><span class="badge bg-light text-dark border"><?= $s['lead_time_days'] ?> Hari</span></td>
+                                <td class="text-end font-monospace"><span class="badge bg-light text-dark border"><?= (int) $s['lead_time_days'] ?></span></td>
                                 <td class="text-center">
                                     <span class="badge bg-success-subtle text-success border">
                                         <i class="fas fa-star text-warning me-1"></i> <?= $s['rating'] ?> / 5.0

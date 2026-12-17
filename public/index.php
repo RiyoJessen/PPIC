@@ -224,12 +224,24 @@ try {
         $periodEnd = isset($_GET['period_end']) && is_string($_GET['period_end']) ? $_GET['period_end'] : null;
         $search = isset($_GET['search']) && is_string($_GET['search']) ? $_GET['search'] : null;
         $page = isset($_GET['page']) && is_scalar($_GET['page']) ? (int) $_GET['page'] : null;
+        if ($section === 'history' && ($_GET['ajax'] ?? '') === 'history-reset') {
+            unset($_SESSION['bq_history_filter']);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => true]);
+            exit;
+        }
         if ($section === 'history' && ($_GET['ajax'] ?? '') === 'history-data') {
             $includeStats = ($_GET['include_stats'] ?? '') === '1';
+            $bqStartParam = isset($_GET['bq_start_month']) && is_string($_GET['bq_start_month']) && trim($_GET['bq_start_month']) !== ''
+                ? $_GET['bq_start_month']
+                : (isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null);
+            $bqEndParam = isset($_GET['bq_end_month']) && is_string($_GET['bq_end_month']) && trim($_GET['bq_end_month']) !== ''
+                ? $_GET['bq_end_month']
+                : (isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null);
             $historyData = SalesHistoryController::index(
                 isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
-                isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
-                isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
+                $bqStartParam,
+                $bqEndParam,
                 isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
                 null,
                 bin2hex(random_bytes(8)),
@@ -238,6 +250,16 @@ try {
                 true,
                 $includeStats
             );
+            if (! empty($historyData['bq_history_period_selected']) && ($historyData['bq_history_error'] ?? null) === null) {
+                $_SESSION['bq_history_filter'] = [
+                    'start_month' => (string) ($historyData['bq_history_start_month'] ?? ''),
+                    'end_month' => (string) ($historyData['bq_history_end_month'] ?? ''),
+                    'search' => (string) ($historyData['bq_history_search'] ?? ''),
+                    'sort' => (string) ($historyData['bq_history_sort'] ?? 'default'),
+                    'per_page' => (int) ($historyData['bq_history_per_page'] ?? 50),
+                    'page' => (int) ($historyData['bq_history_page'] ?? 1),
+                ];
+            }
             $payload = [
                 'rows' => $historyData['bq_history_rows'],
                 'total' => $historyData['bq_history_total'],
@@ -245,6 +267,9 @@ try {
                 'per_page' => $historyData['bq_history_per_page'],
                 'last_page' => $historyData['bq_history_last_page'],
                 'error' => $historyData['bq_history_error'],
+                'period_selected' => ! empty($historyData['bq_history_period_selected']),
+                'start_month' => $historyData['bq_history_start_month'] ?? '',
+                'end_month' => $historyData['bq_history_end_month'] ?? '',
                 'stats_included' => $includeStats,
             ];
             if ($includeStats) {
@@ -291,6 +316,60 @@ try {
             echo view('sales.forecast', $data);
             exit;
         }
+        if ($section === 'history') {
+            if (($_GET['bq_reset'] ?? '') === '1') {
+                unset($_SESSION['bq_history_filter']);
+            }
+            $savedFilter = is_array($_SESSION['bq_history_filter'] ?? null) ? $_SESSION['bq_history_filter'] : [];
+
+            $bqStartParam = isset($_GET['bq_start_month']) && is_string($_GET['bq_start_month']) && trim($_GET['bq_start_month']) !== ''
+                ? $_GET['bq_start_month']
+                : (isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) && trim($_GET['bq_start_date']) !== ''
+                    ? $_GET['bq_start_date']
+                    : (isset($savedFilter['start_month']) && $savedFilter['start_month'] !== '' ? (string) $savedFilter['start_month'] : null));
+            $bqEndParam = isset($_GET['bq_end_month']) && is_string($_GET['bq_end_month']) && trim($_GET['bq_end_month']) !== ''
+                ? $_GET['bq_end_month']
+                : (isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) && trim($_GET['bq_end_date']) !== ''
+                    ? $_GET['bq_end_date']
+                    : (isset($savedFilter['end_month']) && $savedFilter['end_month'] !== '' ? (string) $savedFilter['end_month'] : null));
+
+            $bqSearchParam = isset($_GET['bq_search']) && is_string($_GET['bq_search'])
+                ? $_GET['bq_search']
+                : (isset($savedFilter['search']) ? (string) $savedFilter['search'] : null);
+            $bqPageParam = isset($_GET['bq_page']) && is_scalar($_GET['bq_page'])
+                ? (int) $_GET['bq_page']
+                : (isset($savedFilter['page']) ? (int) $savedFilter['page'] : null);
+            $bqSortParam = isset($_GET['bq_sort']) && is_string($_GET['bq_sort'])
+                ? $_GET['bq_sort']
+                : (isset($savedFilter['sort']) ? (string) $savedFilter['sort'] : null);
+            $bqPerPageParam = isset($_GET['bq_per_page']) && is_scalar($_GET['bq_per_page'])
+                ? (int) $_GET['bq_per_page']
+                : (isset($savedFilter['per_page']) ? (int) $savedFilter['per_page'] : null);
+
+            $historyData = SalesHistoryController::index(
+                $bqSearchParam,
+                $bqStartParam,
+                $bqEndParam,
+                $bqPageParam,
+                null,
+                $historyDiagnosticId,
+                $bqSortParam,
+                $bqPerPageParam
+            );
+            if (! empty($historyData['bq_history_period_selected']) && ($historyData['bq_history_error'] ?? null) === null) {
+                $_SESSION['bq_history_filter'] = [
+                    'start_month' => (string) ($historyData['bq_history_start_month'] ?? ''),
+                    'end_month' => (string) ($historyData['bq_history_end_month'] ?? ''),
+                    'search' => (string) ($historyData['bq_history_search'] ?? ''),
+                    'sort' => (string) ($historyData['bq_history_sort'] ?? 'default'),
+                    'per_page' => (int) ($historyData['bq_history_per_page'] ?? 50),
+                    'page' => (int) ($historyData['bq_history_page'] ?? 1),
+                ];
+            }
+            $data = array_merge(['year' => $year], $historyData);
+            echo view('sales.forecast', $data);
+            exit;
+        }
         $data = SalesForecastController::index(
             $year,
             $pid,
@@ -300,66 +379,47 @@ try {
             $search,
             $page
         );
-        if ($section === 'history') {
-            $data = array_merge($data, SalesHistoryController::index(
-                isset($_GET['bq_search']) && is_string($_GET['bq_search']) ? $_GET['bq_search'] : null,
-                isset($_GET['bq_start_date']) && is_string($_GET['bq_start_date']) ? $_GET['bq_start_date'] : null,
-                isset($_GET['bq_end_date']) && is_string($_GET['bq_end_date']) ? $_GET['bq_end_date'] : null,
-                isset($_GET['bq_page']) && is_scalar($_GET['bq_page']) ? (int) $_GET['bq_page'] : null,
-                null,
-                $historyDiagnosticId,
-                isset($_GET['bq_sort']) && is_string($_GET['bq_sort']) ? $_GET['bq_sort'] : null,
-                isset($_GET['bq_per_page']) && is_scalar($_GET['bq_per_page']) ? (int) $_GET['bq_per_page'] : null
-            ));
-            $historyRowsForView = $data['bq_history_rows'] ?? [];
-            $historyStatus = ($data['bq_history_error'] ?? null) !== null
-                ? 'error'
-                : (empty($historyRowsForView) ? 'empty' : 'data');
-            error_log(sprintf(
-                'Sales history route request_id=%s stage=before_view status=%s rows=%d page=%d start_date=%s end_date=%s search_present=%s',
-                $historyDiagnosticId,
-                $historyStatus,
-                is_array($historyRowsForView) ? count($historyRowsForView) : -1,
-                (int) ($data['bq_history_page'] ?? 1),
-                (string) ($data['bq_history_start_date'] ?? ''),
-                (string) ($data['bq_history_end_date'] ?? ''),
-                empty($data['bq_history_search']) ? 'no' : 'yes'
-            ));
-        }
-        $html = view('sales.forecast', $data);
-        if ($historyDiagnosticId !== null) {
-            error_log(sprintf(
-                'Sales history route request_id=%s stage=rendered_html status=%s rows=%d response_bytes=%d',
-                $historyDiagnosticId,
-                $historyStatus,
-                substr_count($html, 'data-bq-history-row="1"'),
-                strlen($html)
-            ));
-        }
-        echo $html;
+        echo view('sales.forecast', $data);
         exit;
     }
 
     if ($uri === '/forecast-sales/sync-bigquery' && $method === 'POST') {
         $yr = (int) ($_POST['year'] ?? date('Y'));
+        $syncStartMonth = isset($_POST['bq_start_month']) && is_string($_POST['bq_start_month']) ? trim($_POST['bq_start_month']) : '';
+        $syncEndMonth = isset($_POST['bq_end_month']) && is_string($_POST['bq_end_month']) ? trim($_POST['bq_end_month']) : '';
         try {
-            $syncResult = SalesHistoryController::sync(null, (int) ($_SESSION['user_id'] ?? 0));
+            $syncResult = SalesHistoryController::sync(
+                null,
+                (int) ($_SESSION['user_id'] ?? 0),
+                $syncStartMonth !== '' ? $syncStartMonth : null,
+                $syncEndMonth !== '' ? $syncEndMonth : null
+            );
             $_SESSION['bq_last_synced_at'] = $syncResult['synced_at'];
-            $startFormatted = date('d M Y', strtotime($syncResult['start_date']));
-            $endFormatted = date('d M Y', strtotime($syncResult['end_date']));
-            $txFormatted = number_format((int) $syncResult['transaction_count'], 0, ',', '.');
-            $_SESSION['flash_success'] = "Sinkronisasi BigQuery berhasil! Data terbaru tersedia dari {$startFormatted} sampai {$endFormatted} ({$txFormatted} transaksi).";
             $redirectQuery = [
                 'section' => 'history',
                 'year' => $yr,
-                'bq_start_date' => $syncResult['start_date'],
-                'bq_end_date' => $syncResult['end_date'],
             ];
+            if ($syncStartMonth !== '' && $syncEndMonth !== '') {
+                $txFormatted = number_format((int) $syncResult['transaction_count'], 0, ',', '.');
+                $_SESSION['flash_success'] = "Sinkronisasi BigQuery berhasil untuk periode yang dipilih ({$txFormatted} transaksi terbaru dimuat).";
+                $redirectQuery['bq_start_month'] = $syncStartMonth;
+                $redirectQuery['bq_end_month'] = $syncEndMonth;
+            } else {
+                $endFormatted = ! empty($syncResult['end_date']) ? date('d M Y', strtotime($syncResult['end_date'])) : 'terbaru';
+                $_SESSION['flash_success'] = "Cache BigQuery berhasil disegarkan (data terbaru tersedia s/d {$endFormatted}). Silakan pilih periode bulan untuk melihat data.";
+            }
             header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         } catch (Throwable $e) {
             error_log('Sinkronisasi BigQuery gagal: '.$e->getMessage());
             $_SESSION['flash_error'] = 'Sinkronisasi BigQuery gagal: '.$e->getMessage();
-            header('Location: /forecast-sales?'.http_build_query(['section' => 'history', 'year' => $yr]));
+            $redirectQuery = ['section' => 'history', 'year' => $yr];
+            if ($syncStartMonth !== '') {
+                $redirectQuery['bq_start_month'] = $syncStartMonth;
+            }
+            if ($syncEndMonth !== '') {
+                $redirectQuery['bq_end_month'] = $syncEndMonth;
+            }
+            header('Location: /forecast-sales?'.http_build_query($redirectQuery));
         }
         exit;
     }
@@ -618,22 +678,9 @@ try {
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));
         try {
             $gen = SalesForecastController::generateForecast($_POST, (int) $_SESSION['user_id']);
-            $cnt = (int) ($gen['count'] ?? 0);
-            $geminiCount = (int) ($gen['gemini_count'] ?? 0);
-            $fallbackCount = (int) ($gen['fallback_count'] ?? 0);
-            $geminiModel = (string) ($gen['gemini_model'] ?? '');
             $horizon = (int) ($gen['horizon_months'] ?? 12);
             $targetRange = (string) ($gen['target_range_label'] ?? (string) $yr);
-            $periodText = ! empty($gen['period_label']) ? " ({$gen['period_label']})" : '';
-            if ($geminiCount > 0) {
-                $extraFallback = $fallbackCount > 0
-                    ? " ({$fallbackCount} produk sisanya memakai fallback otomatis karena batas kuota/respon)"
-                    : '';
-                $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales {$horizon} bulan ({$targetRange}) dengan AI Gemini ({$geminiModel}) untuk {$geminiCount} dari {$cnt} produk berbasis data aktual BigQuery{$periodText}!{$extraFallback}";
-            } else {
-                $reason = ! empty($gen['gemini_error']) ? " ({$gen['gemini_error']})" : '';
-                $_SESSION['flash_success'] = "Forecast Sales {$horizon} bulan ({$targetRange}) selesai untuk {$cnt} produk memakai fallback otomatis karena AI Gemini belum aktif/limit{$reason}.";
-            }
+            $_SESSION['flash_success'] = "Berhasil menghitung Forecast Sales {$horizon} bulan ({$targetRange}).";
         } catch (Throwable $e) {
             error_log('Gagal generate forecast otomatis: '.$e->getMessage());
             $_SESSION['flash_error'] = $e->getMessage();
