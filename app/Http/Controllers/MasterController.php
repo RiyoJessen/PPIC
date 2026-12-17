@@ -81,7 +81,7 @@ class MasterController extends Controller
     }
 
     /** @return array{query_available:bool,snapshot_date:?string,materials_by_code:array<string,array<string,mixed>>} */
-    private static function rawMaterialStockSnapshot(?BigQueryService $service = null): array
+    public static function rawMaterialStockSnapshot(?BigQueryService $service = null): array
     {
         try {
             $rows = ($service ?? new BigQueryService)->getRawMaterialStockSnapshot();
@@ -837,7 +837,7 @@ class MasterController extends Controller
         }
     }
 
-    private static function finishGoodStockSnapshot(?BigQueryService $service = null): array
+    public static function finishGoodStockSnapshot(?BigQueryService $service = null): array
     {
         try {
             $rows = ($service ?? new BigQueryService)->getFinishGoodStockSnapshot();
@@ -989,12 +989,30 @@ class MasterController extends Controller
             foreach ($snapshot['materials_by_code'] as $material) {
                 $masterProduct = $masterProductsByCode[$material['code']] ?? null;
                 $supplement = $masterProduct ?? [];
+                $familyName = trim((string) ($masterProduct['formula_family_name'] ?? ''));
+                if ($familyName === '') {
+                    foreach ($families as $family) {
+                        if (FormulaFamilyCatalogService::productMatchesFamily(
+                            $family['id'],
+                            (string) $material['code'],
+                            (string) $material['name']
+                        )) {
+                            $familyName = (string) $family['name'];
+                            break;
+                        }
+                    }
+                }
+                $resolvedCategory = self::resolveFinishGoodCategory(
+                    $masterProduct['category'] ?? null,
+                    $familyName,
+                    (string) $material['name']
+                );
                 $productsFromSnapshot[] = array_merge($supplement, [
                     'id' => $masterProduct['id'] ?? null,
                     'code' => $material['code'],
                     'name' => $material['name'],
                     'unit' => $material['source_uom'],
-                    'category' => $masterProduct['category'] ?? null,
+                    'category' => $resolvedCategory,
                     'standard_batch_size' => $masterProduct['standard_batch_size'] ?? null,
                     'min_stock' => $masterProduct['min_stock'] ?? null,
                     'is_active' => $masterProduct['is_active'] ?? null,
@@ -1002,7 +1020,7 @@ class MasterController extends Controller
                     'has_active_bom' => (int) ($masterProduct['has_active_bom'] ?? 0),
                     'active_bom_version' => $masterProduct['active_bom_version'] ?? null,
                     'source_formula_code' => $masterProduct['source_formula_code'] ?? null,
-                    'formula_family_name' => $masterProduct['formula_family_name'] ?? '',
+                    'formula_family_name' => $familyName !== '' ? $familyName : $resolvedCategory,
                     'source_stock' => $material['source_stock'],
                     'source_uom' => $material['source_uom'],
                     'finished_good_stock' => $material['finished_good_stock'],
@@ -1022,91 +1040,6 @@ class MasterController extends Controller
 
         return [
             'products' => $products,
-        ];
-    }
-
-    public static function productFormulaDetail(int $productId): array
-    {
-        if ($productId <= 0) {
-            throw new \InvalidArgumentException('Produk jadi tidak valid.');
-        }
-
-        $product = Database::selectOne('
-            SELECT p.*, COALESCE(psb.current_qty, 0) as finished_good_stock
-            FROM products p
-            LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
-            WHERE p.id = :id
-        ', ['id' => $productId]);
-        if (! $product) {
-            throw new \RuntimeException('Produk jadi tidak ditemukan.');
-        }
-
-        $bom = Database::selectOne('
-            SELECT b.*, fc.formula_code as source_formula_code,
-                   fc.product_name as source_formula_product_name
-            FROM boms b
-            LEFT JOIN formula_catalog fc ON fc.id = b.source_formula_id
-            WHERE b.product_id = :product_id AND b.is_active = 1
-            ORDER BY b.id DESC
-            LIMIT 1
-        ', ['product_id' => $productId]);
-
-        $calculation = null;
-        if ($bom) {
-            $items = Database::select("
-                SELECT bi.*, m.code as material_code, m.name as material_name,
-                       m.unit as material_unit, fci.fraction as source_fraction,
-                       COALESCE((
-                           SELECT SUM(ib.current_qty)
-                           FROM inventory_batches ib
-                           WHERE ib.material_id = m.id AND ib.status = 'active'
-                       ), 0) as physical_stock,
-                       COALESCE((
-                           SELECT SUM(ib.allocated_qty)
-                           FROM inventory_batches ib
-                           WHERE ib.material_id = m.id AND ib.status = 'active'
-                       ), 0) as allocated_stock
-                FROM bom_items bi
-                JOIN materials m ON m.id = bi.material_id
-                LEFT JOIN formula_catalog_items fci ON fci.id = bi.source_formula_item_id
-                WHERE bi.bom_id = :bom_id
-                ORDER BY bi.id ASC
-            ", ['bom_id' => $bom['id']]);
-
-            $totalPercentage = 0.0;
-            foreach ($items as &$item) {
-                $item['available_stock'] = max(
-                    0.0,
-                    (float) $item['physical_stock'] - (float) $item['allocated_stock']
-                );
-                $item['formula_percentage'] = $item['source_fraction'] !== null
-                    ? (float) $item['source_fraction'] * 100
-                    : ((float) $bom['batch_size'] > 0
-                        ? ((float) $item['quantity_per_batch'] / (float) $bom['batch_size']) * 100
-                        : 0.0);
-                $totalPercentage += $item['formula_percentage'];
-            }
-            unset($item);
-
-            $targetOutput = (float) $product['standard_batch_size'];
-            if ($targetOutput <= 0) {
-                $targetOutput = (float) $bom['batch_size'];
-            }
-            $calculation = FormulaRequirementCalculator::calculate(
-                $targetOutput,
-                (float) $bom['batch_size'],
-                $items
-            );
-            $bom['items'] = $calculation['items'];
-            $bom['total_formula_percentage'] = $totalPercentage;
-            $bom['default_target_output'] = $targetOutput;
-        }
-
-        return [
-            'product' => $product,
-            'bom' => $bom,
-            'materials' => Database::select('SELECT id, code, name, unit FROM materials WHERE is_active = 1 ORDER BY name ASC'),
-            'formula_catalog' => FormulaCatalogService::getCatalog(),
         ];
     }
 
@@ -1149,12 +1082,42 @@ class MasterController extends Controller
             'source_entries' => [],
         ];
 
+        $familyName = '';
+        if ($masterProduct !== null) {
+            $mappedFamily = Database::selectOne(
+                'SELECT family_id FROM product_formula_families WHERE product_id = :pid LIMIT 1',
+                ['pid' => (int) $masterProduct['id']]
+            );
+            if ($mappedFamily) {
+                $familyRecord = FormulaFamilyCatalogService::getFamily((string) $mappedFamily['family_id']);
+                $familyName = (string) ($familyRecord['name'] ?? '');
+            }
+        }
+        if ($familyName === '') {
+            foreach (FormulaFamilyCatalogService::getFamilies() as $family) {
+                if (FormulaFamilyCatalogService::productMatchesFamily(
+                    $family['id'],
+                    (string) $material['code'],
+                    (string) $material['name']
+                )) {
+                    $familyName = (string) $family['name'];
+                    break;
+                }
+            }
+        }
+        $resolvedCategory = self::resolveFinishGoodCategory(
+            $masterProduct['category'] ?? null,
+            $familyName,
+            (string) $material['name']
+        );
+
         $product = array_merge($masterProduct ?? [], [
             'id' => $masterProduct['id'] ?? null,
             'code' => $material['code'],
             'name' => $material['name'],
             'unit' => $material['source_uom'],
-            'category' => $masterProduct['category'] ?? null,
+            'category' => $resolvedCategory,
+            'formula_family_name' => $familyName !== '' ? $familyName : $resolvedCategory,
             'standard_batch_size' => $masterProduct['standard_batch_size'] ?? null,
             'min_stock' => $masterProduct['min_stock'] ?? null,
             'is_active' => $masterProduct['is_active'] ?? null,
@@ -1183,8 +1146,13 @@ class MasterController extends Controller
             LEFT JOIN bom_items bi ON bi.bom_id = b.id
             LEFT JOIN materials m ON m.id = bi.material_id
             WHERE b.product_id = :product_id
-            ORDER BY b.id DESC, bi.id ASC
+            ORDER BY b.is_active DESC, b.id DESC, bi.id ASC
         ', ['product_id' => $productId]) : [];
+
+        $rmSnapshot = $formulaRows !== []
+            ? self::rawMaterialStockSnapshot($bigQueryService)
+            : ['query_available' => false, 'snapshot_date' => null, 'materials_by_code' => []];
+        $rmStockByCode = $rmSnapshot['materials_by_code'] ?? [];
 
         $formulasById = [];
         $rawMaterialsById = [];
@@ -1204,6 +1172,10 @@ class MasterController extends Controller
                 ];
             }
             if ($row['item_id'] !== null) {
+                $matCode = trim((string) ($row['material_code'] ?? ''));
+                $rmStockRow = $matCode !== '' ? ($rmStockByCode[$matCode] ?? null) : null;
+                $rmStockAvailable = $rmStockRow !== null && is_numeric($rmStockRow['stock'] ?? null);
+                $rmAvailableQty = $rmStockAvailable ? max(0.0, (float) $rmStockRow['stock']) : 0.0;
                 $item = [
                     'material_id' => (int) $row['material_id'],
                     'quantity_per_batch' => $row['quantity_per_batch'],
@@ -1212,6 +1184,9 @@ class MasterController extends Controller
                     'material_code' => $row['material_code'],
                     'material_name' => $row['material_name'],
                     'material_unit' => $row['material_unit'],
+                    'available_stock' => $rmAvailableQty,
+                    'stock_available' => $rmStockAvailable,
+                    'stock_uom' => (string) ($rmStockRow['uom'] ?? ($row['material_unit'] ?: 'Kg')),
                 ];
                 $formulasById[$bomId]['items'][] = $item;
 
@@ -1222,6 +1197,8 @@ class MasterController extends Controller
                         'code' => $item['material_code'],
                         'name' => $item['material_name'],
                         'unit' => $item['material_unit'],
+                        'available_stock' => $rmAvailableQty,
+                        'stock_available' => $rmStockAvailable,
                         'formula_versions' => [],
                     ];
                 }
@@ -1250,14 +1227,239 @@ class MasterController extends Controller
 
         return [
             'product' => $product,
+            'category_options' => self::getFinishGoodCategoryOptions($resolvedCategory),
             'formulas' => array_values($formulasById),
             'raw_materials' => array_values($rawMaterialsById),
+            'rm_stock_snapshot_date' => $rmSnapshot['snapshot_date'] ?? null,
+            'rm_stock_query_available' => ! empty($rmSnapshot['query_available']),
             'bom_mapping_status' => $productId > 0 && $formulasById === []
                 ? FormulaCatalogService::getProductBomMappingStatus($productId)
                 : null,
             'production_history' => $productionHistory,
             'stock_movements' => $stockMovements,
             'last_produced_at' => $productionHistory[0]['produced_at'] ?? null,
+        ];
+    }
+
+    public static function resolveFinishGoodCategory(?string $explicitCategory, string $formulaFamilyName, string $productName): string
+    {
+        $explicit = trim((string) $explicitCategory);
+        $genericValues = ['', '-', 'belum diklasifikasikan', 'produk jadi', 'uncategorized', 'umum'];
+        if ($explicit !== '' && ! \in_array(strtolower($explicit), $genericValues, true)) {
+            return $explicit;
+        }
+
+        $family = trim($formulaFamilyName);
+        if ($family !== '') {
+            return $family;
+        }
+
+        $upper = strtoupper(trim($productName));
+        if (str_contains($upper, 'VASLINA') || str_contains($upper, 'VASELIN')) {
+            return 'Vaslina';
+        }
+        if (str_contains($upper, 'WHIMOL')) {
+            return 'Whimol';
+        }
+        if (str_contains($upper, 'DEKAWAX') || str_contains($upper, 'PARAWAX') || str_contains($upper, 'WAX')) {
+            return 'Wax & Parawax';
+        }
+        if (preg_match('/\bATS\b/', $upper) === 1 || str_starts_with($upper, 'ATS ')) {
+            return 'ATS';
+        }
+        if (str_contains($upper, 'ASILEN') || str_contains($upper, 'ASITHYLEN')) {
+            return 'Asilen & Asithylen';
+        }
+        if (str_starts_with($upper, 'SUN') || str_contains($upper, 'SUNFOAM') || str_contains($upper, 'SUNPROMO')) {
+            return 'Sun Series';
+        }
+        if (str_contains($upper, 'DEKABOND') || str_contains($upper, 'DEKATOGEN')) {
+            return 'Dekabond & Dekatogen';
+        }
+
+        return 'Lainnya';
+    }
+
+    /** @return list<string> */
+    public static function getFinishGoodCategoryOptions(string $currentCategory = ''): array
+    {
+        $options = [
+            'Vaslina',
+            'Whimol',
+            'Wax & Parawax',
+            'ATS',
+            'Asilen & Asithylen',
+            'Sun Series',
+            'Dekabond & Dekatogen',
+            'Lainnya',
+        ];
+        $rows = Database::select("SELECT DISTINCT TRIM(category) AS cat FROM products WHERE category IS NOT NULL AND TRIM(category) <> ''");
+        foreach ($rows as $row) {
+            $cat = trim((string) ($row['cat'] ?? ''));
+            if ($cat !== '' && ! \in_array(strtolower($cat), ['belum diklasifikasikan', 'produk jadi', 'data simulasi', '-'], true)) {
+                $options[] = $cat;
+            }
+        }
+        if ($currentCategory !== '' && ! \in_array($currentCategory, $options, true)) {
+            $options[] = $currentCategory;
+        }
+
+        $unique = [];
+        foreach ($options as $opt) {
+            $key = strtolower($opt);
+            if (! isset($unique[$key])) {
+                $unique[$key] = $opt;
+            }
+        }
+
+        return array_values($unique);
+    }
+
+    public static function activateProductBom(int $productId, int $bomId, int $userId): array
+    {
+        if ($productId <= 0 || $bomId <= 0) {
+            throw new \InvalidArgumentException('Produk dan versi formula BOM tidak valid.');
+        }
+
+        $bom = Database::selectOne(
+            'SELECT b.id, b.version, b.is_active, p.code AS product_code, p.name AS product_name
+             FROM boms b
+             JOIN products p ON p.id = b.product_id
+             WHERE b.id = :bom_id AND b.product_id = :product_id
+             LIMIT 1',
+            ['bom_id' => $bomId, 'product_id' => $productId]
+        );
+        if (! $bom) {
+            throw new \InvalidArgumentException('Versi formula BOM tidak ditemukan untuk produk ini.');
+        }
+
+        Database::beginTransaction();
+        try {
+            Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
+            Database::update('boms', [
+                'is_active' => 1,
+                'updated_by_name' => $_SESSION['user_name'] ?? 'PPIC Officer',
+                'updated_at' => date('Y-m-d H:i:s'),
+                'change_note' => 'Diaktifkan untuk rencana produksi dari Detail Finish Good.',
+            ], 'id = :id', ['id' => $bomId]);
+
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'ACTIVATE_PRODUCT_BOM',
+                'module' => 'Finish Good',
+                'description' => "Mengaktifkan formula BOM {$bom['version']} untuk produksi {$bom['product_name']} ({$bom['product_code']}).",
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Database::commit();
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
+
+        return [
+            'product_id' => $productId,
+            'product_code' => (string) $bom['product_code'],
+            'product_name' => (string) $bom['product_name'],
+            'version' => (string) $bom['version'],
+        ];
+    }
+
+    public static function updateProductCategory(
+        int $productId,
+        string $materialCode,
+        string $productName,
+        string $category,
+        int $userId
+    ): array {
+        $category = trim($category);
+        if ($category === '' || \strlen($category) > 100) {
+            throw new \InvalidArgumentException('Kategori produk wajib diisi (maksimal 100 karakter).');
+        }
+
+        $materialCode = trim($materialCode);
+        $productName = trim($productName);
+
+        Database::beginTransaction();
+        try {
+            $product = null;
+            if ($productId > 0) {
+                $product = Database::selectOne('SELECT id, code, name FROM products WHERE id = :id LIMIT 1', ['id' => $productId]);
+            }
+            if (! $product && $materialCode !== '') {
+                $product = Database::selectOne('SELECT id, code, name FROM products WHERE TRIM(code) = :code LIMIT 1', ['code' => $materialCode]);
+            }
+
+            if (! $product) {
+                if ($materialCode === '') {
+                    throw new \InvalidArgumentException('Produk Finish Good tidak valid.');
+                }
+                $productId = Database::insert('products', [
+                    'code' => $materialCode,
+                    'name' => $productName !== '' ? $productName : $materialCode,
+                    'category' => $category,
+                    'unit' => 'Kg',
+                    'standard_batch_size' => 1000,
+                    'is_active' => 1,
+                    'data_source' => 'ACTUAL',
+                    'min_stock' => 0,
+                ]);
+                $resolvedCode = $materialCode;
+                $resolvedName = $productName !== '' ? $productName : $materialCode;
+            } else {
+                $productId = (int) $product['id'];
+                $resolvedCode = (string) $product['code'];
+                $resolvedName = (string) $product['name'];
+                Database::update('products', ['category' => $category], 'id = :id', ['id' => $productId]);
+            }
+
+            $matchedFamilyId = null;
+            foreach (FormulaFamilyCatalogService::getFamilies() as $family) {
+                if (strcasecmp((string) $family['name'], $category) === 0 || strcasecmp((string) $family['id'], $category) === 0) {
+                    $matchedFamilyId = (string) $family['id'];
+                    break;
+                }
+            }
+
+            if ($matchedFamilyId !== null) {
+                $existingMap = Database::selectOne(
+                    'SELECT product_id FROM product_formula_families WHERE product_id = :pid LIMIT 1',
+                    ['pid' => $productId]
+                );
+                if ($existingMap) {
+                    Database::update('product_formula_families', [
+                        'family_id' => $matchedFamilyId,
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ], 'product_id = :pid', ['pid' => $productId]);
+                } else {
+                    Database::insert('product_formula_families', [
+                        'product_id' => $productId,
+                        'family_id' => $matchedFamilyId,
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ]);
+                }
+            } else {
+                Database::execute('DELETE FROM product_formula_families WHERE product_id = :pid', ['pid' => $productId]);
+            }
+
+            Database::insert('audit_logs', [
+                'user_id' => $userId,
+                'action' => 'UPDATE_PRODUCT_CATEGORY',
+                'module' => 'Finish Good',
+                'description' => "Memetakan kategori {$resolvedName} ({$resolvedCode}) menjadi {$category}.",
+                'ip_address' => '127.0.0.1',
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Database::commit();
+        } catch (\Throwable $e) {
+            Database::rollBack();
+            throw $e;
+        }
+
+        return [
+            'product_id' => $productId,
+            'product_code' => $resolvedCode,
+            'category' => $category,
         ];
     }
 
@@ -1304,133 +1506,6 @@ class MasterController extends Controller
             Database::commit();
 
             return ['status' => 200, 'body' => ['production' => $row]];
-        } catch (\Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
-    }
-
-    public static function storeManualProductFormula(array $data, int $userId): int
-    {
-        $productId = (int) ($data['product_id'] ?? 0);
-        $version = trim((string) ($data['version'] ?? 'manual-v1'));
-        $rawItems = $data['items'] ?? null;
-        if ($productId <= 0 || ! \is_array($rawItems) || $rawItems === []) {
-            throw new \InvalidArgumentException('Pilih produk jadi dan masukkan minimal satu bahan formula.');
-        }
-        if ($version === '' || \strlen($version) > 20) {
-            throw new \InvalidArgumentException('Versi formula wajib diisi dan maksimal 20 karakter.');
-        }
-
-        $product = Database::selectOne(
-            'SELECT id, code, name, unit, standard_batch_size FROM products WHERE id = :id',
-            ['id' => $productId]
-        );
-        if (! $product) {
-            throw new \InvalidArgumentException('Produk jadi tidak ditemukan.');
-        }
-        $batchSize = (float) $product['standard_batch_size'];
-        if (! is_finite($batchSize) || $batchSize <= 0) {
-            throw new \InvalidArgumentException('Ukuran batch standar produk harus lebih dari nol.');
-        }
-
-        $activeBom = Database::selectOne(
-            'SELECT id, version FROM boms WHERE product_id = :product_id AND is_active = 1 ORDER BY id DESC LIMIT 1',
-            ['product_id' => $productId]
-        );
-        if ($activeBom && (string) ($data['replace_active_bom'] ?? '') !== '1') {
-            throw new \InvalidArgumentException(
-                'Produk ini sudah memiliki BOM aktif '.$activeBom['version']
-                .'. Konfirmasikan penggantian BOM aktif sebelum menyimpan formula manual.'
-            );
-        }
-
-        $validItems = [];
-        foreach ($rawItems as $item) {
-            if (! \is_array($item)) {
-                throw new \InvalidArgumentException('Format baris bahan formula tidak valid.');
-            }
-            $materialId = (int) ($item['material_id'] ?? 0);
-            $percentageValue = $item['percentage'] ?? null;
-            $isBlankPercentage = $percentageValue === null || trim((string) $percentageValue) === '';
-            if ($materialId <= 0 && $isBlankPercentage) {
-                continue;
-            }
-            if ($materialId <= 0 || ! is_numeric($percentageValue)
-                || ! is_finite((float) $percentageValue) || (float) $percentageValue <= 0
-                || (float) $percentageValue > 100) {
-                throw new \InvalidArgumentException('Setiap baris formula harus memiliki material dan persentase 0-100 yang valid.');
-            }
-
-            $material = Database::selectOne(
-                'SELECT id, code, unit FROM materials WHERE id = :id AND is_active = 1',
-                ['id' => $materialId]
-            );
-            if (! $material) {
-                throw new \InvalidArgumentException('Pilih material aktif yang terdaftar untuk setiap bahan formula.');
-            }
-            if (strcasecmp(trim((string) $material['unit']), trim((string) $product['unit'])) !== 0) {
-                throw new \InvalidArgumentException(
-                    'Satuan material '.$material['code'].' ('.$material['unit']
-                    .') harus sama dengan satuan produk ('.$product['unit'].') untuk kalkulasi persentase.'
-                );
-            }
-
-            $percentage = (float) $percentageValue;
-            $quantity = $batchSize * ($percentage / 100);
-            if (! is_finite($quantity) || $quantity <= 0) {
-                throw new \InvalidArgumentException('Hasil perhitungan bahan '.$material['code'].' tidak valid.');
-            }
-            $validItems[] = [
-                'material_id' => $materialId,
-                'quantity_per_batch' => $quantity,
-                'unit' => $material['unit'],
-                'notes' => 'Persentase manual: '.$percentage.'%',
-            ];
-        }
-        if ($validItems === []) {
-            throw new \InvalidArgumentException('Formula harus memiliki minimal satu bahan dan persentase yang valid.');
-        }
-
-        Database::beginTransaction();
-        try {
-            Database::update('boms', ['is_active' => 0], 'product_id = :product_id', ['product_id' => $productId]);
-            $bomAuditNow = date('Y-m-d H:i:s');
-            $bomCreatorName = $_SESSION['user_name'] ?? 'R&D Specialist';
-            $bomId = Database::insert('boms', [
-                'product_id' => $productId,
-                'version' => $version,
-                'batch_size' => $batchSize,
-                'unit' => $product['unit'],
-                'is_active' => 1,
-                'notes' => 'Formula dimasukkan manual dari halaman Finish Good; persentase tidak dinormalisasi.',
-                'created_by_name' => $bomCreatorName,
-                'created_at' => $bomAuditNow,
-                'change_note' => 'Formula dimasukkan manual dari halaman Finish Good.',
-            ]);
-
-            foreach ($validItems as $item) {
-                Database::insert('bom_items', [
-                    'bom_id' => $bomId,
-                    'material_id' => $item['material_id'],
-                    'quantity_per_batch' => $item['quantity_per_batch'],
-                    'unit' => $item['unit'],
-                    'notes' => $item['notes'],
-                ]);
-            }
-
-            Database::insert('audit_logs', [
-                'user_id' => $userId,
-                'action' => 'CREATE_MANUAL_FINISHED_GOOD_BOM',
-                'module' => 'Finish Good',
-                'description' => "Membuat BOM manual {$version} untuk produk jadi {$product['name']} ({$product['code']}).",
-                'ip_address' => '127.0.0.1',
-                'created_at' => date('Y-m-d H:i:s'),
-            ]);
-
-            Database::commit();
-
-            return $productId;
         } catch (\Throwable $e) {
             Database::rollBack();
             throw $e;

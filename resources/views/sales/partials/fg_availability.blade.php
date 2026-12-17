@@ -44,6 +44,14 @@ $fgTotalShortage = (float) ($fgSummary['total_shortage'] ?? 0);
 $fgTotalDemand = (float) ($fgSummary['total_demand'] ?? 0);
 $fgTotalStock = (float) ($fgSummary['total_fg_stock'] ?? 0);
 $fgTotalBatches = (int) ($fgSummary['total_batches'] ?? 0);
+$fgStockSnapshotDate = trim((string) ($fgData['fg_stock_snapshot_date'] ?? ''));
+$fgStockSnapshotLabel = '';
+if ($fgStockSnapshotDate !== '') {
+    $snapDt = \DateTimeImmutable::createFromFormat('!Y-m-d', $fgStockSnapshotDate);
+    if ($snapDt && $snapDt->format('Y-m-d') === $fgStockSnapshotDate) {
+        $fgStockSnapshotLabel = $snapDt->format('d').' '.($fgMonthNames[(int) $snapDt->format('n')] ?? '').' '.$snapDt->format('Y');
+    }
+}
 
 $fgSourceLabel = match ($fgSource) {
     'sales' => 'Kebutuhan Sales (Quotation & SO)',
@@ -114,7 +122,7 @@ $fgSourceLabel = match ($fgSource) {
                 <span>
                     Evaluasi stok Finish Good terhadap <strong><?= htmlspecialchars($fgSourceLabel, ENT_QUOTES, 'UTF-8') ?></strong>
                     untuk periode <strong><?= htmlspecialchars($fgHorizonLabel, ENT_QUOTES, 'UTF-8') ?></strong>
-                    (<?= count($fgPeriods) ?> bulan · perhitungan stok berjalan berurutan)
+                    (<?= count($fgPeriods) ?> bulan · perhitungan stok berjalan berurutan<?= $fgStockSnapshotLabel !== '' ? ' · stok BigQuery per '.$fgStockSnapshotLabel : '' ?>)
                 </span>
             </div>
             <a href="/master/products" class="fg-avail-master-link">
@@ -234,12 +242,20 @@ $fgSourceLabel = match ($fgSource) {
                             $monthly = is_array($row['monthly'] ?? null) ? $row['monthly'] : [];
                             $searchHaystack = strtolower(trim($row['product_code'].' '.$row['product_name'].' '.$row['product_category']));
 
-                            $formulaCheckUrl = '/master/products/formula?'.http_build_query([
+                            $formulaCheckUrl = '/master/products/detail?'.http_build_query([
                                 'id' => (int) $row['product_id'],
                                 'target_output' => number_format($shortageQty > 0 ? $shortageQty : $demandQty, 2, '.', ''),
+                                'period' => $fgHorizonLabel,
+                                'return_to' => $fgCurrentReturnUrl,
+                            ]).'#bomHistorySection';
+                            $productDetailUrl = '/master/products/detail?'.http_build_query([
+                                'id' => (int) $row['product_id'],
                                 'return_to' => $fgCurrentReturnUrl,
                             ]);
-                            $productDetailUrl = '/master/products/detail?id='.(int) $row['product_id'];
+                            $bomVersionCount = (int) ($row['bom_version_count'] ?? 0);
+                            $activeBomReady = $row['active_bom_ready'] ?? null;
+                            $activeBomShortCount = (int) ($row['active_bom_short_count'] ?? 0);
+                            $readyAltCount = (int) ($row['ready_alternative_count'] ?? 0);
                             ?>
                             <tr data-fg-row
                                 data-fg-status="<?= $isShortage ? 'shortage' : 'available' ?>"
@@ -247,17 +263,31 @@ $fgSourceLabel = match ($fgSource) {
                                 data-fg-search="<?= htmlspecialchars($searchHaystack, ENT_QUOTES, 'UTF-8') ?>">
                                 <td>
                                     <div class="fg-avail-product-name">
-                                        <a href="<?= htmlspecialchars($productDetailUrl, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-dark fw-semibold">
+                                        <a href="<?= htmlspecialchars($isShortage ? $formulaCheckUrl : $productDetailUrl, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-dark fw-semibold">
                                             <?= htmlspecialchars($row['product_name'], ENT_QUOTES, 'UTF-8') ?>
                                         </a>
                                     </div>
                                     <div class="fg-avail-product-meta">
                                         <span class="font-monospace"><?= htmlspecialchars($row['product_code'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php if (! empty($row['product_category'])): ?>
+                                            <span aria-hidden="true">&middot;</span>
+                                            <span class="fg-avail-cat-tag"><?= htmlspecialchars((string) $row['product_category'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php endif; ?>
                                         <span aria-hidden="true">&middot;</span>
                                         <?php if ($hasBom): ?>
                                             <span class="fg-avail-bom-tag is-ready" title="Formula aktif: <?= htmlspecialchars($row['active_bom_version'], ENT_QUOTES, 'UTF-8') ?>">
-                                                BOM aktif
+                                                BOM <?= htmlspecialchars($row['active_bom_version'], ENT_QUOTES, 'UTF-8') ?><?= $bomVersionCount > 1 ? ' ('.$bomVersionCount.' versi)' : '' ?>
                                             </span>
+                                            <?php if ($activeBomReady === true): ?>
+                                                <span class="fg-avail-mat-pill is-ready" title="Semua bahan baku untuk BOM aktif tersedia di stok BigQuery">
+                                                    Bahan siap
+                                                </span>
+                                            <?php elseif ($activeBomReady === false): ?>
+                                                <span class="fg-avail-mat-pill <?= $readyAltCount > 0 ? 'is-alt' : 'is-short' ?>"
+                                                    title="<?= $activeBomShortCount ?> bahan kurang pada BOM aktif<?= $readyAltCount > 0 ? ', tersedia '.$readyAltCount.' formula alternatif yang bahannya cukup' : '' ?>">
+                                                    <?= $activeBomShortCount ?> bahan kurang<?= $readyAltCount > 0 ? ' · '.$readyAltCount.' alternatif siap' : '' ?>
+                                                </span>
+                                            <?php endif; ?>
                                         <?php else: ?>
                                             <span class="fg-avail-bom-tag is-missing">Belum ada BOM</span>
                                         <?php endif; ?>
@@ -360,8 +390,8 @@ $fgSourceLabel = match ($fgSource) {
                                     <?php if ($isShortage): ?>
                                         <a href="<?= htmlspecialchars($formulaCheckUrl, ENT_QUOTES, 'UTF-8') ?>"
                                             class="btn btn-sm fg-avail-action-btn is-primary"
-                                            title="Hitung kebutuhan Raw Material untuk kekurangan <?= $fgFormatQty($shortageQty) ?> <?= htmlspecialchars($unit, ENT_QUOTES, 'UTF-8') ?>">
-                                            <i class="fas fa-flask me-1" aria-hidden="true"></i>Cek Bahan Baku
+                                            title="Buka Detail Finish Good untuk cek ketersediaan bahan dan pilih formula BOM untuk kekurangan <?= $fgFormatQty($shortageQty) ?> <?= htmlspecialchars($unit, ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="fas fa-flask me-1" aria-hidden="true"></i>Pilih Formula &amp; Bahan
                                         </a>
                                     <?php else: ?>
                                         <a href="<?= htmlspecialchars($productDetailUrl, ENT_QUOTES, 'UTF-8') ?>"

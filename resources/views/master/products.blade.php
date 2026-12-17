@@ -106,7 +106,7 @@ foreach ($products as $product) {
                                 <div class="finish-product-meta">
                                     <span class="finish-product-code"><?= htmlspecialchars($p['code']) ?></span>
                                     <span><?= htmlspecialchars($p['category'] ?? '—') ?></span>
-                                    <?php if (!empty($p['formula_family_name'])): ?>
+                                    <?php if (!empty($p['formula_family_name']) && strcasecmp(trim((string) $p['formula_family_name']), trim((string) ($p['category'] ?? ''))) !== 0): ?>
                                         <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name']) ?></span>
                                     <?php endif; ?>
                                 </div>

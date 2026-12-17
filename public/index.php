@@ -907,55 +907,88 @@ try {
             null,
             trim((string) ($_GET['material'] ?? ''))
         );
+        $data['requested_target_output'] = isset($_GET['target_output']) && is_numeric($_GET['target_output']) && (float) $_GET['target_output'] > 0
+            ? (float) $_GET['target_output']
+            : null;
+        $data['requested_period'] = trim((string) ($_GET['period'] ?? ''));
+        $rawReturnTo = trim((string) ($_GET['return_to'] ?? ''));
+        $data['return_to'] = ($rawReturnTo !== '' && str_starts_with($rawReturnTo, '/') && ! str_starts_with($rawReturnTo, '//'))
+            ? $rawReturnTo
+            : '/master/products';
         echo view('master.product_detail', $data);
         exit;
     }
 
-    if ($uri === '/master/products/formula') {
-        $data = MasterController::productFormulaDetail((int) ($_GET['id'] ?? 0));
-        echo view('master.product_formula', $data);
+    if ($uri === '/master/products/detail/activate-bom' && $method === 'POST') {
+        $productId = (int) ($_POST['product_id'] ?? 0);
+        $bomId = (int) ($_POST['bom_id'] ?? 0);
+        $materialCode = trim((string) ($_POST['material_code'] ?? ''));
+        $redirectParams = [];
+        if ($materialCode !== '') {
+            $redirectParams['material'] = $materialCode;
+        } elseif ($productId > 0) {
+            $redirectParams['id'] = $productId;
+        }
+        if (isset($_POST['target_output']) && is_numeric($_POST['target_output']) && (float) $_POST['target_output'] > 0) {
+            $redirectParams['target_output'] = (string) $_POST['target_output'];
+        }
+        $periodParam = trim((string) ($_POST['period'] ?? ''));
+        if ($periodParam !== '') {
+            $redirectParams['period'] = $periodParam;
+        }
+        $returnToParam = trim((string) ($_POST['return_to'] ?? ''));
+        if ($returnToParam !== '' && str_starts_with($returnToParam, '/') && ! str_starts_with($returnToParam, '//')) {
+            $redirectParams['return_to'] = $returnToParam;
+        }
+        $redirectUrl = '/master/products/detail'.($redirectParams !== [] ? '?'.http_build_query($redirectParams) : '').'#bomHistorySection';
+
+        try {
+            $activated = MasterController::activateProductBom($productId, $bomId, (int) ($_SESSION['user_id'] ?? 1));
+            $_SESSION['flash_success'] = "Formula BOM {$activated['version']} berhasil diaktifkan untuk produksi {$activated['product_name']}.";
+        } catch (Throwable $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+        header('Location: '.$redirectUrl);
         exit;
     }
 
-    if ($uri === '/master/products/formula/store' && $method === 'POST') {
+    if ($uri === '/master/products/detail/category' && $method === 'POST') {
         $productId = (int) ($_POST['product_id'] ?? 0);
-        $errorLocation = $productId > 0 ? '/master/products/formula?id='.$productId : '/master/products';
-        try {
-            $productId = MasterController::storeManualProductFormula(
-                $_POST,
-                (int) $_SESSION['user_id']
-            );
-            $_SESSION['flash_success'] = 'Formula manual berhasil disimpan dan diaktifkan.';
-            header('Location: /master/products/formula?id='.$productId);
-        } catch (InvalidArgumentException $e) {
-            $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: '.$errorLocation);
-        } catch (Throwable $e) {
-            error_log('Gagal menyimpan formula manual Finish Good: '.$e->getMessage());
-            $_SESSION['flash_error'] = 'Formula manual gagal disimpan. Periksa kembali bahan dan persentasenya.';
-            header('Location: '.$errorLocation);
+        $materialCode = trim((string) ($_POST['material_code'] ?? ''));
+        $productName = trim((string) ($_POST['product_name'] ?? ''));
+        $category = trim((string) ($_POST['category'] ?? ''));
+        $redirectParams = [];
+        if ($materialCode !== '') {
+            $redirectParams['material'] = $materialCode;
+        } elseif ($productId > 0) {
+            $redirectParams['id'] = $productId;
         }
-        exit;
-    }
+        if (isset($_POST['target_output']) && is_numeric($_POST['target_output']) && (float) $_POST['target_output'] > 0) {
+            $redirectParams['target_output'] = (string) $_POST['target_output'];
+        }
+        $periodParam = trim((string) ($_POST['period'] ?? ''));
+        if ($periodParam !== '') {
+            $redirectParams['period'] = $periodParam;
+        }
+        $returnToParam = trim((string) ($_POST['return_to'] ?? ''));
+        if ($returnToParam !== '' && str_starts_with($returnToParam, '/') && ! str_starts_with($returnToParam, '//')) {
+            $redirectParams['return_to'] = $returnToParam;
+        }
+        $redirectUrl = '/master/products/detail'.($redirectParams !== [] ? '?'.http_build_query($redirectParams) : '');
 
-    if ($uri === '/master/products/formula/link-catalog' && $method === 'POST') {
-        $productId = (int) ($_POST['product_id'] ?? 0);
-        $errorLocation = $productId > 0 ? '/master/products/formula?id='.$productId : '/master/products';
         try {
-            $productId = MasterController::linkFormulaToProduct(
-                $_POST,
-                (int) $_SESSION['user_id']
+            $updated = MasterController::updateProductCategory(
+                $productId,
+                $materialCode,
+                $productName,
+                $category,
+                (int) ($_SESSION['user_id'] ?? 1)
             );
-            $_SESSION['flash_success'] = 'Formula katalog berhasil dihubungkan dan diaktifkan.';
-            header('Location: /master/products/formula?id='.$productId);
-        } catch (InvalidArgumentException $e) {
-            $_SESSION['flash_error'] = $e->getMessage();
-            header('Location: '.$errorLocation);
+            $_SESSION['flash_success'] = "Kategori produk berhasil diperbarui menjadi {$updated['category']}.";
         } catch (Throwable $e) {
-            error_log('Gagal menghubungkan formula katalog dari Finish Good: '.$e->getMessage());
-            $_SESSION['flash_error'] = 'Formula katalog gagal dihubungkan. Periksa pemetaan material dan satuannya.';
-            header('Location: '.$errorLocation);
+            $_SESSION['flash_error'] = $e->getMessage();
         }
+        header('Location: '.$redirectUrl);
         exit;
     }
 
@@ -963,7 +996,7 @@ try {
         try {
             $productId = MasterController::storeProduct($_POST, (int) $_SESSION['user_id']);
             $_SESSION['flash_success'] = 'Master produk jadi baru berhasil ditambahkan.';
-            header('Location: /master/products/formula?id='.$productId);
+            header('Location: /master/products/detail?id='.$productId);
         } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             header('Location: /master/products');
@@ -1042,7 +1075,7 @@ try {
                 (int) $_SESSION['user_id']
             );
             $_SESSION['flash_success'] = 'Formula katalog berhasil dihubungkan ke Produk Jadi.';
-            header('Location: /master/products/formula?id='.$productId);
+            header('Location: /master/products/detail?id='.$productId);
         } catch (InvalidArgumentException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             header('Location: '.$errorLocation);

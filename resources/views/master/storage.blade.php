@@ -169,13 +169,9 @@ $pageTitle = $storageConfig['title'];
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end">
-                                        <?php if ((int) $product['has_active_bom'] > 0): ?>
-                                            <a href="/master/products/formula?id=<?= (int) $product['id'] ?>" class="material-storage-detail-link detail-action-button">
-                                                Hitung kebutuhan <i class="fas fa-arrow-right"></i>
-                                            </a>
-                                        <?php else: ?>
-                                            <a href="/master/products/formula?id=<?= (int) $product['id'] ?>" class="material-storage-detail-link">Atur formula</a>
-                                        <?php endif; ?>
+                                        <a href="/master/products/detail?material=<?= urlencode((string) ($product['code'] ?? '')) ?>" class="material-storage-detail-link detail-action-button">
+                                            Detail <i class="fas fa-arrow-right"></i>
+                                        </a>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

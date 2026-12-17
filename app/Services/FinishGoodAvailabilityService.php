@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Http\Controllers\MasterController;
 
 class FinishGoodAvailabilityService
 {
@@ -58,7 +59,12 @@ class FinishGoodAvailabilityService
             $yearsNeeded[$pYear] = $pYear;
         }
 
-        // 1. Load products + current Finish Good stock + active BOM summary
+        // 1. Load products + BigQuery Finish Good & Raw Material snapshots + BOM summary
+        $fgSnapshot = MasterController::finishGoodStockSnapshot();
+        $fgBqByCode = ! empty($fgSnapshot['query_available']) ? ($fgSnapshot['materials_by_code'] ?? []) : [];
+        $rmSnapshot = MasterController::rawMaterialStockSnapshot();
+        $rmBqByCode = ! empty($rmSnapshot['query_available']) ? ($rmSnapshot['materials_by_code'] ?? []) : [];
+
         $products = Database::select('
             SELECT
                 p.id,
@@ -77,6 +83,49 @@ class FinishGoodAvailabilityService
             LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
             ORDER BY p.name ASC
         ');
+
+        $families = FormulaFamilyCatalogService::getFamilies();
+        $familyNames = [];
+        foreach ($families as $fam) {
+            $familyNames[$fam['id']] = (string) $fam['name'];
+        }
+        $familyByProductId = [];
+        foreach (Database::select('SELECT product_id, family_id FROM product_formula_families') as $mapRow) {
+            $fId = strtolower(trim((string) $mapRow['family_id']));
+            if (isset($familyNames[$fId])) {
+                $familyByProductId[(int) $mapRow['product_id']] = $familyNames[$fId];
+            }
+        }
+
+        // Load all BOMs & items in one query to evaluate raw material readiness per version
+        $bomsByProduct = [];
+        $allBomRows = Database::select('
+            SELECT b.id AS bom_id, b.product_id, b.version, b.batch_size, b.is_active,
+                   bi.quantity_per_batch, m.code AS material_code
+            FROM boms b
+            LEFT JOIN bom_items bi ON bi.bom_id = b.id
+            LEFT JOIN materials m ON m.id = bi.material_id
+            ORDER BY b.product_id ASC, b.is_active DESC, b.id DESC
+        ');
+        foreach ($allBomRows as $bRow) {
+            $bPid = (int) $bRow['product_id'];
+            $bId = (int) $bRow['bom_id'];
+            if (! isset($bomsByProduct[$bPid][$bId])) {
+                $bomsByProduct[$bPid][$bId] = [
+                    'id' => $bId,
+                    'version' => (string) ($bRow['version'] ?? ''),
+                    'batch_size' => max(1.0, (float) ($bRow['batch_size'] ?? 1000)),
+                    'is_active' => ((int) ($bRow['is_active'] ?? 0)) === 1,
+                    'items' => [],
+                ];
+            }
+            if ($bRow['material_code'] !== null) {
+                $bomsByProduct[$bPid][$bId]['items'][] = [
+                    'material_code' => trim((string) $bRow['material_code']),
+                    'quantity_per_batch' => max(0.0, (float) ($bRow['quantity_per_batch'] ?? 0)),
+                ];
+            }
+        }
 
         // 2. Load forecasts for needed years
         $forecastByProductMonth = [];
@@ -152,7 +201,12 @@ class FinishGoodAvailabilityService
 
         foreach ($products as $product) {
             $pid = (int) $product['id'];
-            $initialStock = max(0.0, (float) ($product['finished_good_stock'] ?? 0));
+            $pCode = trim((string) ($product['code'] ?? ''));
+            $bqFgRow = $pCode !== '' ? ($fgBqByCode[$pCode] ?? null) : null;
+            $fgStockFromBq = $bqFgRow !== null && ! empty($bqFgRow['stock_available']) && $bqFgRow['finished_good_stock'] !== null;
+            $initialStock = $fgStockFromBq
+                ? max(0.0, (float) $bqFgRow['finished_good_stock'])
+                : max(0.0, (float) ($product['finished_good_stock'] ?? 0));
             $runningStock = $initialStock;
 
             $totalForecast = 0.0;
@@ -242,14 +296,59 @@ class FinishGoodAvailabilityService
                 $summary['total_surplus'] += $endingStock;
             }
 
+            $resolvedCategory = MasterController::resolveFinishGoodCategory(
+                $product['category'] ?? null,
+                $familyByProductId[$pid] ?? '',
+                (string) ($product['name'] ?? '')
+            );
+
+            // Evaluate active BOM and alternative BOM material readiness against target production (shortage or 1 batch)
+            $productBoms = array_values($bomsByProduct[$pid] ?? []);
+            $bomVersionCount = count($productBoms);
+            $activeBomReady = null;
+            $activeBomShortCount = 0;
+            $activeBomTotalItems = 0;
+            $readyAlternativeCount = 0;
+
+            if ($productBoms !== [] && ! empty($rmSnapshot['query_available'])) {
+                foreach ($productBoms as $bomDef) {
+                    $items = $bomDef['items'];
+                    $totalItems = count($items);
+                    if ($totalItems === 0) {
+                        continue;
+                    }
+                    $evalTarget = $totalShortage > 0 ? $totalShortage : $bomDef['batch_size'];
+                    $scale = $bomDef['batch_size'] > 0 ? ($evalTarget / $bomDef['batch_size']) : 1.0;
+                    $shortCount = 0;
+                    foreach ($items as $bItem) {
+                        $reqQty = $bItem['quantity_per_batch'] * $scale;
+                        $rmRow = $rmBqByCode[$bItem['material_code']] ?? null;
+                        $availQty = ($rmRow !== null && is_numeric($rmRow['stock'] ?? null))
+                            ? max(0.0, (float) $rmRow['stock'])
+                            : 0.0;
+                        if ($availQty + 0.0001 < $reqQty) {
+                            $shortCount++;
+                        }
+                    }
+                    if ($bomDef['is_active']) {
+                        $activeBomReady = ($shortCount === 0);
+                        $activeBomShortCount = $shortCount;
+                        $activeBomTotalItems = $totalItems;
+                    } elseif ($shortCount === 0) {
+                        $readyAlternativeCount++;
+                    }
+                }
+            }
+
             $allEvaluatedRows[] = [
                 'product_id' => $pid,
-                'product_code' => (string) ($product['code'] ?? ''),
+                'product_code' => $pCode,
                 'product_name' => (string) ($product['name'] ?? ''),
-                'product_category' => (string) ($product['category'] ?? ''),
+                'product_category' => $resolvedCategory,
                 'unit' => (string) ($product['unit'] ?? 'Kg'),
                 'finished_good_stock' => round($initialStock, 2),
-                'stock_updated_at' => $product['stock_updated_at'] ?? null,
+                'stock_from_bigquery' => $fgStockFromBq,
+                'stock_updated_at' => $fgStockFromBq ? ($bqFgRow['stock_as_of_date'] ?? null) : ($product['stock_updated_at'] ?? null),
                 'total_forecast' => round($totalForecast, 2),
                 'total_sales' => round($totalSales, 2),
                 'total_demand' => $totalDemand,
@@ -260,6 +359,11 @@ class FinishGoodAvailabilityService
                 'first_shortage_period' => $firstShortagePeriod,
                 'has_active_bom' => $hasActiveBom,
                 'active_bom_version' => (string) ($product['active_bom_version'] ?? ''),
+                'bom_version_count' => $bomVersionCount,
+                'active_bom_ready' => $activeBomReady,
+                'active_bom_short_count' => $activeBomShortCount,
+                'active_bom_total_items' => $activeBomTotalItems,
+                'ready_alternative_count' => $readyAlternativeCount,
                 'batch_basis' => round($batchBasis, 2),
                 'estimated_batches' => $estimatedBatches,
                 'monthly' => $monthlyBreakdown,
@@ -308,6 +412,8 @@ class FinishGoodAvailabilityService
             'horizon_label' => $horizonLabel,
             'periods' => $periods,
             'summary' => $summary,
+            'fg_stock_snapshot_date' => $fgSnapshot['snapshot_date'] ?? null,
+            'fg_stock_from_bigquery' => ! empty($fgSnapshot['query_available']),
             'rows' => $filteredRows,
             'total_unfiltered_rows' => count($allEvaluatedRows),
         ];
