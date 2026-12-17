@@ -41,7 +41,11 @@ Route::prefix('master')->name('master.')->group(function () {
 
     Route::get('/products', [MasterController::class, 'products'])->name('products.index');
     Route::get('/products/detail', static function (Request $request) {
-        return view('master.product_detail', MasterController::productDetail((int) $request->query('id', 0)));
+        return view('master.product_detail', MasterController::productDetail(
+            (int) $request->query('id', 0),
+            null,
+            (string) $request->query('material', '')
+        ));
     })->name('products.detail');
     Route::post('/products/store', [MasterController::class, 'storeProduct'])->name('products.store');
     Route::get('/products/delete', [MasterController::class, 'deleteProduct'])->name('products.delete');

@@ -14,6 +14,8 @@ class BigQueryService
 {
     private const SALES_HISTORY_CACHE_TTL_SECONDS = 300;
 
+    public const FINISH_GOOD_STOCK_SNAPSHOT_DATE = '2026-11-30';
+
     private const QUERY_MAX_ATTEMPTS = 3;
 
     private bool $bypassQueryCache = false;
@@ -118,6 +120,62 @@ class BigQueryService
         }
 
         return $deleted;
+    }
+
+    /**
+     * Load only the approved Finished Good stock snapshot. This query is kept
+     * separate from the Sales History query methods and uses the same client.
+     *
+     * @return array<int, array{MATERIAL:string|null,MAT_DESC:string|null,TOTAL_STOCK:string|null,UOM:string|null,AS_OF_DATE:string|null}>
+     */
+    public function getFinishGoodStockSnapshot(): array
+    {
+        $sql = <<<'SQL'
+            SELECT
+                CAST(MATERIAL AS STRING) AS MATERIAL,
+                CAST(MAT_DESC AS STRING) AS MAT_DESC,
+                SUM(SAFE_CAST(TOTAL_STOCK AS FLOAT64)) AS TOTAL_STOCK,
+                CAST(UOM AS STRING) AS UOM,
+                FORMAT_DATE('%F', SAFE_CAST(AS_OF_DATE AS DATE)) AS AS_OF_DATE
+            FROM `lautan-luas-big-data-project1.shared_view.VW_STOCK_AGING`
+            WHERE CAST(VAL_CLASS AS STRING) = @valuation_class
+              AND SAFE_CAST(AS_OF_DATE AS DATE) = CAST(@snapshot_date AS DATE)
+            GROUP BY 1, 2, 4, 5
+            ORDER BY MATERIAL
+        SQL;
+
+        return $this->query($sql, [
+            'valuation_class' => '3800',
+            'snapshot_date' => self::FINISH_GOOD_STOCK_SNAPSHOT_DATE,
+        ], 'finish_good_stock_snapshot');
+    }
+
+    /**
+     * Load the Raw Material stock for the same approved snapshot used by
+     * Finished Goods. Keep this query separate from both existing query paths.
+     *
+     * @return array<int, array{MATERIAL:string|null,MAT_DESC:string|null,TOTAL_STOCK:string|null,UOM:string|null,AS_OF_DATE:string|null}>
+     */
+    public function getRawMaterialStockSnapshot(): array
+    {
+        $sql = <<<'SQL'
+            SELECT
+                CAST(MATERIAL AS STRING) AS MATERIAL,
+                CAST(MAT_DESC AS STRING) AS MAT_DESC,
+                SUM(SAFE_CAST(TOTAL_STOCK AS FLOAT64)) AS TOTAL_STOCK,
+                CAST(UOM AS STRING) AS UOM,
+                FORMAT_DATE('%F', SAFE_CAST(AS_OF_DATE AS DATE)) AS AS_OF_DATE
+            FROM `lautan-luas-big-data-project1.shared_view.VW_STOCK_AGING`
+            WHERE CAST(VAL_CLASS AS STRING) = @valuation_class
+              AND SAFE_CAST(AS_OF_DATE AS DATE) = CAST(@snapshot_date AS DATE)
+            GROUP BY 1, 2, 4, 5
+            ORDER BY MATERIAL
+        SQL;
+
+        return $this->query($sql, [
+            'valuation_class' => '1100',
+            'snapshot_date' => self::FINISH_GOOD_STOCK_SNAPSHOT_DATE,
+        ], 'raw_material_stock_snapshot');
     }
 
     // =========================================================

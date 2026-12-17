@@ -1,15 +1,32 @@
 @php
-$pageTitle = 'Detail Finish Good - ' . $product['name'];
-$stockUpdatedAt = !empty($product['stock_updated_at'])
-? date('d M Y, H:i', strtotime($product['stock_updated_at']))
-: 'Belum tercatat';
+$displayProductName = (string) $product['name'];
+$pageTitle = 'Detail Finish Good - ' . $displayProductName;
+$stockSnapshotDate = trim((string) ($product['stock_as_of_date'] ?? ''));
+$stockUpdatedAt = 'Tanggal data tidak tersedia';
+$snapshotDateValue = \DateTimeImmutable::createFromFormat('!Y-m-d', $stockSnapshotDate);
+if ($snapshotDateValue && $snapshotDateValue->format('Y-m-d') === $stockSnapshotDate) {
+    $snapshotMonths = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $stockUpdatedAt = $snapshotDateValue->format('d') . ' ' . $snapshotMonths[(int) $snapshotDateValue->format('n')] . ' ' . $snapshotDateValue->format('Y');
+}
+$stockAvailable = !empty($product['stock_available']) && $product['finished_good_stock'] !== null;
+$sourceStock = is_numeric($product['source_stock'] ?? null) ? (float) $product['source_stock'] : null;
+$sourceUnit = trim((string) ($product['source_uom'] ?? ''));
+$stockUnavailableLabel = match ($product['stock_status'] ?? '') {
+    'conversion_unavailable' => 'Belum dapat dikonversi ke KG (UOM L)',
+    'unsupported_unit' => 'Satuan stok belum dapat ditampilkan dalam KG',
+    'ambiguous' => 'Data stok tidak dapat dipastikan',
+    'invalid_stock' => 'Data stok tidak valid',
+    'bigquery_unavailable' => 'Data stok tidak tersedia',
+    default => 'Stok tidak ditemukan',
+};
 $lastProducedAt = !empty($last_produced_at)
 ? date('d M Y, H:i', strtotime($last_produced_at))
 : 'Belum tersedia';
-$sourceLabel = ($product['data_source'] ?? 'ACTUAL') === 'SIMULATED' ? 'Simulasi' : 'Aktual';
+$sourceLabel = 'BigQuery';
 $formatQuantity = static fn (float $quantity): string => \App\Services\ProductionRealization::formatIndonesianQuantity($quantity);
 $todayJakarta = \App\Services\ProductionRealization::today();
-$canRealizeProduction = \App\Services\AccessControl::getCurrentRole() === \App\Services\AccessControl::ROLE_PPIC;
+$canRealizeProduction = !empty($product['id'])
+    && \App\Services\AccessControl::getCurrentRole() === \App\Services\AccessControl::ROLE_PPIC;
 if ($canRealizeProduction && empty($_SESSION['production_realization_csrf'])) {
 $_SESSION['production_realization_csrf'] = bin2hex(random_bytes(32));
 }
@@ -35,16 +52,18 @@ $movementLabels = [
     <header class="material-detail-heading">
         <div>
             <span class="material-detail-code"><?= htmlspecialchars($product['code']) ?></span>
-            <h1><?= htmlspecialchars($product['name']) ?></h1>
+            <h1><?= htmlspecialchars($displayProductName) ?></h1>
             <p><?= htmlspecialchars($product['category'] ?? 'Produk jadi') ?></p>
             <?php if (!empty($product['description'])): ?>
             <p class="product-detail-description"><?= htmlspecialchars($product['description']) ?></p>
             <?php endif; ?>
         </div>
         <div class="product-detail-header-badges">
+            <?php if (!empty($product['master_present'])): ?>
             <span class="finish-product-active <?= (int) ($product['is_active'] ?? 1) === 1 ? 'is-active' : 'is-inactive' ?>">
                 <?= (int) ($product['is_active'] ?? 1) === 1 ? 'Aktif' : 'Nonaktif' ?>
             </span>
+            <?php endif; ?>
             <span class="product-data-source <?= $sourceLabel === 'Simulasi' ? 'is-simulated' : 'is-actual' ?>">
                 Data <?= htmlspecialchars($sourceLabel) ?>
             </span>
@@ -76,8 +95,11 @@ $movementLabels = [
     <section class="material-detail-summary product-detail-summary">
         <div>
             <span>Stok aktual saat ini</span>
-            <strong><?= $formatQuantity((float) $product['finished_good_stock']) ?></strong>
-            <small>Saldo persediaan · data <?= htmlspecialchars($sourceLabel) ?></small>
+            <strong><?= $stockAvailable ? $formatQuantity((float) $product['finished_good_stock']) . ' KG' : '—' ?></strong>
+            <?php if ($sourceStock !== null && $sourceUnit !== ''): ?>
+                <small>Stok asal: <?= $formatQuantity($sourceStock) ?> <?= htmlspecialchars($sourceUnit) ?></small>
+            <?php endif; ?>
+            <small><?= $stockAvailable ? 'Sumber stok BigQuery' : htmlspecialchars($stockUnavailableLabel) ?></small>
         </div>
         <div>
             <span>Minimum produksi per batch</span>
@@ -96,6 +118,7 @@ $movementLabels = [
         <div>
             <span>Stok terakhir diperbarui</span>
             <strong><?= htmlspecialchars($stockUpdatedAt) ?></strong>
+            <small>Tanggal Data Stok (AS_OF_DATE)</small>
         </div>
     </section>
 

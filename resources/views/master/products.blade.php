@@ -28,9 +28,9 @@ $lowStockCount = 0;
 $unsetMinimumCount = 0;
 foreach ($products as $product) {
     if ((int) $product['has_active_bom'] === 0) $withoutFormulaCount++;
-    $minimumStock = (float) ($product['min_stock'] ?? 0);
-    if ($minimumStock <= 0) $unsetMinimumCount++;
-    elseif ((float) $product['finished_good_stock'] < $minimumStock) $lowStockCount++;
+    $minimumStock = is_numeric($product['min_stock'] ?? null) ? (float) $product['min_stock'] : null;
+    if ($minimumStock === null || $minimumStock <= 0) $unsetMinimumCount++;
+    elseif (!empty($product['stock_available']) && $product['finished_good_stock'] !== null && (float) $product['finished_good_stock'] < $minimumStock) $lowStockCount++;
 }
 ?>
     <div class="fg-header-search-row">
@@ -68,49 +68,81 @@ foreach ($products as $product) {
             <thead>
                 <tr>
                     <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="name" aria-label="Pilih urutan Produk" aria-sort="none" aria-haspopup="true" aria-expanded="false">Produk <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">A-Z</button><button type="button" role="menuitem" data-sort-direction="-1">Z-A</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
-                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="batch" aria-label="Pilih urutan Minimum Produksi per Batch" aria-sort="none" aria-haspopup="true" aria-expanded="false">Minimum Produksi per Batch (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
-                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok finish good" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok finish good (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah &rarr; Tertinggi</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi &rarr; Terendah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
-                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="minimumStock" aria-label="Pilih urutan Stok minimum" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok minimum (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="batch" aria-label="Pilih urutan Minimum Produksi per Batch" aria-sort="none" aria-haspopup="true" aria-expanded="false">Minimum Produksi per Batch (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok finish good dalam KG" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok Finish Good (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="minimumStock" aria-label="Pilih urutan Stok minimum" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok minimum (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th>Formula BOM</th>
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($products)): ?>
-                    <tr><td colspan="6" class="finish-product-empty">Belum ada produk jadi yang terdaftar.</td></tr>
+                    <tr><td colspan="6" class="finish-product-empty"><?= ($stock_source_available ?? false) ? 'Tidak ada material pada snapshot BigQuery.' : 'Data Finish Good BigQuery sedang tidak tersedia.' ?></td></tr>
                 <?php else: ?>
                     <?php foreach ($products as $p):
-                        $standardBatch = (float) ($p['standard_batch_size'] ?? 0);
-                        $stock = (float) ($p['finished_good_stock'] ?? 0);
-                        $minimumStock = (float) ($p['min_stock'] ?? 0);
-                        $minimumConfigured = $minimumStock > 0;
-                        $belowMinimum = $minimumConfigured && $stock < $minimumStock;
+                        $standardBatch = is_numeric($p['standard_batch_size'] ?? null) ? (float) $p['standard_batch_size'] : null;
+                        $stockAvailable = !empty($p['stock_available']) && $p['finished_good_stock'] !== null;
+                        $stock = $stockAvailable ? (float) $p['finished_good_stock'] : null;
+                        $sourceStock = is_numeric($p['source_stock'] ?? null) ? (float) $p['source_stock'] : null;
+                        $minimumStock = is_numeric($p['min_stock'] ?? null) ? (float) $p['min_stock'] : null;
+                        $minimumConfigured = $minimumStock !== null && $minimumStock > 0;
+                        $belowMinimum = $stockAvailable && $minimumConfigured && $stock < $minimumStock;
                         $hasFormula = (int) $p['has_active_bom'] > 0;
-                        $searchText = strtolower($p['name'] . ' ' . $p['code'] . ' ' . ($p['category'] ?? ''));
+                        $displayName = (string) $p['name'];
+                        $searchText = strtolower($displayName . ' ' . $p['code']);
+                        $detailQuery = http_build_query(['material' => $p['code']]);
                     ?>
-                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>" data-formula-category="<?= htmlspecialchars($p['formula_family_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stock ?>" data-batch="<?= $standardBatch ?>" data-minimum-stock="<?= $minimumStock ?>">
+                        <tr data-product-row data-has-formula="<?= $hasFormula ? '1' : '0' ?>" data-low-stock="<?= $belowMinimum ? '1' : '0' ?>" data-minimum-unset="<?= $minimumConfigured ? '0' : '1' ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?>" data-formula-category="<?= htmlspecialchars($p['formula_family_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stockAvailable ? $stock : '' ?>" data-batch="<?= $standardBatch ?? '' ?>" data-minimum-stock="<?= $minimumStock ?? '' ?>">
                             <td>
                                 <div class="finish-product-name">
-                                    <strong><?= htmlspecialchars($p['name']) ?></strong>
-                                    <span class="finish-product-active <?= (int) ($p['is_active'] ?? 1) === 1 ? 'is-active' : 'is-inactive' ?>">
-                                        <?= (int) ($p['is_active'] ?? 1) === 1 ? 'Aktif' : 'Nonaktif' ?>
-                                    </span>
+                                    <strong><?= htmlspecialchars($displayName) ?></strong>
+                                    <?php if (!empty($p['master_present'])): ?>
+                                        <span class="finish-product-active <?= (int) ($p['is_active'] ?? 1) === 1 ? 'is-active' : 'is-inactive' ?>">
+                                            <?= (int) ($p['is_active'] ?? 1) === 1 ? 'Aktif' : 'Nonaktif' ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="finish-product-meta">
                                     <span class="finish-product-code"><?= htmlspecialchars($p['code']) ?></span>
-                                    <span><?= htmlspecialchars($p['category'] ?? 'Produk jadi') ?></span>
-                                    <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name'] ?: 'Belum dikelompokkan ke kategori formula') ?></span>
+                                    <span><?= htmlspecialchars($p['category'] ?? '—') ?></span>
+                                    <?php if (!empty($p['formula_family_name'])): ?>
+                                        <span class="formula-product-meta"><?= htmlspecialchars($p['formula_family_name']) ?></span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td class="product-numeric-cell font-monospace">
-                                <?= number_format($standardBatch, 0, ',', '.') ?>
+                                <?= $standardBatch === null ? '—' : number_format($standardBatch, 0, ',', '.') ?>
                             </td>
                             <td class="product-numeric-cell font-monospace">
-                                <strong><?= $formatQuantity($stock) ?></strong>
+                                <?php if ($stockAvailable): ?>
+                                    <strong><?= $formatQuantity($stock) ?></strong>
+                                <?php elseif (($p['stock_status'] ?? '') === 'conversion_unavailable'): ?>
+                                    <strong>—</strong>
+                                    <?php if ($sourceStock !== null && !empty($p['source_uom'])): ?>
+                                        <small class="d-block text-muted">Stok asal: <?= $formatQuantity($sourceStock) ?> <?= htmlspecialchars((string) $p['source_uom']) ?></small>
+                                    <?php endif; ?>
+                                    <small class="d-block text-muted" title="Menunggu densitas resmi material">Menunggu densitas resmi</small>
+                                <?php elseif (($p['stock_status'] ?? '') === 'unsupported_unit'): ?>
+                                    <strong>—</strong>
+                                    <?php if ($sourceStock !== null && !empty($p['source_uom'])): ?>
+                                        <small class="d-block text-muted">Stok asal: <?= $formatQuantity($sourceStock) ?> <?= htmlspecialchars((string) $p['source_uom']) ?></small>
+                                    <?php endif; ?>
+                                    <small class="d-block text-muted">UOM <?= htmlspecialchars((string) ($p['source_uom'] ?? 'tidak dikenal')) ?> belum didukung</small>
+                                <?php elseif (($p['stock_status'] ?? '') === 'ambiguous'): ?>
+                                    <strong>—</strong><small class="d-block text-muted">Data material ambigu</small>
+                                <?php elseif (($p['stock_status'] ?? '') === 'invalid_stock'): ?>
+                                    <strong>—</strong><small class="d-block text-muted">Data stok tidak valid</small>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div class="finish-product-minimum-stock">
-                                    <strong class="product-minimum-value"><?= $formatQuantity($minimumStock) ?></strong>
+                                    <?php if ($minimumStock !== null): ?>
+                                        <strong class="product-minimum-value"><?= $formatQuantity($minimumStock) ?></strong>
+                                    <?php else: ?>
+                                        <strong class="product-minimum-value">—</strong>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td>
@@ -123,12 +155,12 @@ foreach ($products as $product) {
                                         <?php endif; ?>
                                     </div>
                                 <?php else: ?>
-                                    <span class="finish-product-no-formula"><i class="fas fa-triangle-exclamation"></i> Belum ada</span>
+                                    <span class="finish-product-no-formula"><i class="fas fa-triangle-exclamation"></i> <?= !empty($p['master_present']) ? 'Belum ada' : 'Belum tersedia' ?></span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-center">
                                 <div class="finish-product-actions">
-                                    <a href="/master/products/detail?id=<?= (int) $p['id'] ?>" class="finish-product-link detail-action-button">Detail <i class="fas fa-arrow-right"></i></a>
+                                    <a href="/master/products/detail?<?= htmlspecialchars($detailQuery, ENT_QUOTES, 'UTF-8') ?>" class="finish-product-link detail-action-button">Detail <i class="fas fa-arrow-right"></i></a>
                                 </div>
                             </td>
                         </tr>

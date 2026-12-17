@@ -1,6 +1,13 @@
 @php
 $pageTitle = 'Detail Bahan Baku - ' . $material['name'];
-$statusClass = strtolower($material['stock_status']);
+$statusClass = strtolower(str_replace(' ', '-', $material['stock_status']));
+$stockSnapshotDate = trim((string) ($material['stock_as_of_date'] ?? ''));
+$stockSnapshotLabel = 'Tanggal data tidak tersedia';
+$stockSnapshotValue = \DateTimeImmutable::createFromFormat('!Y-m-d', $stockSnapshotDate);
+if ($stockSnapshotValue && $stockSnapshotValue->format('Y-m-d') === $stockSnapshotDate) {
+    $snapshotMonths = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $stockSnapshotLabel = $stockSnapshotValue->format('d') . ' ' . $snapshotMonths[(int) $stockSnapshotValue->format('n')] . ' ' . $stockSnapshotValue->format('Y');
+}
 $formatQuantity = static function (float $quantity): string {
 $formatted = number_format($quantity, 2, ',', '.');
 
@@ -18,7 +25,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
         <div>
             <span class="material-detail-code"><?= htmlspecialchars($material['code']) ?></span>
             <h1><?= htmlspecialchars($material['name']) ?></h1>
-            <p><?= htmlspecialchars($material['category_name'] ?? 'Bahan baku') ?></p>
+            <p><?= !empty($material['master_present']) ? htmlspecialchars($material['category_name'] ?? 'Bahan baku') : 'Data BigQuery · master MySQL belum terdaftar' ?></p>
         </div>
         <span class="material-storage-status status-<?= htmlspecialchars($statusClass) ?>">
             <?= htmlspecialchars($material['stock_status']) ?>
@@ -28,11 +35,16 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
     <section class="material-detail-summary">
         <div>
             <span>Stok tersedia</span>
-            <strong><?= number_format((float) $material['available_stock'], 0, ',', '.') ?></strong>
+            <strong><?= $material['stock_available'] ? $formatQuantity((float) $material['available_stock']) . ' ' . htmlspecialchars((string) $material['source_uom']) : 'Tidak tersedia' ?></strong>
         </div>
         <div>
             <span>Minimum stok</span>
-            <strong><?= !empty($material['minimum_stock_note']) ? htmlspecialchars($material['minimum_stock_note']) : number_format((float) $material['minimum_stock'], 0, ',', '.') ?></strong>
+            <strong><?= !empty($material['minimum_stock_note']) ? htmlspecialchars($material['minimum_stock_note']) : (is_numeric($material['minimum_stock'] ?? null) ? number_format((float) $material['minimum_stock'], 0, ',', '.') : '-') ?></strong>
+        </div>
+        <div>
+            <span>Stok terakhir diperbarui</span>
+            <strong><?= htmlspecialchars($stockSnapshotLabel) ?></strong>
+            <small>Tanggal Data Stok (AS_OF_DATE)</small>
         </div>
     </section>
 
@@ -52,7 +64,7 @@ return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted
                             <th>Kode Material</th>
                             <th>Display SAP</th>
                             <th>Vendor</th>
-                            <th>Stok (kg)</th>
+                            <th>Stok (<?= htmlspecialchars((string) ($material['source_uom'] ?? 'UOM')) ?>)</th>
                             <th>Posisi Gudang</th>
                         </tr>
                     </thead>

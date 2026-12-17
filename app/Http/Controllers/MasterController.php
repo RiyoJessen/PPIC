@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Database\Database;
 use App\Services\BomRecommendationService;
+use App\Services\BigQueryService;
 use App\Services\FormulaCatalogService;
 use App\Services\FormulaFamilyCatalogService;
 use App\Services\FormulaRequirementCalculator;
@@ -18,8 +19,8 @@ class MasterController extends Controller
     public static function materialOverview(): array
     {
         return [
-            'materials' => self::materials()['materials'],
-            'products' => self::products()['products'],
+            'materials' => self::materials(useBigQueryStock: false)['materials'],
+            'products' => self::products(useBigQueryStock: false)['products'],
             'boms' => self::boms()['boms'],
             'sales_forecasts' => Database::select('
                 SELECT sf.*, p.code as product_code, p.name as product_name, p.unit as product_unit
@@ -37,18 +38,153 @@ class MasterController extends Controller
         ];
     }
 
-    public static function materials(): array
+    public static function materials(bool $useBigQueryStock = true): array
     {
         $materials = InventoryService::getMaterialStockSummary();
+        $snapshot = [
+            'query_available' => false,
+            'snapshot_date' => null,
+            'materials_by_code' => [],
+        ];
+        if ($useBigQueryStock) {
+            $snapshot = self::rawMaterialStockSnapshot();
+            $masterCodes = [];
+            foreach ($materials as &$material) {
+                $material = self::applyRawMaterialSnapshot($material, $snapshot);
+                $code = trim((string) ($material['code'] ?? ''));
+                if ($code !== '') {
+                    $masterCodes[$code] = true;
+                }
+            }
+            unset($material);
+
+            foreach ($snapshot['materials_by_code'] as $code => $stockRow) {
+                if (! isset($masterCodes[$code])) {
+                    $materials[] = self::rawMaterialOnlyRow((string) $code, $stockRow, $snapshot['query_available']);
+                }
+            }
+        }
+
         $vendorRowsCount = array_sum(array_map(
-            static fn (array $material): int => max(1, count($material['vendor_options'] ?? [])),
+            static fn (array $material): int => !empty($material['master_present'])
+                ? max(1, count($material['vendor_options'] ?? []))
+                : count($material['vendor_options'] ?? []),
             $materials
         ));
 
         return [
             'materials' => $materials,
             'vendor_rows_count' => $vendorRowsCount,
+            'stock_snapshot_date' => $snapshot['snapshot_date'],
+            'stock_query_available' => $useBigQueryStock ? $snapshot['query_available'] : null,
         ] + self::materialFormOptions();
+    }
+
+    /** @return array{query_available:bool,snapshot_date:?string,materials_by_code:array<string,array<string,mixed>>} */
+    private static function rawMaterialStockSnapshot(?BigQueryService $service = null): array
+    {
+        try {
+            $rows = ($service ?? new BigQueryService)->getRawMaterialStockSnapshot();
+        } catch (\Throwable $e) {
+            error_log('Raw Material BigQuery stock unavailable: '.$e->getMessage());
+
+            return ['query_available' => false, 'snapshot_date' => null, 'materials_by_code' => []];
+        }
+
+        $materialsByCode = [];
+        foreach ($rows as $row) {
+            $code = trim((string) ($row['MATERIAL'] ?? ''));
+            $date = trim((string) ($row['AS_OF_DATE'] ?? ''));
+            if ($code === '' || $date !== BigQueryService::FINISH_GOOD_STOCK_SNAPSHOT_DATE) {
+                continue;
+            }
+
+            $uom = trim((string) ($row['UOM'] ?? ''));
+            $rawStock = $row['TOTAL_STOCK'] ?? null;
+            $stock = is_numeric($rawStock) && is_finite((float) $rawStock) ? (float) $rawStock : null;
+            $record = [
+                'code' => $code,
+                'name' => trim((string) ($row['MAT_DESC'] ?? '')),
+                'stock' => $stock,
+                'uom' => $uom !== '' ? $uom : null,
+                'date' => $date,
+            ];
+
+            // A code with multiple names or units cannot be safely represented
+            // as one stock figure, even though each grouped row is valid.
+            if (isset($materialsByCode[$code])) {
+                $materialsByCode[$code]['ambiguous'] = true;
+                continue;
+            }
+            $record['ambiguous'] = false;
+            $materialsByCode[$code] = $record;
+        }
+
+        return [
+            'query_available' => true,
+            'snapshot_date' => $rows !== [] ? BigQueryService::FINISH_GOOD_STOCK_SNAPSHOT_DATE : null,
+            'materials_by_code' => $materialsByCode,
+        ];
+    }
+
+    /** Merge the snapshot into a MySQL master row without changing stored master data. */
+    private static function applyRawMaterialSnapshot(array $material, array $snapshot): array
+    {
+        $material['mysql_name'] = (string) ($material['name'] ?? '');
+        $material['master_present'] = true;
+        $stockRow = $snapshot['materials_by_code'][(string) ($material['code'] ?? '')] ?? null;
+        $validStock = $snapshot['query_available']
+            && is_array($stockRow)
+            && empty($stockRow['ambiguous'])
+            && $stockRow['stock'] !== null
+            && $stockRow['uom'] !== null;
+
+        $material['stock_as_of_date'] = $validStock ? $stockRow['date'] : null;
+        $material['source_uom'] = $validStock ? $stockRow['uom'] : null;
+        $material['stock_available'] = $validStock;
+        $material['available_stock'] = $validStock ? $stockRow['stock'] : null;
+        $material['bigquery_name'] = is_array($stockRow) && empty($stockRow['ambiguous']) && $stockRow['name'] !== '' ? $stockRow['name'] : null;
+        if ($material['bigquery_name'] !== null) {
+            $material['name'] = $material['bigquery_name'];
+        }
+
+        if (! $validStock) {
+            $material['stock_status'] = 'Tidak tersedia';
+            $material['status_badge'] = 'secondary';
+            $material['status_note'] = 'Stok snapshot BigQuery tidak tersedia.';
+
+            return $material;
+        }
+
+        // Do not compare quantities with different units. Preserve the existing
+        // status thresholds when the BigQuery and MySQL units agree.
+        $stockUnit = strtoupper(trim((string) $stockRow['uom']));
+        $minimumUnit = strtoupper(trim((string) ($material['unit'] ?? '')));
+        if ($stockUnit !== $minimumUnit) {
+            $material['stock_status'] = 'Satuan berbeda';
+            $material['status_badge'] = 'secondary';
+            $material['status_note'] = 'Satuan stok BigQuery berbeda dari satuan minimum stok MySQL.';
+
+            return $material;
+        }
+
+        $stock = (float) $stockRow['stock'];
+        $minimumStock = (float) ($material['minimum_stock'] ?? 0);
+        if ($stock <= 0 || ($minimumStock > 0 && $stock < ($minimumStock * 0.5))) {
+            $material['stock_status'] = 'Kritis';
+            $material['status_badge'] = 'danger';
+            $material['status_note'] = 'Stok kosong atau kurang dari setengah batas minimum stok.';
+        } elseif ($minimumStock > 0 && $stock <= $minimumStock) {
+            $material['stock_status'] = 'Waspada';
+            $material['status_badge'] = 'warning text-dark';
+            $material['status_note'] = 'Stok mencapai atau berada di bawah minimum stok.';
+        } else {
+            $material['stock_status'] = 'Aman';
+            $material['status_badge'] = 'success';
+            $material['status_note'] = 'Stok masih mencukupi kebutuhan produksi.';
+        }
+
+        return $material;
     }
 
     public static function materialFormOptions(): array
@@ -60,12 +196,34 @@ class MasterController extends Controller
         ];
     }
 
-    public static function materialDetail(int $materialId): array
+    public static function materialDetail(int $materialId, string $materialCode = ''): array
     {
+        if ($materialId <= 0) {
+            $code = trim($materialCode);
+            if ($code === '') {
+                throw new \InvalidArgumentException('Kode material tidak valid.');
+            }
+            $snapshot = self::rawMaterialStockSnapshot();
+            $stockRow = $snapshot['materials_by_code'][$code] ?? null;
+            $material = self::rawMaterialOnlyRow($code, $stockRow, $snapshot['query_available']);
+
+            return [
+                'material' => $material,
+                'stock_snapshot_date' => $material['stock_as_of_date'],
+                'equivalent_materials' => [],
+                'arrivals' => [],
+                'outgoing_movements' => [],
+                'stock_history' => [],
+                'products' => [],
+            ];
+        }
+
         $material = InventoryService::getMaterialStockSummary($materialId);
         if (empty($material)) {
             throw new \RuntimeException('Bahan baku tidak ditemukan.');
         }
+        $snapshot = self::rawMaterialStockSnapshot();
+        $material = self::applyRawMaterialSnapshot($material, $snapshot);
 
         // The Raw Material list expands a material into one row per vendor.
         // Those vendor rows share the same material name and code.
@@ -166,11 +324,55 @@ class MasterController extends Controller
 
         return [
             'material' => $material,
+            'stock_snapshot_date' => $material['stock_as_of_date'],
             'equivalent_materials' => $equivalentMaterials,
             'arrivals' => $arrivals,
             'outgoing_movements' => $outgoingMovements,
             'stock_history' => $stockHistory,
             'products' => $products,
+        ];
+    }
+
+    /** Build an in-memory row for a BigQuery material without creating a MySQL master. */
+    private static function rawMaterialOnlyRow(string $code, ?array $stockRow, bool $queryAvailable): array
+    {
+        $validStock = $queryAvailable
+            && is_array($stockRow)
+            && empty($stockRow['ambiguous'])
+            && is_numeric($stockRow['stock'] ?? null)
+            && is_finite((float) $stockRow['stock'])
+            && !empty($stockRow['uom']);
+
+        return [
+            'id' => null,
+            'code' => $code,
+            'name' => is_array($stockRow) && empty($stockRow['ambiguous']) && !empty($stockRow['name'])
+                ? $stockRow['name']
+                : 'Nama material tidak tersedia',
+            'mysql_name' => null,
+            'bigquery_name' => is_array($stockRow) && empty($stockRow['ambiguous']) ? ($stockRow['name'] ?: null) : null,
+            'master_present' => false,
+            'category_name' => null,
+            'storage_condition' => null,
+            'unit' => $validStock ? $stockRow['uom'] : null,
+            'minimum_stock' => null,
+            'minimum_stock_note' => null,
+            'lead_time_days' => null,
+            'supplier_lead_time' => null,
+            'unit_cost' => null,
+            'supplier_name' => null,
+            'vendor_options' => [],
+            'available_stock' => $validStock ? (float) $stockRow['stock'] : null,
+            'physical_stock' => null,
+            'allocated_stock' => null,
+            'stock_available' => $validStock,
+            'source_uom' => $validStock ? $stockRow['uom'] : null,
+            'stock_as_of_date' => $validStock ? $stockRow['date'] : null,
+            'stock_status' => $validStock ? 'Minimum belum diatur' : 'Tidak tersedia',
+            'status_badge' => 'secondary',
+            'status_note' => $validStock
+                ? 'Master MySQL belum terdaftar; status minimum stok belum dapat dihitung.'
+                : 'Stok snapshot BigQuery tidak tersedia.',
         ];
     }
 
@@ -635,7 +837,82 @@ class MasterController extends Controller
         }
     }
 
-    public static function products(): array
+    private static function finishGoodStockSnapshot(?BigQueryService $service = null): array
+    {
+        try {
+            $rows = ($service ?? new BigQueryService)->getFinishGoodStockSnapshot();
+        } catch (\Throwable $e) {
+            error_log('Finish Good BigQuery stock unavailable: '.$e->getMessage());
+
+            return [
+                'query_available' => false,
+                'snapshot_date' => null,
+                'materials_by_code' => [],
+            ];
+        }
+
+        $materialsByCode = [];
+        $snapshotDate = null;
+        foreach ($rows as $row) {
+            $material = trim((string) ($row['MATERIAL'] ?? ''));
+            $rowDate = trim((string) ($row['AS_OF_DATE'] ?? ''));
+            if ($material === '' || $rowDate !== BigQueryService::FINISH_GOOD_STOCK_SNAPSHOT_DATE) {
+                continue;
+            }
+
+            $snapshotDate = $rowDate;
+            $sourceUnit = (string) ($row['UOM'] ?? '');
+            $unit = strtoupper(trim($sourceUnit));
+            $rawStock = $row['TOTAL_STOCK'] ?? null;
+            $sourceStock = is_numeric($rawStock) && is_finite((float) $rawStock)
+                ? (float) $rawStock
+                : null;
+            $stockStatus = match (true) {
+                $sourceStock === null => 'invalid_stock',
+                $unit === 'KG' => 'available',
+                $unit === 'L' => 'conversion_unavailable',
+                default => 'unsupported_unit',
+            };
+            $materialRow = [
+                'code' => $material,
+                'name' => trim((string) ($row['MAT_DESC'] ?? '')),
+                'source_stock' => $sourceStock,
+                'source_uom' => $sourceUnit !== '' ? $sourceUnit : null,
+                'finished_good_stock' => $stockStatus === 'available' ? $sourceStock : null,
+                'stock_available' => $stockStatus === 'available',
+                'stock_status' => $stockStatus,
+                'stock_as_of_date' => $rowDate,
+            ];
+
+            if (isset($materialsByCode[$material])) {
+                $materialsByCode[$material]['stock_status'] = 'ambiguous';
+                $materialsByCode[$material]['stock_available'] = false;
+                $materialsByCode[$material]['finished_good_stock'] = null;
+                $materialsByCode[$material]['source_stock'] = null;
+                $materialsByCode[$material]['source_entries'][] = [
+                    'name' => $materialRow['name'],
+                    'source_stock' => $sourceStock,
+                    'source_uom' => $materialRow['source_uom'],
+                ];
+                continue;
+            }
+
+            $materialRow['source_entries'] = [[
+                'name' => $materialRow['name'],
+                'source_stock' => $sourceStock,
+                'source_uom' => $materialRow['source_uom'],
+            ]];
+            $materialsByCode[$material] = $materialRow;
+        }
+
+        return [
+            'query_available' => true,
+            'snapshot_date' => $snapshotDate,
+            'materials_by_code' => $materialsByCode,
+        ];
+    }
+
+    public static function products(?BigQueryService $bigQueryService = null, bool $useBigQueryStock = true): array
     {
         $products = Database::select('
             SELECT p.*,
@@ -689,6 +966,59 @@ class MasterController extends Controller
             $product['formula_family_name'] = $familyNames[$familyId] ?? '';
         }
         unset($product);
+
+        if ($useBigQueryStock) {
+            $snapshot = self::finishGoodStockSnapshot($bigQueryService);
+            if (! $snapshot['query_available']) {
+                return [
+                    'products' => [],
+                    'stock_snapshot_date' => null,
+                    'stock_source_available' => false,
+                ];
+            }
+
+            $masterProductsByCode = [];
+            foreach ($products as $masterProduct) {
+                $key = trim((string) ($masterProduct['code'] ?? ''));
+                if ($key !== '') {
+                    $masterProductsByCode[$key] = $masterProduct;
+                }
+            }
+
+            $productsFromSnapshot = [];
+            foreach ($snapshot['materials_by_code'] as $material) {
+                $masterProduct = $masterProductsByCode[$material['code']] ?? null;
+                $supplement = $masterProduct ?? [];
+                $productsFromSnapshot[] = array_merge($supplement, [
+                    'id' => $masterProduct['id'] ?? null,
+                    'code' => $material['code'],
+                    'name' => $material['name'],
+                    'unit' => $material['source_uom'],
+                    'category' => $masterProduct['category'] ?? null,
+                    'standard_batch_size' => $masterProduct['standard_batch_size'] ?? null,
+                    'min_stock' => $masterProduct['min_stock'] ?? null,
+                    'is_active' => $masterProduct['is_active'] ?? null,
+                    'master_present' => $masterProduct !== null,
+                    'has_active_bom' => (int) ($masterProduct['has_active_bom'] ?? 0),
+                    'active_bom_version' => $masterProduct['active_bom_version'] ?? null,
+                    'source_formula_code' => $masterProduct['source_formula_code'] ?? null,
+                    'formula_family_name' => $masterProduct['formula_family_name'] ?? '',
+                    'source_stock' => $material['source_stock'],
+                    'source_uom' => $material['source_uom'],
+                    'finished_good_stock' => $material['finished_good_stock'],
+                    'stock_available' => $material['stock_available'],
+                    'stock_status' => $material['stock_status'],
+                    'stock_as_of_date' => $material['stock_as_of_date'],
+                    'source_entries' => $material['source_entries'],
+                ]);
+            }
+
+            return [
+                'products' => $productsFromSnapshot,
+                'stock_snapshot_date' => $snapshot['snapshot_date'],
+                'stock_source_available' => true,
+            ];
+        }
 
         return [
             'products' => $products,
@@ -780,24 +1110,67 @@ class MasterController extends Controller
         ];
     }
 
-    public static function productDetail(int $productId): array
+    public static function productDetail(
+        int $productId,
+        ?BigQueryService $bigQueryService = null,
+        ?string $materialCode = null
+    ): array
     {
-        if ($productId <= 0) {
-            throw new \InvalidArgumentException('Produk jadi tidak valid.');
+        $snapshot = self::finishGoodStockSnapshot($bigQueryService);
+        $materialCode = trim((string) $materialCode);
+        if ($materialCode === '') {
+            if ($productId <= 0) {
+                throw new \InvalidArgumentException('Kode material Finish Good tidak valid.');
+            }
+            $masterIdentity = Database::selectOne(
+                'SELECT code FROM products WHERE id = :id',
+                ['id' => $productId]
+            );
+            if (! $masterIdentity) {
+                throw new \RuntimeException('Produk master tidak ditemukan.');
+            }
+            $materialCode = trim((string) $masterIdentity['code']);
         }
 
-        $product = Database::selectOne('
-            SELECT p.*, COALESCE(psb.current_qty, 0) as finished_good_stock,
-                   psb.updated_at as stock_updated_at
-            FROM products p
-            LEFT JOIN product_stock_balances psb ON psb.product_id = p.id
-            WHERE p.id = :id
-        ', ['id' => $productId]);
-        if (! $product) {
-            throw new \RuntimeException('Produk jadi tidak ditemukan.');
-        }
+        $masterProduct = Database::selectOne(
+            'SELECT * FROM products WHERE TRIM(code) = :code ORDER BY id ASC LIMIT 1',
+            ['code' => $materialCode]
+        );
+        $material = $snapshot['materials_by_code'][$materialCode] ?? null;
+        $material ??= [
+            'code' => $materialCode,
+            'name' => 'Nama material tidak tersedia',
+            'source_stock' => null,
+            'source_uom' => null,
+            'finished_good_stock' => null,
+            'stock_available' => false,
+            'stock_status' => $snapshot['query_available'] ? 'not_found' : 'bigquery_unavailable',
+            'stock_as_of_date' => null,
+            'source_entries' => [],
+        ];
 
-        $formulaRows = Database::select('
+        $product = array_merge($masterProduct ?? [], [
+            'id' => $masterProduct['id'] ?? null,
+            'code' => $material['code'],
+            'name' => $material['name'],
+            'unit' => $material['source_uom'],
+            'category' => $masterProduct['category'] ?? null,
+            'standard_batch_size' => $masterProduct['standard_batch_size'] ?? null,
+            'min_stock' => $masterProduct['min_stock'] ?? null,
+            'is_active' => $masterProduct['is_active'] ?? null,
+            'data_source' => $masterProduct['data_source'] ?? 'ACTUAL',
+            'master_present' => $masterProduct !== null,
+            'source_stock' => $material['source_stock'],
+            'source_uom' => $material['source_uom'],
+            'finished_good_stock' => $material['finished_good_stock'],
+            'stock_available' => $material['stock_available'],
+            'stock_status' => $material['stock_status'],
+            'stock_as_of_date' => $material['stock_as_of_date'],
+            'source_entries' => $material['source_entries'],
+        ]);
+        $productId = (int) ($product['id'] ?? 0);
+
+        $formulaRows = $productId > 0 ? Database::select('
             SELECT b.id as bom_id, b.version, b.batch_size, b.unit as batch_unit,
                    b.is_active, b.notes as bom_notes,
                    fc.formula_code as source_formula_code,
@@ -811,7 +1184,7 @@ class MasterController extends Controller
             LEFT JOIN materials m ON m.id = bi.material_id
             WHERE b.product_id = :product_id
             ORDER BY b.id DESC, bi.id ASC
-        ', ['product_id' => $productId]);
+        ', ['product_id' => $productId]) : [];
 
         $formulasById = [];
         $rawMaterialsById = [];
@@ -860,26 +1233,26 @@ class MasterController extends Controller
             }
         }
 
-        $productionHistory = Database::select('
+        $productionHistory = $productId > 0 ? Database::select('
             SELECT ph.*, b.version as formula_version
             FROM product_production_histories ph
             LEFT JOIN boms b ON b.id = ph.bom_id
             WHERE ph.product_id = :product_id
             ORDER BY ph.tanggal_awal_rencana DESC, ph.id DESC
-        ', ['product_id' => $productId]);
+        ', ['product_id' => $productId]) : [];
 
-        $stockMovements = Database::select('
+        $stockMovements = $productId > 0 ? Database::select('
             SELECT *
             FROM product_stock_movements
             WHERE product_id = :product_id
             ORDER BY movement_at DESC, id DESC
-        ', ['product_id' => $productId]);
+        ', ['product_id' => $productId]) : [];
 
         return [
             'product' => $product,
             'formulas' => array_values($formulasById),
             'raw_materials' => array_values($rawMaterialsById),
-            'bom_mapping_status' => $formulasById === []
+            'bom_mapping_status' => $productId > 0 && $formulasById === []
                 ? FormulaCatalogService::getProductBomMappingStatus($productId)
                 : null,
             'production_history' => $productionHistory,

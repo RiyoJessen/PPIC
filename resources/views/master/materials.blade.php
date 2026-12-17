@@ -1,5 +1,10 @@
 @php
 $pageTitle = 'Master Data & Stok Bahan Baku (Raw Material)';
+$formatStock = static function (float $quantity): string {
+    $formatted = number_format($quantity, 2, ',', '.');
+
+    return substr($formatted, -3) === ',00' ? substr($formatted, 0, -3) : $formatted;
+};
 $rawLowStockCount = count(array_filter($materials, static fn($material) => in_array($material['stock_status'] ?? '', ['Kritis', 'Waspada'], true)));
 $rawMinimumUnsetCount = count(array_filter($materials, static fn($material) => (float) ($material['minimum_stock'] ?? 0) <= 0));
 $maxBbNumber = 0;
@@ -54,7 +59,7 @@ $suggestedMaterialCode = 'BB-' . str_pad((string) ($maxBbNumber > 0 ? $maxBbNumb
                     <th>Nomor Material</th>
                     <th><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="name" aria-label="Pilih urutan Display SAP / Nama Material" aria-sort="none" aria-haspopup="true" aria-expanded="false">Display SAP / Nama Material <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">A-Z</button><button type="button" role="menuitem" data-sort-direction="-1">Z-A</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th>Nama Material</th>
-                    <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok Tersedia" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok Tersedia (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah &rarr; Tertinggi</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi &rarr; Terendah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
+                    <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="stock" aria-label="Pilih urutan Stok Tersedia (Kg)" aria-sort="none" aria-haspopup="true" aria-expanded="false">Stok Tersedia (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terendah &rarr; Tertinggi</button><button type="button" role="menuitem" data-sort-direction="-1">Tertinggi &rarr; Terendah</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="status" aria-label="Pilih urutan Status" aria-sort="none" aria-haspopup="true" aria-expanded="false">Status <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-status-first="Kritis">Kritis</button><button type="button" role="menuitem" data-status-first="Waspada">Waspada</button><button type="button" role="menuitem" data-status-first="Aman">Aman</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th class="text-end"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="minimumStock" aria-label="Pilih urutan Minimum Stok" aria-sort="none" aria-haspopup="true" aria-expanded="false">Minimum Stok (Kg) <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Terkecil &rarr; Terbesar</button><button type="button" role="menuitem" data-sort-direction="-1">Terbesar &rarr; Terkecil</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
                     <th class="text-center"><div class="raw-sort-control"><button type="button" class="raw-sort-header" data-sort-key="leadTime" aria-label="Pilih urutan Lead Time" aria-sort="none" aria-haspopup="true" aria-expanded="false">Lead Time <span class="raw-sort-icon" aria-hidden="true">&#x25BC;</span></button><div class="raw-sort-menu" role="menu" hidden><button type="button" role="menuitem" data-sort-direction="1">Tercepat &rarr; Terlama</button><button type="button" role="menuitem" data-sort-direction="-1">Terlama &rarr; Tercepat</button><button type="button" role="menuitem" data-sort-reset>Reset urutan</button></div></div></th>
@@ -72,49 +77,79 @@ $suggestedMaterialCode = 'BB-' . str_pad((string) ($maxBbNumber > 0 ? $maxBbNumb
                     <?php foreach ($materials as $m): ?>
                         <?php
                         $vendorRows = $m['vendor_options'] ?? [];
-                        if (empty($vendorRows)) {
+                        if (empty($vendorRows) && !empty($m['supplier_name'])) {
                             $vendorRows = [[
-                                'supplier_name' => $m['supplier_name'] ?? '-',
+                                'supplier_name' => $m['supplier_name'],
                                 'material_specification' => $m['material_name'] ?? '',
-                                'lead_time_days' => $m['lead_time_days'],
+                                'lead_time_days' => $m['supplier_lead_time'] ?? $m['lead_time_days'] ?? null,
                             ]];
                         }
-                        ?>
-                        <?php foreach ($vendorRows as $vendor):
-                            $rawSearch = strtolower(($m['code'] ?? '') . ' ' . ($m['name'] ?? '') . ' ' . ($vendor['material_specification'] ?? '') . ' ' . ($vendor['supplier_name'] ?? '') . ' ' . ($m['category_name'] ?? '') . ' ' . ($m['storage_condition'] ?? ''));
+                        $vendorSearch = implode(' ', array_map(static fn ($vendor): string =>
+                            trim((string) ($vendor['material_specification'] ?? '') . ' ' . (string) ($vendor['supplier_name'] ?? '')),
+                            $vendorRows
+                        ));
+                        $rawSearch = strtolower(($m['code'] ?? '') . ' ' . ($m['bigquery_name'] ?? $m['mysql_name'] ?? $m['name'] ?? '') . ' ' . ($m['mysql_name'] ?? '') . ' ' . $vendorSearch . ' ' . ($m['category_name'] ?? '') . ' ' . ($m['storage_condition'] ?? ''));
                             $rawLow = in_array($m['stock_status'] ?? '', ['Kritis', 'Waspada'], true);
                             $rawMinUnset = (float) ($m['minimum_stock'] ?? 0) <= 0;
+                            $stockSortValue = $m['stock_available'] && strtoupper(trim((string) $m['source_uom'])) === 'KG'
+                                ? (float) $m['available_stock']
+                                : '';
+                            $displayName = $m['bigquery_name'] ?? $m['mysql_name'] ?? $m['name'] ?? '';
+                            $materialDetailUrl = !empty($m['id'])
+                                ? '/master/materials/detail?id=' . (int) $m['id']
+                                : '/master/materials/detail?material=' . rawurlencode((string) $m['code']);
+                            $leadTimes = array_values(array_unique(array_filter(array_map(static fn ($vendor): string =>
+                                is_numeric($vendor['lead_time_days'] ?? null) ? ((string) (int) $vendor['lead_time_days'] . ' Hari') : '',
+                                $vendorRows
+                            ))));
+                            $leadTimeSort = $m['supplier_lead_time'] ?? $m['lead_time_days'] ?? ($vendorRows[0]['lead_time_days'] ?? null);
                         ?>
-                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($m['name'], ENT_QUOTES, 'UTF-8') ?>" data-material-name="<?= htmlspecialchars($vendor['material_specification'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= is_numeric($m['available_stock'] ?? null) ? (float) $m['available_stock'] : '' ?>" data-minimum-stock="<?= is_numeric($m['minimum_stock'] ?? null) ? (float) $m['minimum_stock'] : '' ?>" data-lead-time="<?= is_numeric($vendor['lead_time_days'] ?? null) ? (float) $vendor['lead_time_days'] : '' ?>" data-unit-cost="<?= is_numeric($m['unit_cost'] ?? null) ? (float) $m['unit_cost'] : '' ?>" data-stock-status="<?= htmlspecialchars((string) ($m['stock_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <tr data-master-row data-low-stock="<?= $rawLow ? '1' : '0' ?>" data-minimum-unset="<?= $rawMinUnset ? '1' : '0' ?>" data-search="<?= htmlspecialchars($rawSearch, ENT_QUOTES, 'UTF-8') ?>" data-name="<?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?>" data-material-name="<?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?>" data-stock="<?= $stockSortValue ?>" data-minimum-stock="<?= is_numeric($m['minimum_stock'] ?? null) ? (float) $m['minimum_stock'] : '' ?>" data-lead-time="<?= is_numeric($leadTimeSort) ? (float) $leadTimeSort : '' ?>" data-unit-cost="<?= is_numeric($m['unit_cost'] ?? null) ? (float) $m['unit_cost'] : '' ?>" data-stock-status="<?= htmlspecialchars((string) ($m['stock_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                             <td class="font-monospace fw-semibold text-primary"><?= htmlspecialchars($m['code']) ?></td>
                             <td>
-                                <div class="fw-semibold text-dark"><?= htmlspecialchars($m['name']) ?></div>
-                                <small class="text-muted"><?= htmlspecialchars($m['category_name'] ?? '-') ?> &bull; <?= htmlspecialchars($m['storage_condition'] ?: 'Penyimpanan standar') ?></small>
+                                <div class="fw-semibold text-dark"><?= htmlspecialchars($displayName) ?></div>
+                                <?php if (empty($m['master_present'])): ?>
+                                    <small class="text-muted">Data BigQuery &bull; Master MySQL belum terdaftar</small>
+                                <?php else: ?>
+                                    <small class="text-muted"><?= htmlspecialchars($m['category_name'] ?? '-') ?> &bull; <?= htmlspecialchars($m['storage_condition'] ?: 'Penyimpanan standar') ?></small>
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <div class="small fw-semibold text-dark"><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div>
+                                <div class="small fw-semibold text-dark"><?= htmlspecialchars($displayName ?: '-') ?></div>
                             </td>
-                            <td class="raw-material-numeric-cell font-monospace fw-bold <?= $m['stock_status'] === 'Kritis' ? 'text-danger' : ($m['stock_status'] === 'Waspada' ? 'text-warning-emphasis' : 'text-success') ?>">
-                                <?= number_format((float)$m['available_stock'], 0, ',', '.') ?>
+                            <td class="raw-material-numeric-cell font-monospace fw-bold text-dark">
+                                <?php if ($m['stock_available'] && strtoupper(trim((string) $m['source_uom'])) === 'KG'): ?>
+                                    <?= $formatStock((float) $m['available_stock']) ?>
+                                <?php elseif ($m['stock_available']): ?>
+                                    Tidak tersedia dalam KG
+                                <?php else: ?>
+                                    Tidak tersedia
+                                <?php endif; ?>
                             </td>
                             <td class="text-center">
-                                <span class="badge badge-<?= strtolower($m['stock_status']) ?> px-2 py-1 rounded-pill">
+                                <span class="badge badge-<?= strtolower(str_replace(' ', '-', $m['stock_status'])) ?> px-2 py-1 rounded-pill">
                                     <?= htmlspecialchars($m['stock_status']) ?>
                                 </span>
                             </td>
-                            <td class="raw-material-numeric-cell font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : number_format((float)$m['minimum_stock'], 0, ',', '.') ?></td>
-                            <td class="text-center"><span class="badge bg-light text-dark border"><?= (int)$vendor['lead_time_days'] ?> Hari</span></td>
-                            <td class="raw-material-numeric-cell font-monospace fw-bold text-dark"><?= number_format((float)$m['unit_cost'], 0, ',', '.') ?></td>
+                            <td class="raw-material-numeric-cell font-monospace text-warning-emphasis"><?= !empty($m['minimum_stock_note']) ? htmlspecialchars($m['minimum_stock_note']) : (is_numeric($m['minimum_stock'] ?? null) ? number_format((float) $m['minimum_stock'], 0, ',', '.') : '-') ?></td>
+                            <td class="text-center"><?= empty($leadTimes) ? '<span class="text-muted">-</span>' : implode('<br>', array_map(static fn ($value) => '<span class="badge bg-light text-dark border">' . htmlspecialchars($value) . '</span>', $leadTimes)) ?></td>
+                            <td class="raw-material-numeric-cell font-monospace fw-bold text-dark"><?= is_numeric($m['unit_cost'] ?? null) ? number_format((float) $m['unit_cost'], 0, ',', '.') : '-' ?></td>
                             <td>
-                                <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
+                                <?php if (empty($vendorRows)): ?>
+                                    <div class="small fw-semibold text-muted">Vendor tidak terdaftar</div>
+                                <?php else: ?>
+                                    <?php foreach ($vendorRows as $vendor): ?>
+                                        <div class="small fw-semibold"><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div>
+                                        <?php if (!empty($vendor['material_specification'])): ?><small class="text-muted"><?= htmlspecialchars($vendor['material_specification']) ?></small><?php endif; ?>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
                             </td>
                             <td class="text-center text-nowrap">
-                                <a href="/master/materials/detail?id=<?= (int)$m['id'] ?>" class="detail-action-button" title="Detail bahan baku">
+                                <a href="<?= htmlspecialchars($materialDetailUrl, ENT_QUOTES, 'UTF-8') ?>" class="detail-action-button" title="Detail bahan baku">
                                     Detail <i class="fas fa-arrow-right"></i>
                                 </a>
                             </td>
                         </tr>
-                        <?php endforeach; ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
                 <tr id="rawMasterNoResults" hidden><td colspan="10" class="text-center text-muted py-4">Tidak ada Raw Material yang cocok dengan pencarian atau filter.</td></tr>
@@ -192,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
         table.tBodies[0].appendChild(noResults);
         noResults.hidden = matches.length > 0;
         pagination.hidden = rows.length === 0;
-        document.getElementById('rawMasterPageStatus').textContent = matches.length ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, matches.length)} dari ${matches.length} baris vendor` : 'Tidak ada bahan yang ditampilkan';
+        document.getElementById('rawMasterPageStatus').textContent = matches.length ? `Menampilkan ${start + 1}-${Math.min(start + pageSize, matches.length)} dari ${matches.length} material` : 'Tidak ada bahan yang ditampilkan';
         document.getElementById('rawMasterPageNumber').textContent = `${page} / ${pageCount}`;
         document.getElementById('rawMasterPrevious').disabled = page <= 1 || !matches.length;
         document.getElementById('rawMasterNext').disabled = page >= pageCount || !matches.length;

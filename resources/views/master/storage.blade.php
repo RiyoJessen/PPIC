@@ -75,41 +75,47 @@ $pageTitle = $storageConfig['title'];
                             <?php foreach ($materials as $material): ?>
                                 <?php
                                 $vendorRows = $material['vendor_options'] ?? [];
-                                if (empty($vendorRows)) {
+                                if (empty($vendorRows) && !empty($material['supplier_name'])) {
                                     $vendorRows = [[
-                                        'supplier_name' => $material['supplier_name'] ?? 'Supplier belum ditentukan',
+                                        'supplier_name' => $material['supplier_name'],
                                         'material_specification' => $material['material_name'] ?? '-',
-                                        'lead_time_days' => $material['lead_time_days'],
+                                        'lead_time_days' => $material['supplier_lead_time'] ?? $material['lead_time_days'] ?? null,
                                     ]];
                                 }
+                                $storageDisplayName = $material['bigquery_name'] ?? $material['mysql_name'] ?? $material['name'];
+                                $storageDetailUrl = !empty($material['id'])
+                                    ? '/master/materials/detail?id=' . (int) $material['id']
+                                    : '/master/materials/detail?material=' . rawurlencode((string) $material['code']);
                                 ?>
-                                <?php foreach ($vendorRows as $vendor): ?>
                                 <tr>
                                     <td><span class="material-storage-code"><?= htmlspecialchars($material['code']) ?></span></td>
                                     <td>
-                                        <strong><?= htmlspecialchars($material['name']) ?></strong>
+                                        <strong><?= htmlspecialchars($storageDisplayName) ?></strong>
                                     </td>
-                                    <td><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></td>
-                                    <td><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></td>
-                                    <td class="text-center"><?= (int) $vendor['lead_time_days'] ?> hari</td>
+                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
+                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>Vendor tidak terdaftar<?php endif; ?></td>
+                                    <td class="text-center"><?php foreach ($vendorRows as $vendor): ?><div><?= is_numeric($vendor['lead_time_days'] ?? null) ? (int) $vendor['lead_time_days'] . ' hari' : '-' ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
                                     <td><?= htmlspecialchars($material['category_name'] ?? '-') ?></td>
                                     <td class="text-end font-monospace">
-                                        <strong><?= number_format((float) $material['available_stock'], 0, ',', '.') ?></strong>
-                                        <?= htmlspecialchars($material['unit']) ?>
+                                        <?php if (!empty($material['stock_available'])): ?>
+                                            <strong><?= number_format((float) $material['available_stock'], 2, ',', '.') ?></strong>
+                                            <?= htmlspecialchars((string) $material['source_uom']) ?>
+                                        <?php else: ?>
+                                            <span class="text-muted">Tidak tersedia</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <span class="material-storage-status status-<?= strtolower($material['stock_status']) ?>">
+                                        <span class="material-storage-status status-<?= strtolower(str_replace(' ', '-', $material['stock_status'])) ?>">
                                             <?= htmlspecialchars($material['stock_status']) ?>
                                         </span>
                                     </td>
-                                    <td><?= htmlspecialchars($material['storage_condition'] ?: 'Penyimpanan standar') ?></td>
+                                    <td><?= !empty($material['master_present']) ? htmlspecialchars($material['storage_condition'] ?: 'Penyimpanan standar') : 'Belum tersedia' ?></td>
                                     <td class="text-end">
-                                        <a href="/master/materials/detail?id=<?= (int) $material['id'] ?>" class="material-storage-detail-link detail-action-button">
+                                        <a href="<?= htmlspecialchars($storageDetailUrl, ENT_QUOTES, 'UTF-8') ?>" class="material-storage-detail-link detail-action-button">
                                             Detail <i class="fas fa-arrow-right"></i>
                                         </a>
                                     </td>
                                 </tr>
-                                <?php endforeach; ?>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </tbody>

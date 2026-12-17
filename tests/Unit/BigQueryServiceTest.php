@@ -10,6 +10,80 @@ use PHPUnit\Framework\TestCase;
 
 class BigQueryServiceTest extends TestCase
 {
+    public function test_finish_good_snapshot_uses_only_the_approved_date_and_required_columns(): void
+    {
+        $resultRows = [[
+            'MATERIAL' => '1100000710',
+            'MAT_DESC' => 'DEKATROL AXT 22',
+            'TOTAL_STOCK' => '400',
+            'UOM' => 'L',
+            'AS_OF_DATE' => '2026-11-30',
+        ]];
+        $service = $this->getMockBuilder(BigQueryService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['query'])
+            ->getMock();
+        $service->expects(self::once())
+            ->method('query')
+            ->with(
+                self::callback(static function (string $sql): bool {
+                    self::assertStringContainsString('`lautan-luas-big-data-project1.shared_view.VW_STOCK_AGING`', $sql);
+                    self::assertStringContainsString('CAST(VAL_CLASS AS STRING) = @valuation_class', $sql);
+                    self::assertStringContainsString('SAFE_CAST(AS_OF_DATE AS DATE) = CAST(@snapshot_date AS DATE)', $sql);
+                    self::assertStringContainsString('SUM(SAFE_CAST(TOTAL_STOCK AS FLOAT64))', $sql);
+                    self::assertStringContainsString('GROUP BY 1, 2, 4, 5', $sql);
+                    self::assertStringNotContainsString('SELECT *', strtoupper($sql));
+
+                    return true;
+                }),
+                [
+                    'valuation_class' => '3800',
+                    'snapshot_date' => '2026-11-30',
+                ],
+                'finish_good_stock_snapshot'
+            )
+            ->willReturn($resultRows);
+
+        self::assertSame($resultRows, $service->getFinishGoodStockSnapshot());
+    }
+
+    public function test_raw_material_snapshot_uses_the_shared_snapshot_and_1100_classification(): void
+    {
+        $resultRows = [[
+            'MATERIAL' => '0000011001',
+            'MAT_DESC' => 'RAW MATERIAL A',
+            'TOTAL_STOCK' => '125.5',
+            'UOM' => 'KG',
+            'AS_OF_DATE' => '2026-11-30',
+        ]];
+        $service = $this->getMockBuilder(BigQueryService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['query'])
+            ->getMock();
+        $service->expects(self::once())
+            ->method('query')
+            ->with(
+                self::callback(static function (string $sql): bool {
+                    self::assertStringContainsString('`lautan-luas-big-data-project1.shared_view.VW_STOCK_AGING`', $sql);
+                    self::assertStringContainsString('CAST(VAL_CLASS AS STRING) = @valuation_class', $sql);
+                    self::assertStringContainsString('SAFE_CAST(AS_OF_DATE AS DATE) = CAST(@snapshot_date AS DATE)', $sql);
+                    self::assertStringContainsString('SUM(SAFE_CAST(TOTAL_STOCK AS FLOAT64))', $sql);
+                    self::assertStringContainsString('GROUP BY 1, 2, 4, 5', $sql);
+                    self::assertStringNotContainsString('SELECT *', strtoupper($sql));
+
+                    return true;
+                }),
+                [
+                    'valuation_class' => '1100',
+                    'snapshot_date' => '2026-11-30',
+                ],
+                'raw_material_stock_snapshot'
+            )
+            ->willReturn($resultRows);
+
+        self::assertSame($resultRows, $service->getRawMaterialStockSnapshot());
+    }
+
     public function test_query_retry_returns_results_when_connection_succeeds_first_time(): void
     {
         $service = $this->createRetryTestService();

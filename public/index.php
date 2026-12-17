@@ -818,7 +818,10 @@ try {
     }
 
     if ($uri === '/master/materials/detail') {
-        $data = MasterController::materialDetail((int) ($_GET['id'] ?? 0));
+        $data = MasterController::materialDetail(
+            (int) ($_GET['id'] ?? 0),
+            trim((string) ($_GET['material'] ?? ''))
+        );
         echo view('master.material_detail', $data);
         exit;
     }
@@ -852,7 +855,11 @@ try {
     }
 
     if ($uri === '/master/products/detail') {
-        $data = MasterController::productDetail((int) ($_GET['id'] ?? 0));
+        $data = MasterController::productDetail(
+            (int) ($_GET['id'] ?? 0),
+            null,
+            trim((string) ($_GET['material'] ?? ''))
+        );
         echo view('master.product_detail', $data);
         exit;
     }
