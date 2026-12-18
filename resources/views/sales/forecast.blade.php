@@ -331,8 +331,14 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 $prevYear = max(2000, $activeYearInt - 1);
                 $nextYear = min(2100, $activeYearInt + 1);
                 $yearChoices = [$prevYear, $activeYearInt, $nextYear];
-                $buildYearHref = static function (int $targetYear) use ($initialChartTab, $effectiveSourceFilter, $selected_product_id, $search): string {
+                $selectedMonthNumber = preg_match('/^\d{4}-(\d{2})$/', (string) $selectedForecastMonth, $selectedMonthMatch) ? $selectedMonthMatch[1] : '';
+                $buildYearHref = static function (int $targetYear) use ($initialChartTab, $effectiveSourceFilter, $selected_product_id, $search, $selectedMonthNumber): string {
                     $q = ['section' => 'needs', 'year' => $targetYear];
+                    // Bulan yang sedang dipilih tetap dipilih saat pindah tahun (tidak kembali ke "Semua")
+                    if ($selectedMonthNumber !== '') {
+                        $q['period_start'] = sprintf('%04d-%s', $targetYear, $selectedMonthNumber);
+                        $q['period_end'] = $q['period_start'];
+                    }
                     if ($initialChartTab === 'sales') {
                         $q['chart_tab'] = 'sales';
                     }
@@ -3613,9 +3619,18 @@ $rowActionExtraQuery = $rowActionExtraParams !== [] ? '&'.http_build_query($rowA
                 'function') {
                 window.__salesForecastTable.syncLinks(liveUrl, currentChartTab);
             }
+            const selectedMonthNumber = /^\d{4}-\d{2}$/.test(currentMonth) ? currentMonth.slice(5, 7) : '';
             document.querySelectorAll('[data-year-nav-link]').forEach((yearLink) => {
                 try {
                     const parsed = new URL(yearLink.getAttribute('href'), window.location.origin);
+                    const linkYear = parsed.searchParams.get('year') || '';
+                    if (selectedMonthNumber && /^\d{4}$/.test(linkYear)) {
+                        parsed.searchParams.set('period_start', `${linkYear}-${selectedMonthNumber}`);
+                        parsed.searchParams.set('period_end', `${linkYear}-${selectedMonthNumber}`);
+                    } else {
+                        parsed.searchParams.delete('period_start');
+                        parsed.searchParams.delete('period_end');
+                    }
                     if (currentChartTab === 'sales') {
                         parsed.searchParams.set('chart_tab', 'sales');
                         parsed.searchParams.set('source', 'sales');

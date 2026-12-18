@@ -62,4 +62,19 @@ class AppConfig
     {
         return (string) self::get('GEMINI_MODEL', 'gemini-1.5-flash');
     }
+
+    public static function getForecastCutoffMonth(): ?string
+    {
+        $val = trim((string) self::get('FORECAST_CUTOFF_MONTH', ''));
+
+        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $val) === 1 ? $val : null;
+    }
+
+    public static function getForecastCutoffLagMonths(): int
+    {
+        $raw = self::get('FORECAST_CUTOFF_LAG_MONTHS', 1);
+        $lag = is_numeric($raw) ? (int) $raw : 1;
+
+        return max(1, min(12, $lag));
+    }
 }

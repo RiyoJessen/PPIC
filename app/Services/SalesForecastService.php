@@ -26,25 +26,28 @@ class SalesForecastService
         int $startMonth = 1,
         int $horizonMonths = 12,
         bool $keepOtherMonths = true,
-        ?array $geminiForecast = null
+        ?array $geminiForecast = null,
+        ?string $cutoff = null,
+        ?array $productOverride = null
     ): array {
         $startMonth = max(1, min(12, $startMonth));
         $horizonMonths = max(1, min(12, $horizonMonths));
+        $cutoff = $cutoff ?? ForecastSeriesService::lastCompleteMonth();
         $product = Database::selectOne('SELECT * FROM products WHERE id = :id', ['id' => $productId]);
         if (! $product) {
             throw new \RuntimeException('Produk tidak ditemukan.');
         }
 
-        // Ambil agregasi penjualan per bulan (YYYY-MM) dari tabel lokal sales_histories
+        // Ambil agregasi penjualan per bulan (YYYY-MM) dari tabel lokal sales_histories (dibatasi <= cutoff)
         $localRows = Database::select("
             SELECT sale_month, status, SUM(quantity) as qty
             FROM sales_histories
             WHERE product_id = :pid
               AND status IN ('fulfilled', 'confirmed_so')
-              AND sale_month >= '2025-09'
+              AND sale_month <= :cutoff
             GROUP BY sale_month, status
             ORDER BY sale_month ASC
-        ", ['pid' => $productId]);
+        ", ['pid' => $productId, 'cutoff' => $cutoff]);
 
         $localFulfilled = [];
         $localConfirmedSo = [];
@@ -61,28 +64,27 @@ class SalesForecastService
             }
         }
 
-        // Jika data BigQuery tidak disuplai dari batch, coba ambil khusus produk ini mulai 1 Sep 2025 s/d terbaru
+        // Jika data BigQuery tidak disuplai dari batch, ambil histori penuh sampai cutoff bulan selesai terakhir
         if ($bigQueryMonthlyQty === null) {
             $bigQueryMonthlyQty = [];
             $productCode = trim((string) ($product['code'] ?? ''));
             if ($productCode !== '') {
                 try {
                     $bq = new BigQueryService;
-                    $range = $bq->getSalesHistoryDateRange(null, '2025-09-01');
-                    $bqStart = max('2025-09-01', (string) ($range['start_date'] ?? ''));
-                    $bqEnd = (string) ($range['end_date'] ?? '');
-                    if ($bqStart !== '' && $bqEnd !== '' && $bqEnd >= $bqStart) {
-                        $bqEndExclusive = (new \DateTimeImmutable($bqEnd))->modify('+1 day')->format('Y-m-d');
+                    $range = $bq->getSalesHistoryDateRange(null, null);
+                    $bqStart = (string) ($range['start_date'] ?? '2014-01-01');
+                    $bqEndExclusive = ForecastSeriesService::cutoffEndDateExclusive($cutoff);
+                    if ($bqStart !== '' && $bqStart < $bqEndExclusive) {
                         $bqRows = $bq->getSalesHistoryByProductAndMonth($productCode, $bqStart, $bqEndExclusive);
                         foreach ($bqRows as $bqRow) {
                             $mKey = (string) ($bqRow['sales_month'] ?? '');
                             $mQty = max(0.0, (float) ($bqRow['quantity_kg'] ?? 0));
-                            if ($mKey !== '' && $mQty > 0) {
+                            if ($mKey !== '' && $mKey <= $cutoff && $mQty > 0) {
                                 $bigQueryMonthlyQty[$mKey] = ($bigQueryMonthlyQty[$mKey] ?? 0.0) + $mQty;
                             }
                         }
                         if ($bigQueryPeriodLabel === null && $bigQueryMonthlyQty !== []) {
-                            $bigQueryPeriodLabel = date('d M Y', strtotime($bqStart)).' – '.date('d M Y', strtotime($bqEnd));
+                            $bigQueryPeriodLabel = date('d M Y', strtotime($bqStart)).' – '.ForecastSeriesService::formatMonthLabel($cutoff);
                         }
                     }
                 } catch (\Throwable $e) {
@@ -99,10 +101,13 @@ class SalesForecastService
         ));
         sort($allMonths);
 
-        $rows = [];
+        $rawCombined = [];
         $usedBigQuery = false;
         $usedLocal = false;
         foreach ($allMonths as $monthKey) {
+            if ($monthKey > $cutoff) {
+                continue;
+            }
             $bqQty = max(0.0, (float) ($bigQueryMonthlyQty[$monthKey] ?? 0.0));
             $soQty = max(0.0, (float) ($localConfirmedSo[$monthKey] ?? 0.0));
             $fulfilledQty = max(0.0, (float) ($localFulfilled[$monthKey] ?? 0.0));
@@ -121,59 +126,21 @@ class SalesForecastService
             }
 
             if ($combinedQty > 0) {
-                $rows[] = ['sale_month' => $monthKey, 'qty' => $combinedQty];
+                $rawCombined[$monthKey] = $combinedQty;
             }
         }
 
-        if (empty($rows)) {
-            throw new \RuntimeException("Belum ada data riwayat penjualan (BigQuery / SO lokal) untuk produk '{$product['name']}'.");
-        }
-
-        $n = count($rows);
-        $ys = array_map(fn ($r) => (float) $r['qty'], $rows);
-        $meanY = array_sum($ys) / $n;
-
-        // Hitung OLS Linear Trend (slope & intercept) sebagai fallback bila Gemini tidak tersedia
-        $slope = 0.0;
-        $intercept = $meanY;
-        if ($n >= 2) {
-            $sumX = 0.0;
-            $sumY = 0.0;
-            $sumXY = 0.0;
-            $sumXX = 0.0;
-            for ($i = 0; $i < $n; $i++) {
-                $x = (float) ($i + 1);
-                $y = $ys[$i];
-                $sumX += $x;
-                $sumY += $y;
-                $sumXY += $x * $y;
-                $sumXX += $x * $x;
-            }
-            $denom = ($n * $sumXX) - ($sumX * $sumX);
-            if (abs($denom) > 0.0001) {
-                $slope = (($n * $sumXY) - ($sumX * $sumY)) / $denom;
-                $maxSlope = max(1.0, $meanY * 0.08);
-                $slope = max(-$maxSlope, min($maxSlope, $slope));
-                $intercept = ($sumY - $slope * $sumX) / $n;
-            }
-        }
-
-        $monthBuckets = [];
-        foreach ($rows as $r) {
-            $mNum = (int) substr((string) $r['sale_month'], 5, 2);
-            if ($mNum >= 1 && $mNum <= 12) {
-                $monthBuckets[$mNum][] = (float) $r['qty'];
-            }
-        }
-        $seasonalIndex = [];
-        for ($m = 1; $m <= 12; $m++) {
-            if (! empty($monthBuckets[$m]) && $meanY > 0) {
-                $mAvg = array_sum($monthBuckets[$m]) / count($monthBuckets[$m]);
-                $rawIdx = $mAvg / $meanY;
-                $seasonalIndex[$m] = max(0.70, min(1.35, 0.6 * $rawIdx + 0.4));
-            } else {
-                $seasonalIndex[$m] = 1.0;
-            }
+        // FASE 1: Bangun deret kalender penuh (bulan kosong diisi 0, data > cutoff dibuang) & hitung statistik standar
+        $series = ForecastSeriesService::buildSeries($rawCombined, $cutoff);
+        if ($series === []) {
+            return [
+                'id' => 0,
+                'product_name' => $product['name'],
+                'used_gemini' => false,
+                'status' => ForecastSeriesService::STATUS_INSUFFICIENT,
+                'skipped' => true,
+                'warning' => 'Belum ada data transaksi hingga cutoff '.$cutoff.'.',
+            ];
         }
 
         // Petakan bulan target per tahun (mendukung lintas tahun bila melewati Desember)
@@ -186,22 +153,55 @@ class SalesForecastService
             $targetsByYear[$yr][$m] = $step + 1;
             $targetMonthKeys[] = sprintf('%04d-%02d', $yr, $m);
         }
+        $firstTargetMonth = $targetMonthKeys[0] ?? sprintf('%04d-%02d', $targetYear, $startMonth);
 
-        // Jika dipanggil satuan (tanpa batch Gemini), coba panggil Gemini untuk produk ini
-        if ($geminiForecast === null && AppConfig::getGeminiApiKey()) {
-            $historyMap = [];
-            foreach ($rows as $r) {
-                $historyMap[(string) $r['sale_month']] = (float) $r['qty'];
-            }
+        // FASE 2: Klasifikasi status produk (hormati product_override bila ada)
+        if ($productOverride === null) {
+            $allOverrides = ForecastSeriesService::loadActiveOverrides($firstTargetMonth);
+            $normCode = ForecastSeriesService::normalizeProductCode((string) ($product['code'] ?? ''));
+            $productOverride = $normCode !== '' ? ($allOverrides[$normCode] ?? null) : null;
+        }
+        $seriesStats = ForecastSeriesService::recentStats($series);
+        $classification = ForecastSeriesService::classify($series, $productOverride, $firstTargetMonth);
+        $productStatus = (string) $classification['status'];
+
+        // Status insufficient (< 3 bulan bertransaksi): tanpa forecast otomatis
+        if ($productStatus === ForecastSeriesService::STATUS_INSUFFICIENT) {
+            return [
+                'id' => 0,
+                'product_name' => $product['name'],
+                'used_gemini' => false,
+                'status' => $productStatus,
+                'confidence' => ForecastSeriesService::CONFIDENCE_LOW,
+                'classification' => $classification,
+                'stats' => $seriesStats,
+                'skipped' => true,
+                'warning' => $classification['warning'],
+            ];
+        }
+
+        // FASE 3: Hitung statistik jangkar & stat_ref persis sesuai jalur (smooth / intermittent / new / override baseline)
+        $anchors = ForecastSeriesService::computeAnchors($series, $targetMonthKeys, $classification);
+        $confidenceLabel = (string) ($anchors['confidence'] ?? ForecastSeriesService::CONFIDENCE_HIGH);
+        $statRefByMonth = is_array($anchors['stat_ref'] ?? null) ? $anchors['stat_ref'] : [];
+
+        // Hanya status smooth, new, intermittent yang boleh masuk Gemini (dormant, discontinued, insufficient dilarang)
+        if ($classification['send_to_gemini'] && $geminiForecast === null && AppConfig::getGeminiApiKey()) {
             $singleBatch = GeminiService::forecastSalesBatch(
                 [[
                     'id' => $productId,
                     'code' => (string) ($product['code'] ?? ''),
                     'name' => (string) ($product['name'] ?? ''),
                     'unit' => (string) ($product['unit'] ?? 'Kg'),
-                    'history' => $historyMap,
+                    'history' => $rawCombined,
                 ]],
-                $targetMonthKeys
+                $targetMonthKeys,
+                null,
+                null,
+                $cutoff,
+                $productOverride !== null && ! empty($product['code'])
+                    ? [ForecastSeriesService::normalizeProductCode((string) $product['code']) => $productOverride]
+                    : []
             );
             if (isset($singleBatch['forecasts'][$productId])) {
                 $geminiForecast = [
@@ -212,23 +212,36 @@ class SalesForecastService
             }
         }
 
-        $geminiMonths = is_array($geminiForecast['months'] ?? null) ? $geminiForecast['months'] : [];
+        $geminiMonths = ($classification['send_to_gemini'] && is_array($geminiForecast['months'] ?? null))
+            ? $geminiForecast['months']
+            : [];
         $usedGemini = $geminiMonths !== [];
-        $geminiModel = trim((string) ($geminiForecast['model'] ?? ''));
-        $geminiReason = trim((string) ($geminiForecast['reason'] ?? ''));
 
-        $methodLabel = $usedGemini ? 'gemini_ai' : ($n >= 3 ? 'auto_trend' : 'auto_average');
+        if ($productStatus === ForecastSeriesService::STATUS_DISCONTINUED) {
+            $methodLabel = 'discontinued';
+        } elseif ($productStatus === ForecastSeriesService::STATUS_DORMANT) {
+            $methodLabel = 'dormant';
+        } elseif ($usedGemini) {
+            $methodLabel = 'gemini_ai';
+        } elseif ($productStatus === ForecastSeriesService::STATUS_INTERMITTENT) {
+            $methodLabel = 'auto_intermittent';
+        } elseif ($productStatus === ForecastSeriesService::STATUS_NEW) {
+            $methodLabel = 'auto_new';
+        } else {
+            $methodLabel = 'auto_trend';
+        }
         $sourceLabel = match (true) {
             $usedBigQuery && $usedLocal => 'BigQuery'.($bigQueryPeriodLabel ? " ({$bigQueryPeriodLabel})" : '').' & SO lokal',
             $usedBigQuery => 'BigQuery'.($bigQueryPeriodLabel ? " ({$bigQueryPeriodLabel})" : ''),
             default => 'riwayat penjualan / SO lokal',
         };
-        if ($usedGemini) {
-            $note = 'AI Gemini'.($geminiModel !== '' ? " ({$geminiModel})" : '').": "
-                .($geminiReason !== '' ? "{$geminiReason} · " : '')
-                ."{$horizonMonths} bln dari {$n} bln data {$sourceLabel}.";
-        } else {
-            $note = "Fallback statistik ({$horizonMonths} bln) dari {$n} bulan data {$sourceLabel} (rata-rata ".number_format($meanY, 0, ',', '.')." {$product['unit']}/bln).";
+        $note = \in_array($productStatus, [ForecastSeriesService::STATUS_DORMANT, ForecastSeriesService::STATUS_DISCONTINUED], true)
+            ? (string) ($classification['warning'] ?? 'Produk tidak aktif (forecast 0), perlu konfirmasi.')
+            : 'Data dibuat dari Forecast AI';
+        $geminiReasonText = trim((string) ($geminiForecast['reason'] ?? ''));
+        if ($usedGemini && $geminiReasonText !== '') {
+            // Simpan alasan AI agar halaman detail bisa menjelaskan kenapa angka forecast segini
+            $note .= ' · AI Gemini: '.mb_substr(str_replace('·', '-', $geminiReasonText), 0, 200);
         }
 
         $primaryResult = null;
@@ -244,12 +257,13 @@ class SalesForecastService
             for ($m = 1; $m <= 12; $m++) {
                 if (isset($monthStepMap[$m])) {
                     $periodKey = sprintf('%04d-%02d', $yr, $m);
-                    if ($usedGemini && isset($geminiMonths[$periodKey]) && is_numeric($geminiMonths[$periodKey])) {
-                        $projected = round(max(0.0, (float) $geminiMonths[$periodKey]), 0);
+                    if (\in_array($productStatus, [ForecastSeriesService::STATUS_DORMANT, ForecastSeriesService::STATUS_DISCONTINUED], true)) {
+                        $projected = 0.0;
+                    } elseif ($usedGemini && isset($geminiMonths[$periodKey]) && is_numeric($geminiMonths[$periodKey])) {
+                        $projected = round(max(0.0, (float) $geminiMonths[$periodKey]), 2);
                     } else {
-                        $xFuture = (float) ($n + $monthStepMap[$m]);
-                        $trendBase = max($meanY * 0.35, $intercept + ($slope * $xFuture));
-                        $projected = round(max(0.0, $trendBase * $seasonalIndex[$m]), 0);
+                        // Fallback stat_ref tanpa pembulatan kelipatan order
+                        $projected = round(max(0.0, (float) ($statRefByMonth[$periodKey] ?? 0.0)), 2);
                     }
                     $months['m'.$m] = $projected;
                     $grandProjectedTotal += $projected;
@@ -265,6 +279,9 @@ class SalesForecastService
                 'product_id' => $productId,
                 'forecast_year' => $yr,
                 'method' => $methodLabel,
+                'forecast_status' => $productStatus,
+                'confidence' => $confidenceLabel,
+                'warning' => $classification['warning'],
                 'total_12m_qty' => round($yearTotal, 2),
                 'notes' => $note,
                 'updated_at' => date('Y-m-d H:i:s'),
@@ -284,6 +301,13 @@ class SalesForecastService
                     'id' => $fcId,
                     'product_name' => $product['name'],
                     'used_gemini' => $usedGemini,
+                    'status' => $productStatus,
+                    'confidence' => $confidenceLabel,
+                    'anchors' => $anchors,
+                    'classification' => $classification,
+                    'stats' => $seriesStats,
+                    'skipped' => false,
+                    'warning' => $classification['warning'],
                 ]);
             }
         }

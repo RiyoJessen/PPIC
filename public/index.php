@@ -673,6 +673,48 @@ try {
         exit;
     }
 
+    if ($uri === '/forecast-sales/override/save' && $method === 'POST') {
+        $role = AccessControl::getCurrentRole();
+        $returnTo = trim((string) ($_POST['return_to'] ?? ''));
+        $redirectUrl = ($returnTo !== '' && str_starts_with($returnTo, '/') && ! str_starts_with($returnTo, '//'))
+            ? $returnTo
+            : '/forecast-sales';
+        if (! in_array($role, [AccessControl::ROLE_PPIC, AccessControl::ROLE_SALES_MARKETING], true)) {
+            $_SESSION['flash_error'] = 'Hanya peran Sales & Marketing atau PPIC yang berwenang mengubah status override produk.';
+            header('Location: '.$redirectUrl);
+            exit;
+        }
+        try {
+            $modeAction = trim((string) ($_POST['override_action'] ?? 'save'));
+            $kodeProduk = trim((string) ($_POST['kode_produk'] ?? ''));
+            $actor = trim((string) ($_SESSION['user_name'] ?? AccessControl::getDivisionLabel($role)));
+            if ($modeAction === 'deactivate') {
+                ForecastSeriesService::deactivateOverride(
+                    $kodeProduk,
+                    $actor,
+                    trim((string) ($_POST['alasan'] ?? 'Dikembalikan ke klasifikasi otomatis'))
+                );
+                $_SESSION['flash_success'] = 'Override manual dinonaktifkan. Produk kembali mengikuti klasifikasi otomatis.';
+            } else {
+                ForecastSeriesService::createOverrideAuditEntry([
+                    'kode_produk' => $kodeProduk,
+                    'status_manual' => $_POST['status_manual'] ?? '',
+                    'baseline_kg' => $_POST['baseline_kg'] ?? null,
+                    'kode_produk_pengganti' => $_POST['kode_produk_pengganti'] ?? null,
+                    'alasan' => $_POST['alasan'] ?? '',
+                    'berlaku_mulai' => $_POST['berlaku_mulai'] ?? '',
+                    'berlaku_sampai' => $_POST['berlaku_sampai'] ?? null,
+                    'diubah_oleh' => $actor,
+                ]);
+                $_SESSION['flash_success'] = 'Override status produk berhasil disimpan (riwayat perubahan tercatat).';
+            }
+        } catch (Throwable $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+        header('Location: '.$redirectUrl);
+        exit;
+    }
+
     if ($uri === '/forecast-sales/generate' && $method === 'POST') {
         @set_time_limit(120);
         $yr = (int) ($_POST['forecast_year'] ?? date('Y'));

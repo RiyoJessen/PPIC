@@ -61,8 +61,6 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             .forecast-info-row { display: flex; gap: .75rem; padding: .85rem 0; border-bottom: 1px solid #f0f2f6; }
             .forecast-info-row .fw-semibold { font-size: 1.1rem; }
             .forecast-info-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; background: #eef3ff; color: #2563eb; }
-            .forecast-insight { border-left: 3px solid #2563eb; }
-            .forecast-insight .small { font-size: 1rem; line-height: 1.5; }
             .forecast-detail-page .material-detail-section-heading h2 { font-size: 1.3rem; }
             .forecast-detail-page .material-detail-section-heading p { font-size: 1rem; }
             .forecast-edit-header-state { color: #64748b; font-size: .82rem; font-weight: 600; }
@@ -108,6 +106,67 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 .forecast-period-legend { padding-top: .5rem; }
             }
             @media (max-width: 479.98px) { .forecast-detail-page .forecast-detail-summary { grid-template-columns: 1fr; } }
+            .fx-card { padding: 1.25rem 1.4rem; }
+            .forecast-detail-page .forecast-detail-heading { background: linear-gradient(135deg, #f4f8ff 0%, #ffffff 70%); border: 1px solid #e3eaf6; border-radius: 14px; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+            .forecast-detail-page .forecast-detail-heading .material-detail-code { font-size: 1rem; padding: .2rem .6rem; margin-bottom: .35rem; }
+            .fx-hero { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-bottom: 1rem; }
+            .fx-hero-value { font-size: 2rem; font-weight: 800; color: #0f172a; line-height: 1; font-variant-numeric: tabular-nums; }
+            .fx-hero-value small { font-size: .9rem; font-weight: 600; color: #64748b; margin-left: .2rem; }
+            .fx-hero-pill { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .75rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+            .fx-hero-pill.is-up { background: #dcfce7; color: #15803d; }
+            .fx-hero-pill.is-down { background: #fee2e2; color: #b91c1c; }
+            .fx-hero-pill.is-flat { background: #f1f5f9; color: #475569; }
+            .fx-compare-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.4rem; }
+            @media (max-width: 767.98px) { .fx-compare-grid { grid-template-columns: 1fr; } }
+            .fx-compare-card { border: 1px solid #e6ecf5; border-radius: 10px; padding: .7rem .9rem; display: flex; flex-direction: column; gap: .15rem; background: #f8fafc; }
+            .fx-compare-title { font-size: .78rem; color: #64748b; }
+            .fx-compare-card strong { font-size: 1.15rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+            .fx-compare-card strong small { font-size: .75rem; font-weight: 600; color: #64748b; }
+            .fx-compare-diff { font-size: .78rem; font-weight: 600; }
+            .fx-compare-diff.is-up { color: #15803d; }
+            .fx-compare-diff.is-down { color: #b91c1c; }
+            .fx-compare-diff.is-flat { color: #475569; }
+            .fx-subtitle { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin: 0 0 .6rem; }
+            .fx-steps { list-style: none; padding: 0; margin: 0 0 1.25rem; display: grid; grid-template-columns: repeat(var(--fx-cols, 4), minmax(0, 1fr)); gap: .75rem; }
+            @media (max-width: 991.98px) { .fx-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+            @media (max-width: 575.98px) { .fx-steps { grid-template-columns: 1fr; } }
+            .fx-steps li { border: 1px solid #e6ecf5; border-radius: 10px; padding: .8rem .9rem; background: #fff; display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+            .fx-steps li.is-final { background: #eef5ff; border-color: #bcd3fb; }
+            .fx-step-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+            .fx-step-num { flex: 0 0 1.6rem; height: 1.6rem; border-radius: 50%; background: #e2e8f0; color: #475569; font-weight: 700; font-size: .78rem; display: flex; align-items: center; justify-content: center; }
+            .fx-steps li.is-final .fx-step-num { background: #2563eb; color: #fff; }
+            .fx-step-result { font-weight: 800; font-size: 1.15rem; color: #0f172a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+            .fx-step-title { font-weight: 700; font-size: .86rem; color: #1e293b; }
+            .fx-step-formula { font-size: .8rem; color: #475569; overflow-wrap: anywhere; }
+            .fx-step-evidence { font-size: .74rem; color: #94a3b8; overflow-wrap: anywhere; }
+            .fx-reasons-box { border: 1px solid #e6ecf5; background: #f8fafc; border-radius: 10px; padding: .8rem 1rem; margin-bottom: 1.1rem; }
+            .fx-reasons { margin: 0; padding-left: 1.1rem; font-size: .84rem; color: #475569; }
+            .fx-reasons li { margin-bottom: .2rem; }
+            .fx-eval { display: flex; gap: .6rem; align-items: baseline; font-size: .84rem; color: #64748b; }
+            .fx-eval-label { font-weight: 700; color: #475569; white-space: nowrap; }
+            .sp-head { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .9rem; }
+            .sales-pattern-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .45rem; }
+            @media (max-width: 991.98px) { .sales-pattern-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+            .sales-pattern-cell { border: 1px solid #e5e7eb; border-radius: 10px; padding: .5rem .3rem; text-align: center; background: #f8fafc; }
+            .sales-pattern-cell.is-peak { background: #f0fdf4; border-color: #bbf7d0; }
+            .sales-pattern-cell.is-low { background: #fefce8; border-color: #fde68a; }
+            .sales-pattern-cell.is-empty { color: #94a3b8; }
+            .sales-pattern-cell.is-target { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
+            .sales-pattern-month { font-size: .75rem; font-weight: 600; color: #475569; }
+            .sales-pattern-prob { font-size: 1rem; font-weight: 700; color: #0f172a; }
+            .sales-pattern-qty { font-size: .68rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+            .sp-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin-top: .7rem; font-size: .76rem; color: #64748b; }
+            .sp-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: .2rem; margin-right: .35rem; vertical-align: -1px; border: 1px solid #e5e7eb; background: #f8fafc; }
+            .sp-dot.is-peak { background: #f0fdf4; border-color: #bbf7d0; }
+            .sp-dot.is-low { background: #fefce8; border-color: #fde68a; }
+            .sp-evidence { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid #eef2f7; }
+            .sp-evidence summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: #2563eb; }
+            .sales-history-matrix { font-size: .76rem; }
+            .sales-history-matrix td, .sales-history-matrix th { white-space: nowrap; padding: .35rem .4rem; font-variant-numeric: tabular-nums; }
+            .sales-history-matrix td.is-sold { color: #166534; }
+            .sales-history-matrix td.is-zero { background: #fef2f2; color: #b91c1c; }
+            .sales-history-matrix td.is-outside { color: #cbd5e1; }
+            .sales-history-matrix .is-target { background-color: #eff6ff; }
         </style>
 
         <?php if ($editing): ?><form method="POST" action="/forecast-sales/update-detail" id="forecastEditForm"><?php endif; ?>
@@ -239,23 +298,203 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                     <span class="forecast-info-icon"><i class="fas fa-user-pen"></i></span>
                     <div><div class="forecast-detail-kicker">Diubah oleh</div><div class="fw-semibold"><?= $escape(($record['updated_by_name'] ?? '') ?: 'Belum ada perubahan') ?></div></div>
                 </div>
+                <?php
+                $displayNotes = trim((string) ($record['notes'] ?? ''));
+                if (!empty($is_ai_generated)) {
+                    $displayNotes = 'Data dibuat dari Forecast AI';
+                }
+                ?>
                 <div class="forecast-info-row">
                     <span class="forecast-info-icon"><i class="far fa-sticky-note"></i></span>
-                    <div class="flex-grow-1"><div class="forecast-detail-kicker">Catatan</div><div class="fw-semibold"><?= nl2br($escape($record['notes'] ?: 'Tidak ada catatan.')) ?></div></div>
+                    <div class="flex-grow-1"><div class="forecast-detail-kicker">Catatan</div><div class="fw-semibold"><?= nl2br($escape($displayNotes ?: 'Tidak ada catatan.')) ?></div></div>
                 </div>
             </div>
         </section>
 
-        <section class="material-detail-section">
+        <?php
+        $explain = is_array($forecast_explanation ?? null) ? $forecast_explanation : null;
+        $salesPatternInfo = is_array($sales_pattern ?? null) ? $sales_pattern : null;
+        $patternTargetMm = substr((string) $periodValue, 5, 2);
+        ?>
+
+        <section class="material-detail-section" id="forecastExplanationSection">
             <div class="material-detail-section-heading">
                 <div>
-                    <h2>AI Insight</h2>
+                    <h2>Penjelasan Forecast</h2>
+                    <p>Dari mana angka forecast ini berasal dan kenapa naik atau turun.</p>
                 </div>
             </div>
-            <div class="forecast-detail-card forecast-insight p-4">
-                <div class="small text-secondary"><?= $escape($evaluation['insight'] ?? '') ?></div>
+            <div class="forecast-detail-card fx-card">
+                <?php if ($explain !== null): ?>
+                    <?php
+                    $heroCmp = $explain['comparisons'][0] ?? null;
+                    $heroDir = (string) ($heroCmp['direction'] ?? 'flat');
+                    $heroWord = $heroDir === 'up' ? 'Naik' : ($heroDir === 'down' ? 'Turun' : 'Relatif sama');
+                    $heroIcon = $heroDir === 'up' ? 'fa-caret-up' : ($heroDir === 'down' ? 'fa-caret-down' : 'fa-equals');
+                    $stepCount = count($explain['steps'] ?? []);
+                    $stepCols = $stepCount <= 4 ? max(1, $stepCount) : 3;
+                    ?>
+                    <div class="fx-hero" title="<?= $escape((string) $explain['headline']) ?>">
+                        <div class="fx-hero-value"><?= number_format($forecastValue, 0, ',', '.') ?><small><?= $unit ?></small></div>
+                        <?php if ($heroCmp !== null): ?>
+                            <span class="fx-hero-pill is-<?= $escape($heroDir) ?>">
+                                <i class="fas <?= $heroIcon ?>"></i><?= $escape($heroWord) ?> dibanding <?= $escape(lcfirst((string) $heroCmp['title'])) ?> (<?= number_format((float) $heroCmp['value'], 0, ',', '.') ?> <?= $unit ?>)
+                            </span>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php if (!empty($explain['comparisons'])): ?>
+                        <div class="fx-compare-grid">
+                            <?php foreach ($explain['comparisons'] as $cmp): ?>
+                                <?php
+                                $cmpDir = (string) ($cmp['direction'] ?? 'flat');
+                                $cmpIcon = $cmpDir === 'up' ? 'fa-caret-up' : ($cmpDir === 'down' ? 'fa-caret-down' : 'fa-equals');
+                                ?>
+                                <div class="fx-compare-card">
+                                    <span class="fx-compare-title"><?= $escape((string) $cmp['title']) ?></span>
+                                    <strong><?= number_format((float) $cmp['value'], 0, ',', '.') ?> <small><?= $unit ?></small></strong>
+                                    <span class="fx-compare-diff is-<?= $escape($cmpDir) ?>">
+                                        <i class="fas <?= $cmpIcon ?> me-1"></i><?= $escape((string) $cmp['diff_text']) ?>
+                                    </span>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="fx-subtitle">Langkah perhitungan</div>
+                    <ol class="fx-steps" style="--fx-cols: <?= $stepCols ?>">
+                        <?php foreach ($explain['steps'] as $stepIndex => $step): ?>
+                            <li class="<?= !empty($step['is_final']) ? 'is-final' : '' ?>">
+                                <div class="fx-step-top">
+                                    <span class="fx-step-num"><?= (int) $stepIndex + 1 ?></span>
+                                    <span class="fx-step-result"><?= $escape((string) $step['result']) ?></span>
+                                </div>
+                                <div class="fx-step-title"><?= $escape((string) $step['title']) ?></div>
+                                <div class="fx-step-formula"><?= $escape((string) $step['formula']) ?></div>
+                                <?php if (!empty($step['evidence'])): ?>
+                                    <div class="fx-step-evidence"><?= $escape((string) $step['evidence']) ?></div>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+
+                    <?php if (!empty($explain['reasons'])): ?>
+                        <div class="fx-reasons-box">
+                            <div class="fx-subtitle">Kenapa berbeda dengan bulan sebelumnya</div>
+                            <ul class="fx-reasons">
+                                <?php foreach ($explain['reasons'] as $reason): ?>
+                                    <li><?= $escape((string) $reason) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <div class="text-secondary small">Belum ada histori penjualan yang bisa dipakai untuk menjelaskan angka forecast ini.</div>
+                <?php endif; ?>
+
+                <div class="fx-eval">
+                    <span class="fx-eval-label">Evaluasi realisasi:</span>
+                    <span class="forecast-insight-eval-text"><?= $escape($evaluation['insight'] ?? '') ?></span>
+                </div>
             </div>
         </section>
+
+        <?php if ($salesPatternInfo !== null && !empty($salesPatternInfo['months'])): ?>
+        <?php
+        $patTone = (string) ($salesPatternInfo['tone'] ?? 'secondary');
+        $patIsWeighted = !empty($salesPatternInfo['uses_weights']);
+        ?>
+        <section class="material-detail-section" id="salesPatternSection">
+            <div class="material-detail-section-heading">
+                <div>
+                    <h2>Pola Penjualan Bulanan</h2>
+                    <p>Peluang produk laku di tiap bulan, dari <?= (int) ($salesPatternInfo['window_months'] ?? 0) ?> bulan histori terakhir.</p>
+                </div>
+            </div>
+            <div class="forecast-detail-card fx-card">
+                <div class="sp-head">
+                    <span class="forecast-detail-pill py-1 px-2 small bg-<?= $escape($patTone) ?>-subtle text-<?= $escape($patTone === 'warning' ? 'warning-emphasis' : ($patTone === 'light' ? 'secondary' : $patTone)) ?> fw-semibold">
+                        <i class="far fa-calendar-alt"></i><?= $escape((string) ($salesPatternInfo['label'] ?? '')) ?>
+                    </span>
+                    <span class="small text-secondary"><?= $escape((string) ($salesPatternInfo['description'] ?? '')) ?></span>
+                </div>
+
+                <div class="sales-pattern-grid">
+                    <?php foreach ($salesPatternInfo['months'] as $pmm => $pInfo): ?>
+                        <?php
+                        $pProb = (float) ($pInfo['prob'] ?? 0);
+                        $pClass = !empty($pInfo['is_peak']) ? 'is-peak' : ($pProb > 0 ? 'is-low' : 'is-empty');
+                        ?>
+                        <div class="sales-pattern-cell <?= $pClass ?> <?= $pmm === $patternTargetMm ? 'is-target' : '' ?>"
+                            title="Laku <?= (int) ($pInfo['sold'] ?? 0) ?> dari <?= (int) ($pInfo['obs'] ?? 0) ?> tahun<?= $patIsWeighted ? ' · bobot forecast '.number_format((float) ($pInfo['weight'] ?? 1), 2, ',', '.').'×' : '' ?>">
+                            <div class="sales-pattern-month"><?= $escape((string) ($pInfo['label'] ?? $pmm)) ?></div>
+                            <div class="sales-pattern-prob"><?= number_format($pProb * 100, 0, ',', '.') ?>%</div>
+                            <div class="sales-pattern-qty"><?= (float) ($pInfo['avg_when_sold'] ?? 0) > 0 ? '±'.number_format((float) $pInfo['avg_when_sold'], 0, ',', '.') : '—' ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="sp-legend">
+                    <span><i class="sp-dot is-peak"></i>Biasa laku (≥ 60% tahun)</span>
+                    <span><i class="sp-dot is-low"></i>Kadang laku</span>
+                    <span><i class="sp-dot is-empty"></i>Tidak pernah laku</span>
+                    <span>Angka bawah = rata-rata qty saat laku (<?= $unit ?>)</span>
+                </div>
+
+                <?php if ($explain !== null && !empty($explain['history_rows'])): ?>
+                    <?php
+                    $patMonthsInfo = $explain['pattern_months'] ?? [];
+                    $tMm = (string) $explain['target_month'];
+                    $tInfo = $patMonthsInfo[$tMm] ?? [];
+                    ?>
+                    <details class="sp-evidence">
+                        <summary>Lihat bukti histori bulanan</summary>
+                        <p class="small text-secondary mt-2 mb-2">
+                            Contoh kolom <?= $escape((string) $explain['target_month_name']) ?>: laku <?= (int) ($tInfo['sold'] ?? 0) ?> dari <?= (int) ($tInfo['obs'] ?? 0) ?> tahun = <?= number_format(((float) ($tInfo['prob'] ?? 0)) * 100, 0, ',', '.') ?>%.
+                            Yang dihitung hanya periode <?= $escape((string) $explain['window_label']) ?>; sel abu-abu di luar periode itu.
+                        </p>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle text-center sales-history-matrix mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="text-start">Tahun</th>
+                                        <?php foreach ($patMonthsInfo as $hmm => $hInfo): ?>
+                                            <th class="<?= $hmm === $tMm ? 'is-target' : '' ?>"><?= $escape((string) ($hInfo['label'] ?? $hmm)) ?></th>
+                                        <?php endforeach; ?>
+                                        <th class="text-end">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($explain['history_rows'] as $hRow): ?>
+                                        <tr>
+                                            <td class="text-start fw-semibold"><?= (int) $hRow['year'] ?></td>
+                                            <?php foreach ($hRow['cells'] as $hmm => $cell): ?>
+                                                <?php if ($cell === null): ?>
+                                                    <td class="text-muted <?= $hmm === $tMm ? 'is-target' : '' ?>">–</td>
+                                                <?php else: ?>
+                                                    <?php $cellQty = (float) $cell['qty']; ?>
+                                                    <td class="<?= $cell['in_window'] ? ($cellQty > 0 ? 'is-sold' : 'is-zero') : 'is-outside' ?> <?= $hmm === $tMm ? 'is-target' : '' ?>"><?= $cellQty > 0 ? number_format($cellQty, 0, ',', '.') : '0' ?></td>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                            <td class="text-end fw-semibold"><?= number_format((float) $hRow['total'], 0, ',', '.') ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                                <tfoot>
+                                    <tr class="fw-semibold">
+                                        <td class="text-start">Laku</td>
+                                        <?php foreach ($patMonthsInfo as $hmm => $hInfo): ?>
+                                            <td class="<?= $hmm === $tMm ? 'is-target' : '' ?>"><?= (int) ($hInfo['sold'] ?? 0) ?>/<?= (int) ($hInfo['obs'] ?? 0) ?></td>
+                                        <?php endforeach; ?>
+                                        <td></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </details>
+                <?php endif; ?>
+            </div>
+        </section>
+        <?php endif; ?>
         <?php if ($editing): ?></form>
         <script>
         (() => {
@@ -281,7 +520,7 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
             const bar = document.getElementById('forecastBar');
             const realizationDisplay = document.getElementById('realizationQuantity');
             const realizationBar = document.getElementById('realizationBar');
-            const insight = document.querySelector('.forecast-insight .text-secondary');
+            const insight = document.querySelector('.forecast-insight-eval-text') || document.querySelector('.forecast-insight .text-secondary');
             const fmt = value => Number(value).toLocaleString('id-ID', { maximumFractionDigits: 2 });
             const draftForecastValues = { ...forecastMonthData, [periodInput.value]: Number(input.value) };
             let selectedPeriod = periodInput.value;
@@ -304,7 +543,9 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                     realizationBar.style.width = '0%';
                     realizationBar.classList.remove('bg-success', 'bg-forecast-mismatch');
                     realizationBar.classList.add('bg-secondary');
-                    insight.textContent = realizationStatusMessage || 'Belum ada data realisasi penjualan di BigQuery untuk periode ini.';
+                    if (insight) {
+                        insight.textContent = realizationStatusMessage || 'Belum ada data realisasi penjualan di BigQuery untuk periode ini.';
+                    }
                     return;
                 }
                 const delta = forecast - actual;
@@ -324,7 +565,9 @@ $escape = static fn($value): string => htmlspecialchars((string) $value, ENT_QUO
                 realizationBar.classList.remove('bg-secondary');
                 realizationBar.classList.toggle('bg-success', delta === 0);
                 realizationBar.classList.toggle('bg-forecast-mismatch', delta !== 0);
-                insight.textContent = text;
+                if (insight) {
+                    insight.textContent = text;
+                }
             };
 
             const renderCalendar = () => {

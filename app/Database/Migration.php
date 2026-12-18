@@ -335,6 +335,8 @@ SQL;
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
         self::ensureSalesForecastUpdatedByNameColumn();
+        self::ensureSalesForecastStatusColumns();
+        self::ensureProductOverridesTable();
         self::ensureFormulaSourceColumns();
         self::ensureBomInformationColumns();
         self::ensureMaterialSuppliersTable();
@@ -669,6 +671,8 @@ SQL;
         self::ensureSalesForecastMethodColumn();
         self::ensureSalesForecastUploaderNameColumn();
         self::ensureSalesForecastUpdatedByNameColumn();
+        self::ensureSalesForecastStatusColumns();
+        self::ensureProductOverridesTable();
         self::ensureFormulaSourceColumns();
         self::ensureBomInformationColumns();
         self::ensureMaterialSuppliersTable();
@@ -1179,6 +1183,85 @@ SQL;
                 FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
             )
         ');
+    }
+
+    private static function ensureProductOverridesTable(): void
+    {
+        if (AppConfig::getDbDriver() === 'mysql') {
+            Database::statement('
+                CREATE TABLE IF NOT EXISTS product_overrides (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    kode_produk VARCHAR(64) NOT NULL,
+                    status_manual VARCHAR(32) NOT NULL,
+                    baseline_kg DECIMAL(18,2) NULL,
+                    kode_produk_pengganti VARCHAR(64) NULL,
+                    alasan TEXT NOT NULL,
+                    berlaku_mulai CHAR(7) NOT NULL,
+                    berlaku_sampai CHAR(7) NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    diubah_oleh VARCHAR(100) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_product_overrides_lookup (kode_produk, is_active, berlaku_mulai)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ');
+
+            return;
+        }
+
+        Database::statement('
+            CREATE TABLE IF NOT EXISTS product_overrides (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kode_produk TEXT NOT NULL,
+                status_manual TEXT NOT NULL,
+                baseline_kg REAL NULL,
+                kode_produk_pengganti TEXT NULL,
+                alasan TEXT NOT NULL,
+                berlaku_mulai TEXT NOT NULL,
+                berlaku_sampai TEXT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                diubah_oleh TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        ');
+        Database::statement('
+            CREATE INDEX IF NOT EXISTS idx_product_overrides_lookup
+            ON product_overrides (kode_produk, is_active, berlaku_mulai)
+        ');
+    }
+
+    private static function ensureSalesForecastStatusColumns(): void
+    {
+        $wanted = [
+            'forecast_status' => AppConfig::getDbDriver() === 'mysql' ? 'VARCHAR(32) NULL AFTER method' : 'TEXT NULL',
+            'confidence' => AppConfig::getDbDriver() === 'mysql' ? 'VARCHAR(20) NULL AFTER forecast_status' : 'TEXT NULL',
+            'warning' => AppConfig::getDbDriver() === 'mysql' ? 'TEXT NULL AFTER confidence' : 'TEXT NULL',
+        ];
+
+        $existing = [];
+        if (AppConfig::getDbDriver() === 'mysql') {
+            $cols = Database::select("
+                SELECT COLUMN_NAME AS name
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'sales_forecasts'
+                  AND COLUMN_NAME IN ('forecast_status', 'confidence', 'warning')
+            ");
+            foreach ($cols as $c) {
+                $existing[(string) ($c['name'] ?? '')] = true;
+            }
+        } else {
+            foreach (Database::select('PRAGMA table_info(sales_forecasts)') as $c) {
+                $existing[(string) ($c['name'] ?? '')] = true;
+            }
+        }
+
+        foreach ($wanted as $col => $definition) {
+            if (! isset($existing[$col])) {
+                Database::statement("ALTER TABLE sales_forecasts ADD COLUMN {$col} {$definition}");
+            }
+        }
     }
 
     private static function removeLegacyMaterialThresholdColumns(): void

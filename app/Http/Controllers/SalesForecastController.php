@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Database\Database;
 use App\Services\BigQueryService;
+use App\Services\ForecastSeriesService;
 use App\Services\GeminiService;
 use App\Services\SalesForecastService;
 
@@ -55,6 +56,7 @@ class SalesForecastController extends Controller
         $payload = array_merge($months, [
             'product_id' => $productId,
             'forecast_year' => $newYear,
+            'method' => 'manual',
             'total_12m_qty' => round(array_sum($months), 2),
             'notes' => 'Diperbarui melalui sistem',
             'updated_by_name' => trim($updatedByName),
@@ -68,7 +70,6 @@ class SalesForecastController extends Controller
         }
 
         return Database::insert('sales_forecasts', array_merge($payload, [
-            'method' => $record['method'] ?? 'manual',
             'uploader_name' => $record['uploader_name'] ?? null,
             'created_by' => $record['created_by'] ?? $userId,
             'created_at' => $updatedAt,
@@ -92,7 +93,7 @@ class SalesForecastController extends Controller
         if ($source === 'forecast') {
             $monthColumn = 'm'.(int) substr($period, 5, 2);
             $record = Database::selectOne(
-                "SELECT sf.method, sf.notes, sf.uploader_name, sf.updated_by_name, sf.updated_at, sf.{$monthColumn} AS forecast_quantity,
+                "SELECT sf.method, sf.forecast_status, sf.confidence, sf.warning, sf.notes, sf.uploader_name, sf.updated_by_name, sf.updated_at, sf.{$monthColumn} AS forecast_quantity,
                         p.id AS product_id, p.code AS product_code, p.name AS product_name, p.unit AS product_unit
                  FROM sales_forecasts sf
                  JOIN products p ON p.id = sf.product_id
@@ -129,6 +130,7 @@ class SalesForecastController extends Controller
             }
 
             $realizationMonthData = [];
+            $fullHistoryByMonth = [];
             $realizationAvailable = false;
             $realizationStatusMessage = 'Belum ada data realisasi penjualan di BigQuery untuk periode ini.';
             $productCode = trim((string) $record['product_code']);
@@ -147,9 +149,10 @@ class SalesForecastController extends Controller
                         }
                     }
 
+                    $historyStartYear = min(2014, $minYear);
                     $realizationRows = ($bigQueryService ?? new BigQueryService())->getSalesHistoryByProductAndMonth(
                         $productCode,
-                        sprintf('%04d-01-01', $minYear),
+                        sprintf('%04d-01-01', $historyStartYear),
                         sprintf('%04d-01-01', $maxYear + 1)
                     );
 
@@ -162,11 +165,19 @@ class SalesForecastController extends Controller
                         if (! is_numeric($rRow['quantity_kg'] ?? null)) {
                             throw new \RuntimeException('BigQuery mengembalikan kuantitas realisasi yang tidak valid.');
                         }
-                        $realizationMonthData[$rMonth] = ($realizationMonthData[$rMonth] ?? 0.0) + (float) $rRow['quantity_kg'];
+                        $rQty = (float) $rRow['quantity_kg'];
+                        if ($rQty > 0) {
+                            $fullHistoryByMonth[$rMonth] = ($fullHistoryByMonth[$rMonth] ?? 0.0) + $rQty;
+                        }
+                        $rYear = (int) substr($rMonth, 0, 4);
+                        if ($rYear >= $minYear && $rYear <= $maxYear) {
+                            $realizationMonthData[$rMonth] = ($realizationMonthData[$rMonth] ?? 0.0) + $rQty;
+                        }
                         if ($rMonth > $maxReturnedPeriod) {
                             $maxReturnedPeriod = $rMonth;
                         }
                     }
+                    ksort($fullHistoryByMonth);
 
                     // Untuk bulan yang sudah berjalan/tersedia (<= bulan sekarang atau <= bulan terbaru BigQuery),
                     // isi 0 jika produk memang belum mencatat penjualan pada bulan tersebut.
@@ -190,6 +201,7 @@ class SalesForecastController extends Controller
                         .' period '.$period.': '.$e->getMessage()
                     );
                     $realizationMonthData = [];
+                    $fullHistoryByMonth = [];
                     $realizationStatusMessage = 'Data realisasi BigQuery tidak tersedia. Coba muat ulang halaman.';
                 }
             }
@@ -200,6 +212,38 @@ class SalesForecastController extends Controller
                 (string) $record['product_unit'],
                 $realizationStatusMessage
             );
+            $recordMethodLower = strtolower(trim((string) ($record['method'] ?? '')));
+            $recordNotesRaw = trim((string) ($record['notes'] ?? ''));
+            $isUserEditedOrImported = str_starts_with($recordNotesRaw, 'Diperbarui melalui')
+                || str_starts_with($recordNotesRaw, 'Diimpor dari')
+                || \in_array($recordMethodLower, ['excel_import', 'manual'], true);
+            $isAiGenerated = ! $isUserEditedOrImported
+                && \in_array($recordMethodLower, ['gemini_ai', 'auto_trend', 'auto_average', 'auto_intermittent', 'auto_new', 'dormant', 'discontinued', 'insufficient'], true);
+
+            $cutoffMonth = ForecastSeriesService::lastCompleteMonth();
+            $calendarSeries = ForecastSeriesService::buildSeries($fullHistoryByMonth, $cutoffMonth);
+            $seriesStats = ForecastSeriesService::recentStats($calendarSeries);
+            $activeOverrides = ForecastSeriesService::loadActiveOverrides($period);
+            $normDetailCode = ForecastSeriesService::normalizeProductCode($productCode);
+            $productOverride = $normDetailCode !== '' ? ($activeOverrides[$normDetailCode] ?? null) : null;
+            $productClassification = ForecastSeriesService::classify($calendarSeries, $productOverride, $period);
+            $overrideHistory = ForecastSeriesService::listOverrideHistory($normDetailCode);
+            $anchors = ForecastSeriesService::computeAnchors($calendarSeries, [$period], $productClassification);
+
+            $forecastExplanation = $forecastQuantity > 0
+                ? self::buildForecastExplanation(
+                    $forecastQuantity,
+                    $period,
+                    (string) ($record['product_unit'] ?? 'Kg'),
+                    $calendarSeries,
+                    $seriesStats,
+                    $productClassification,
+                    $forecastMonthData,
+                    (string) ($record['method'] ?? ''),
+                    $recordNotesRaw,
+                    $isAiGenerated
+                )
+                : null;
 
             return [
                 'source' => 'forecast',
@@ -210,6 +254,15 @@ class SalesForecastController extends Controller
                 'realization_available' => $realizationAvailable,
                 'realization_status_message' => $realizationStatusMessage,
                 'evaluation' => $evaluation,
+                'is_ai_generated' => $isAiGenerated,
+                'cutoff_month' => $cutoffMonth,
+                'series_stats' => $seriesStats,
+                'product_classification' => $productClassification,
+                'sales_pattern' => $productClassification['sales_pattern'] ?? null,
+                'anchors' => $anchors,
+                'override_history' => $overrideHistory,
+                'all_products' => Database::select('SELECT id, code, name FROM products ORDER BY name ASC'),
+                'forecast_explanation' => $forecastExplanation,
                 'record' => [
                     'product_id' => (int) $record['product_id'],
                     'product_code' => $record['product_code'],
@@ -873,6 +926,346 @@ class SalesForecastController extends Controller
         ];
     }
 
+    /**
+     * Penjelasan lengkap & berbukti kenapa angka forecast sebuah bulan bernilai segini:
+     * - perbandingan (naik/turun) terhadap bulan sebelumnya, bulan yang sama tahun lalu & rata-rata 12 bulan
+     * - langkah hitung statistik sesuai jalur produk, lalu penyesuaian AI / edit manual
+     * - alasan perbedaan dengan bulan sebelumnya
+     * - tabel histori bulanan (bukti asal persentase peluang laku per bulan)
+     *
+     * @param  array<string, float>  $calendarSeries
+     * @param  array<string, mixed>  $seriesStats
+     * @param  array<string, mixed>  $classification
+     * @param  array<string, float>  $forecastMonthData
+     * @return array<string, mixed>|null
+     */
+    private static function buildForecastExplanation(
+        float $forecastQty,
+        string $period,
+        string $unit,
+        array $calendarSeries,
+        array $seriesStats,
+        array $classification,
+        array $forecastMonthData,
+        string $method,
+        string $notes,
+        bool $isAiGenerated
+    ): ?array {
+        if ($calendarSeries === []) {
+            return null;
+        }
+
+        $fmt = static fn (float $v): string => number_format($v, 0, ',', '.');
+        $fmtIdx = static fn (float $v): string => number_format($v, 2, ',', '.').'×';
+        $pct = static fn (float $v): string => number_format($v * 100, 0, ',', '.').'%';
+        $label = static fn (string $ym, bool $full = false): string => ForecastSeriesService::formatMonthLabel($ym, $full);
+        $shift = static fn (string $ym, int $delta): string => (new \DateTimeImmutable($ym.'-01'))
+            ->modify(sprintf('%+d months', $delta))
+            ->format('Y-m');
+        $monthName = static fn (string $ym): string => explode(' ', ForecastSeriesService::formatMonthLabel($ym, true))[0];
+
+        $cutoff = (string) ($seriesStats['cutoff'] ?? array_key_last($calendarSeries));
+        $prev = $shift($period, -1);
+        $sameLastYear = $shift($period, -12);
+        $mm = substr($period, 5, 2);
+        $mmPrev = substr($prev, 5, 2);
+        $targetName = $monthName($period);
+        $prevName = $monthName($prev);
+
+        $pattern = is_array($classification['sales_pattern'] ?? null)
+            ? $classification['sales_pattern']
+            : ForecastSeriesService::monthlyProfile($calendarSeries);
+        $anchors = ForecastSeriesService::computeAnchors($calendarSeries, [$prev, $period], $classification);
+        $pathway = (string) ($anchors['pathway'] ?? '');
+        $statNow = (float) ($anchors['stat_ref'][$period] ?? 0.0);
+        $statPrev = (float) ($anchors['stat_ref'][$prev] ?? 0.0);
+        $usesWeights = ! empty($pattern['uses_weights'])
+            && \in_array($pathway, ['intermittent_seasonal', 'intermittent_monthly', 'smooth_ols_seasonal'], true);
+
+        $monthInfo = static fn (string $m): array => is_array($pattern['months'][$m] ?? null) ? $pattern['months'][$m] : [];
+        $meanExpected = 0.0;
+        foreach (($pattern['months'] ?? []) as $info) {
+            $meanExpected += (float) ($info['expected'] ?? 0.0);
+        }
+        $meanExpected /= 12.0;
+
+        // ===== 1. Perbandingan naik / turun =====
+        $compare = static function (string $title, ?float $ref, string $note) use ($forecastQty, $fmt): ?array {
+            if ($ref === null) {
+                return null;
+            }
+            $diff = $forecastQty - $ref;
+            $pctDiff = $ref > 0 ? ($diff / $ref) * 100 : null;
+            $direction = abs($diff) < 0.5 || ($pctDiff !== null && abs($pctDiff) < 3.0)
+                ? 'flat'
+                : ($diff > 0 ? 'up' : 'down');
+
+            return [
+                'title' => $title,
+                'value' => $ref,
+                'diff' => $diff,
+                'pct' => $pctDiff,
+                'direction' => $direction,
+                'note' => $note,
+                'diff_text' => match ($direction) {
+                    'flat' => 'Relatif sama',
+                    'up' => 'Naik +'.$fmt(abs($diff)).($pctDiff !== null ? ' (+'.number_format(abs($pctDiff), 1, ',', '.').'%)' : ''),
+                    default => 'Turun -'.$fmt(abs($diff)).($pctDiff !== null ? ' (-'.number_format(abs($pctDiff), 1, ',', '.').'%)' : ''),
+                },
+            ];
+        };
+
+        $prevIsForecast = $prev > $cutoff;
+        $prevValue = $prevIsForecast
+            ? (isset($forecastMonthData[$prev]) ? (float) $forecastMonthData[$prev] : null)
+            : (float) ($calendarSeries[$prev] ?? 0.0);
+        $lastYearValue = $sameLastYear <= $cutoff && array_key_exists($sameLastYear, $calendarSeries)
+            ? (float) $calendarSeries[$sameLastYear]
+            : null;
+        $avg12 = (float) ($seriesStats['avg_12m'] ?? 0.0);
+
+        $comparisons = array_values(array_filter([
+            $compare(
+                ($prevIsForecast ? 'Forecast ' : 'Realisasi ').$label($prev),
+                $prevValue,
+                $prevIsForecast ? 'Bulan sebelumnya (forecast)' : 'Bulan sebelumnya (penjualan aktual)'
+            ),
+            $compare('Realisasi '.$label($sameLastYear), $lastYearValue, 'Bulan yang sama tahun lalu (aktual)'),
+            $compare('Rata-rata 12 bulan terakhir', $avg12, 'Bulan tanpa penjualan ikut dihitung 0'),
+        ]));
+
+        // ===== 2. Langkah hitung =====
+        $steps = [];
+        if (str_starts_with($pathway, 'intermittent')) {
+            $last12 = array_slice($calendarSeries, -12, 12, true);
+            $activeParts = [];
+            $zeroParts = [];
+            foreach ($last12 as $ym => $qty) {
+                if ((float) $qty > 0) {
+                    $activeParts[] = $label((string) $ym).': '.$fmt((float) $qty);
+                } else {
+                    $zeroParts[] = $label((string) $ym);
+                }
+            }
+            $last12Keys = array_keys($last12);
+            $rangeText = $label((string) reset($last12Keys)).' – '.$label((string) end($last12Keys));
+            $activeAvg = (float) ($seriesStats['active_avg_12m'] ?? 0.0);
+            $orderProb = (float) ($seriesStats['order_prob_12m'] ?? 0.0);
+            $base = round($activeAvg * $orderProb, 2);
+
+            $steps[] = [
+                'title' => 'Ukuran order tipikal',
+                'formula' => "Rata-rata qty pada bulan yang ada order, 12 bulan terakhir ({$rangeText})",
+                'evidence' => $activeParts !== [] ? implode(' · ', $activeParts) : 'Tidak ada order',
+                'result' => $fmt($activeAvg).' '.$unit,
+            ];
+            $steps[] = [
+                'title' => 'Peluang ada order per bulan',
+                'formula' => count($activeParts).' dari '.count($last12).' bulan terakhir ada order',
+                'evidence' => $zeroParts !== [] ? 'Bulan tanpa order: '.implode(', ', $zeroParts) : 'Setiap bulan ada order',
+                'result' => $pct($orderProb),
+            ];
+            $steps[] = [
+                'title' => 'Rata-rata kebutuhan per bulan',
+                'formula' => $fmt($activeAvg).' '.$unit.' × '.$pct($orderProb),
+                'evidence' => 'Inilah angka jika semua bulan dianggap sama',
+                'result' => $fmt($base).' '.$unit,
+            ];
+            if ($usesWeights) {
+                $info = $monthInfo($mm);
+                $expected = (float) ($info['expected'] ?? 0.0);
+                $shape = $meanExpected > 0 ? $expected / $meanExpected : 1.0;
+                $steps[] = [
+                    'title' => "Bobot bulan {$targetName}",
+                    'formula' => sprintf(
+                        'Peluang laku %s %s (laku %d dari %d tahun) × rata-rata saat laku %s = %s; dibagi rata-rata semua bulan %s = %s; bobot = 0,9 × %s + 0,1',
+                        $targetName,
+                        $pct((float) ($info['prob'] ?? 0)),
+                        (int) ($info['sold'] ?? 0),
+                        (int) ($info['obs'] ?? 0),
+                        $fmt((float) ($info['avg_when_sold'] ?? 0)),
+                        $fmt($expected),
+                        $fmt($meanExpected),
+                        number_format($shape, 2, ',', '.'),
+                        number_format($shape, 2, ',', '.')
+                    ),
+                    'evidence' => 'Lihat "bukti histori bulanan" di panel Pola Penjualan, kolom '.$targetName.'. Bobot di atas 1 = bulan lebih ramai dari rata-rata, di bawah 1 = lebih sepi.',
+                    'result' => $fmtIdx((float) ($info['weight'] ?? 1.0)),
+                ];
+                $steps[] = [
+                    'title' => 'Estimasi statistik',
+                    'formula' => $fmt($base).' '.$unit.' × bobot '.$fmtIdx((float) ($info['weight'] ?? 1.0)),
+                    'evidence' => 'Total setahun tetap sama, hanya dibagi ke bulan sesuai polanya',
+                    'result' => $fmt($statNow).' '.$unit,
+                ];
+            }
+        } elseif (str_starts_with($pathway, 'smooth')) {
+            $seasonIdx = (float) ($anchors['season_idx'][$mm] ?? 1.0);
+            $trendStep = $seasonIdx > 0 ? $statNow / $seasonIdx : $statNow;
+            $steps[] = [
+                'title' => 'Level tren penjualan',
+                'formula' => 'Garis tren (regresi OLS) dari '.(int) ($anchors['ols_window_months'] ?? 0).' bulan terakhir; level ini dipakai sama untuk semua bulan ke depan',
+                'evidence' => ! empty($anchors['slope_guard_triggered'])
+                    ? 'Tren jangka panjang berlawanan dengan rata-rata setahun terakhir, jadi level memakai rata-rata 6–12 bulan terakhir'
+                    : 'Rata-rata 6 bln terakhir '.$fmt((float) ($seriesStats['avg_6m'] ?? 0)).' '.$unit.', 12 bln terakhir '.$fmt($avg12).' '.$unit,
+                'result' => $fmt($trendStep).' '.$unit,
+            ];
+            $seasonMeta = $anchors['season_confidence'][$mm] ?? [];
+            $steps[] = [
+                'title' => "Faktor musiman bulan {$targetName}",
+                'formula' => $usesWeights
+                    ? 'Bobot dari peluang laku & rata-rata saat laku bulan '.$targetName
+                    : 'Rata-rata perbandingan penjualan '.$targetName.' terhadap rata-rata 12 bulan berjalan, dari '.(int) ($seasonMeta['obs'] ?? 0).' tahun data',
+                'evidence' => ! empty($seasonMeta['reason']) ? (string) $seasonMeta['reason'] : 'Di atas 1 = bulan lebih ramai dari rata-rata, di bawah 1 = lebih sepi',
+                'result' => $fmtIdx($seasonIdx),
+            ];
+            $steps[] = [
+                'title' => 'Estimasi statistik',
+                'formula' => $fmt($trendStep).' '.$unit.' × '.$fmtIdx($seasonIdx),
+                'evidence' => '',
+                'result' => $fmt($statNow).' '.$unit,
+            ];
+        } elseif ($pathway === 'new_avg_3m') {
+            $last3 = array_slice($calendarSeries, -3, 3, true);
+            $parts = [];
+            foreach ($last3 as $ym => $qty) {
+                $parts[] = $label((string) $ym).': '.$fmt((float) $qty);
+            }
+            $steps[] = [
+                'title' => 'Rata-rata 3 bulan terakhir (produk baru)',
+                'formula' => 'Histori baru '.(int) ($seriesStats['total_months'] ?? 0).' bulan, belum cukup untuk membaca tren & pola bulan',
+                'evidence' => implode(' · ', $parts),
+                'result' => $fmt($statNow).' '.$unit,
+            ];
+        } elseif ($pathway === 'override_baseline') {
+            $steps[] = [
+                'title' => 'Baseline manual',
+                'formula' => 'Memakai baseline yang diisi manual oleh Sales/PPIC',
+                'evidence' => '',
+                'result' => $fmt($statNow).' '.$unit,
+            ];
+        }
+
+        // Langkah akhir: dari estimasi statistik ke angka forecast
+        $methodLower = strtolower(trim($method));
+        $aiReason = '';
+        if (preg_match('/AI Gemini(?:\s*\([^)]*\))?:\s*(.+?)(?:\s*·|\s*$)/u', $notes, $m)) {
+            $aiReason = trim($m[1]);
+        }
+        $finalDiff = $forecastQty - $statNow;
+        $finalPct = $statNow > 0 ? ($finalDiff / $statNow) * 100 : null;
+        $finalPctText = $finalPct !== null ? ' ('.($finalDiff >= 0 ? '+' : '-').number_format(abs($finalPct), 1, ',', '.').'%)' : '';
+        if (! $isAiGenerated) {
+            $finalFormula = 'Angka ini diinput / diubah manual, estimasi statistik hanya sebagai pembanding';
+            $finalEvidence = 'Selisih dari estimasi statistik: '.($finalDiff >= 0 ? '+' : '-').$fmt(abs($finalDiff)).' '.$unit.$finalPctText;
+        } elseif ($methodLower === 'gemini_ai') {
+            $finalFormula = $finalPct !== null && abs($finalPct) < 3.0
+                ? 'AI Gemini mengikuti estimasi statistik'
+                : 'AI Gemini menyesuaikan estimasi statistik '.($finalDiff >= 0 ? '+' : '-').$fmt(abs($finalDiff)).' '.$unit.$finalPctText.' setelah membaca seluruh histori';
+            $finalEvidence = $aiReason !== '' ? 'Alasan AI: "'.$aiReason.'"' : 'Alasan AI tidak tersimpan (forecast dibuat sebelum fitur ini). Generate ulang untuk melihat alasannya.';
+        } else {
+            $finalFormula = 'Memakai estimasi statistik (tanpa AI)';
+            $finalEvidence = '';
+        }
+        $steps[] = [
+            'title' => 'Hasil forecast '.$label($period, true),
+            'formula' => $finalFormula,
+            'evidence' => $finalEvidence,
+            'result' => $fmt($forecastQty).' '.$unit,
+            'is_final' => true,
+        ];
+
+        // ===== 3. Kenapa berbeda dengan bulan sebelumnya =====
+        $reasons = [];
+        if ($prevValue !== null) {
+            $prevDiff = $forecastQty - $prevValue;
+            $dirWord = abs($prevDiff) < 0.5 ? 'sama' : ($prevDiff > 0 ? 'naik' : 'turun');
+            if ($usesWeights) {
+                $cur = $monthInfo($mm);
+                $old = $monthInfo($mmPrev);
+                $reasons[] = sprintf(
+                    'Peluang laku %s %s (laku %d dari %d tahun), sedangkan %s %s (%d dari %d tahun).',
+                    $targetName, $pct((float) ($cur['prob'] ?? 0)), (int) ($cur['sold'] ?? 0), (int) ($cur['obs'] ?? 0),
+                    $prevName, $pct((float) ($old['prob'] ?? 0)), (int) ($old['sold'] ?? 0), (int) ($old['obs'] ?? 0)
+                );
+                $reasons[] = sprintf(
+                    'Saat laku, rata-rata %s %s %s, sedangkan %s %s %s.',
+                    $targetName, $fmt((float) ($cur['avg_when_sold'] ?? 0)), $unit,
+                    $prevName, $fmt((float) ($old['avg_when_sold'] ?? 0)), $unit
+                );
+                $reasons[] = sprintf(
+                    'Akibatnya bobot %s %s vs %s %s, sehingga estimasi statistik %s %s vs %s %s.',
+                    $targetName, $fmtIdx((float) ($cur['weight'] ?? 1)), $prevName, $fmtIdx((float) ($old['weight'] ?? 1)),
+                    $targetName, $fmt($statNow), $prevName, $fmt($statPrev)
+                );
+            } elseif (str_starts_with($pathway, 'smooth')) {
+                $reasons[] = sprintf(
+                    'Faktor musiman %s %s vs %s %s; level tren sama untuk kedua bulan, jadi bedanya hanya dari faktor musiman.',
+                    $targetName, $fmtIdx((float) ($anchors['season_idx'][$mm] ?? 1)),
+                    $prevName, $fmtIdx((float) ($anchors['season_idx'][$mmPrev] ?? 1))
+                );
+            } else {
+                $reasons[] = 'Cara hitung produk ini memberi angka dasar yang sama setiap bulan; perbedaan berasal dari penyesuaian AI atau edit manual.';
+            }
+            if (! $prevIsForecast) {
+                $reasons[] = "{$label($prev)} adalah penjualan aktual, sedangkan {$label($period)} adalah perkiraan, jadi selisihnya wajar.";
+            }
+            $headlineCompare = "{$dirWord} ".($prevValue > 0 && $dirWord !== 'sama' ? number_format(abs($prevDiff) / $prevValue * 100, 1, ',', '.').'% ' : '')
+                .'dibanding '.($prevIsForecast ? 'forecast ' : 'realisasi ').$label($prev).' ('.$fmt($prevValue).' '.$unit.')';
+        } else {
+            $headlineCompare = 'belum ada pembanding bulan sebelumnya';
+        }
+        if ($lastYearValue !== null) {
+            $reasons[] = sprintf(
+                'Sebagai pembanding, bulan yang sama tahun lalu (%s) terjual %s %s%s.',
+                $label($sameLastYear),
+                $fmt($lastYearValue),
+                $unit,
+                $lastYearValue <= 0 ? ' (tidak ada penjualan)' : ''
+            );
+        }
+
+        $headline = sprintf('Forecast %s = %s %s, %s.', $label($period, true), $fmt($forecastQty), $unit, $headlineCompare);
+
+        // ===== 4. Bukti: tabel histori bulanan (tahun × bulan) =====
+        $keys = array_keys($calendarSeries);
+        $windowKeys = array_flip(array_slice($keys, -36));
+        $firstWindowKey = (string) array_key_first($windowKeys);
+        $startYear = (int) substr($firstWindowKey, 0, 4);
+        $endYear = (int) substr($cutoff, 0, 4);
+        $historyRows = [];
+        for ($yr = $startYear; $yr <= $endYear; $yr++) {
+            $cells = [];
+            $yearTotal = 0.0;
+            for ($mo = 1; $mo <= 12; $mo++) {
+                $ym = sprintf('%04d-%02d', $yr, $mo);
+                if (! array_key_exists($ym, $calendarSeries)) {
+                    $cells[sprintf('%02d', $mo)] = null;
+                    continue;
+                }
+                $qty = (float) $calendarSeries[$ym];
+                $yearTotal += $qty;
+                $cells[sprintf('%02d', $mo)] = [
+                    'qty' => $qty,
+                    'in_window' => isset($windowKeys[$ym]),
+                ];
+            }
+            $historyRows[] = ['year' => $yr, 'cells' => $cells, 'total' => $yearTotal];
+        }
+
+        return [
+            'headline' => $headline,
+            'comparisons' => $comparisons,
+            'steps' => $steps,
+            'reasons' => $reasons,
+            'target_month' => $mm,
+            'target_month_name' => $targetName,
+            'history_rows' => $historyRows,
+            'window_label' => $label($firstWindowKey).' – '.$label($cutoff),
+            'pattern_months' => $pattern['months'] ?? [],
+        ];
+    }
+
     public static function mapForecastRealizationRows(array $rows, int $year = 2026): array
     {
         $periods = [];
@@ -1082,7 +1475,9 @@ class SalesForecastController extends Controller
             }
         }
 
-        // 2. Ambil agregasi seluruh penjualan aktual per produk per bulan dari BigQuery (awal – terbaru) dalam 1 query batch
+        // 2. Ambil agregasi seluruh penjualan aktual per produk per bulan dari BigQuery hingga cutoff bulan selesai terakhir
+        $cutoffMonth = ForecastSeriesService::lastCompleteMonth();
+        $cutoffEndExclusive = ForecastSeriesService::cutoffEndDateExclusive($cutoffMonth);
         $bqMonthlyByProductId = [];
         $bqPeriodLabel = null;
         if ($allCodes !== []) {
@@ -1090,16 +1485,14 @@ class SalesForecastController extends Controller
                 $bq = $bigQueryService ?? new BigQueryService;
                 $range = $bq->getSalesHistoryDateRange(null, null);
                 $bqStart = (string) ($range['start_date'] ?? '');
-                $bqEnd = (string) ($range['end_date'] ?? '');
-                if ($bqStart !== '' && $bqEnd !== '' && $bqEnd >= $bqStart) {
-                    $bqEndExclusive = (new \DateTimeImmutable($bqEnd))->modify('+1 day')->format('Y-m-d');
-                    $bqPeriodLabel = date('d M Y', strtotime($bqStart)).' – '.date('d M Y', strtotime($bqEnd));
-                    $bqRows = $bq->getSalesHistoryByProductsAndMonth(array_values($allCodes), $bqStart, $bqEndExclusive);
+                if ($bqStart !== '' && $bqStart < $cutoffEndExclusive) {
+                    $bqPeriodLabel = date('d M Y', strtotime($bqStart)).' – '.ForecastSeriesService::formatMonthLabel($cutoffMonth);
+                    $bqRows = $bq->getSalesHistoryByProductsAndMonth(array_values($allCodes), $bqStart, $cutoffEndExclusive);
                     foreach ($bqRows as $row) {
                         $normCode = BigQueryService::normalizeSalesProductCode((string) ($row['product_number'] ?? ''));
                         $monthKey = (string) ($row['sales_month'] ?? '');
                         $qty = max(0.0, (float) ($row['quantity_kg'] ?? 0));
-                        if ($normCode === '' || $monthKey === '' || $qty <= 0 || ! isset($productIdsByNormalizedCode[$normCode])) {
+                        if ($normCode === '' || $monthKey === '' || $monthKey > $cutoffMonth || $qty <= 0 || ! isset($productIdsByNormalizedCode[$normCode])) {
                             continue;
                         }
                         foreach ($productIdsByNormalizedCode[$normCode] as $pid) {
@@ -1112,14 +1505,15 @@ class SalesForecastController extends Controller
             }
         }
 
-        // 3. Gabungkan dengan produk yang punya data penjualan / SO lokal
+        // 3. Gabungkan dengan produk yang punya data penjualan / SO lokal (dibatasi <= cutoffMonth)
         $localAggRows = Database::select("
             SELECT product_id, sale_month, status, SUM(quantity) as qty
             FROM sales_histories
             WHERE status IN ('fulfilled', 'confirmed_so')
+              AND sale_month <= :cutoff
             GROUP BY product_id, sale_month, status
             ORDER BY sale_month ASC
-        ");
+        ", ['cutoff' => $cutoffMonth]);
         $localFulfilledByPid = [];
         $localSoByPid = [];
         foreach ($localAggRows as $lr) {
@@ -1165,7 +1559,11 @@ class SalesForecastController extends Controller
             $targetMonthKeys[] = sprintf('%04d-%02d', $yr, $m);
         }
 
+        $firstTargetMonth = $targetMonthKeys[0] ?? sprintf('%04d-%02d', $year, $startMonth);
+        $overridesByCode = ForecastSeriesService::loadActiveOverrides($firstTargetMonth);
+
         $geminiInputProducts = [];
+        $overrideByPid = [];
         foreach (array_keys($targetProductIds) as $pid) {
             $bqMap = $bqMonthlyByProductId[$pid] ?? [];
             $soMap = $localSoByPid[$pid] ?? [];
@@ -1174,6 +1572,9 @@ class SalesForecastController extends Controller
             sort($monthKeys);
             $combinedHistory = [];
             foreach ($monthKeys as $mk) {
+                if ($mk > $cutoffMonth) {
+                    continue;
+                }
                 $bqQ = (float) ($bqMap[$mk] ?? 0);
                 $soQ = (float) ($soMap[$mk] ?? 0);
                 $fulQ = (float) ($fulMap[$mk] ?? 0);
@@ -1186,6 +1587,17 @@ class SalesForecastController extends Controller
                 continue;
             }
             $prodInfo = $productsById[$pid] ?? ['code' => '', 'name' => 'Produk #'.$pid, 'unit' => 'Kg'];
+            $normCode = BigQueryService::normalizeSalesProductCode((string) ($prodInfo['code'] ?? ''));
+            $prodOverride = $normCode !== '' ? ($overridesByCode[$normCode] ?? null) : null;
+            $overrideByPid[$pid] = $prodOverride;
+
+            // FASE 2: Klasifikasikan dulu; hanya smooth, new, dan intermittent yang dikirim ke Gemini
+            $series = ForecastSeriesService::buildSeries($combinedHistory, $cutoffMonth);
+            $cls = ForecastSeriesService::classify($series, $prodOverride, $firstTargetMonth);
+            if (! $cls['send_to_gemini']) {
+                continue;
+            }
+
             $geminiInputProducts[] = [
                 'id' => $pid,
                 'code' => (string) ($prodInfo['code'] ?? ''),
@@ -1195,7 +1607,14 @@ class SalesForecastController extends Controller
             ];
         }
 
-        $geminiBatch = GeminiService::forecastSalesBatch($geminiInputProducts, $targetMonthKeys);
+        $geminiBatch = GeminiService::forecastSalesBatch(
+            $geminiInputProducts,
+            $targetMonthKeys,
+            null,
+            null,
+            $cutoffMonth,
+            $overridesByCode
+        );
         $geminiForecastsByPid = $geminiBatch['forecasts'] ?? [];
         $geminiModel = (string) ($geminiBatch['model'] ?? '');
         $geminiQuotaLimited = ! empty($geminiBatch['quota_limited']);
@@ -1206,6 +1625,13 @@ class SalesForecastController extends Controller
         $localOnlyCount = 0;
         $geminiCount = 0;
         $fallbackCount = 0;
+        $statusCounts = [
+            ForecastSeriesService::STATUS_SMOOTH => 0,
+            ForecastSeriesService::STATUS_INTERMITTENT => 0,
+            ForecastSeriesService::STATUS_NEW => 0,
+            ForecastSeriesService::STATUS_DORMANT => 0,
+            ForecastSeriesService::STATUS_INSUFFICIENT => 0,
+        ];
         Database::beginTransaction();
         try {
             foreach (array_keys($targetProductIds) as $pid) {
@@ -1217,7 +1643,7 @@ class SalesForecastController extends Controller
                         'model' => $geminiModel,
                     ]
                     : ['months' => []];
-                SalesForecastService::generateForecast12Months(
+                $genResult = SalesForecastService::generateForecast12Months(
                     $pid,
                     $year,
                     $userId,
@@ -1227,15 +1653,24 @@ class SalesForecastController extends Controller
                     $startMonth,
                     $horizonMonths,
                     $keepOtherMonths,
-                    $geminiOverride
+                    $geminiOverride,
+                    $cutoffMonth,
+                    $overrideByPid[$pid] ?? null
                 );
+                $genStatus = (string) ($genResult['status'] ?? ForecastSeriesService::STATUS_SMOOTH);
+                if (isset($statusCounts[$genStatus])) {
+                    $statusCounts[$genStatus]++;
+                }
+                if (! empty($genResult['skipped'])) {
+                    continue;
+                }
                 $count++;
                 if ($bqSeries !== []) {
                     $bqCount++;
                 } else {
                     $localOnlyCount++;
                 }
-                if (isset($geminiForecastsByPid[$pid])) {
+                if (! empty($genResult['used_gemini'])) {
                     $geminiCount++;
                 } else {
                     $fallbackCount++;
@@ -1277,6 +1712,8 @@ class SalesForecastController extends Controller
             'gemini_model' => $geminiModel,
             'gemini_quota_limited' => $geminiQuotaLimited,
             'gemini_error' => $geminiError,
+            'cutoff_month' => $cutoffMonth,
+            'status_counts' => $statusCounts,
             'period_label' => $bqPeriodLabel,
             'horizon_months' => $horizonMonths,
             'target_range_label' => $targetRangeLabel,
@@ -1392,7 +1829,7 @@ class SalesForecastController extends Controller
                 $payload = array_merge($months, [
                     'product_id' => $productId,
                     'forecast_year' => $year,
-                    'method' => $existing['method'] ?? 'manual',
+                    'method' => 'manual',
                     'total_12m_qty' => round(array_sum($months), 2),
                     'notes' => 'Diperbarui melalui edit Forecast',
                     'updated_by_name' => $userName,

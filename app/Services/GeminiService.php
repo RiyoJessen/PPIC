@@ -160,27 +160,82 @@ PROMPT;
 
     /**
      * Hasilkan proyeksi penjualan bulanan untuk banyak produk sekaligus menggunakan Google Gemini API
-     * secara hemat token (batch 35 produk per request, output JSON terstruktur).
+     * dengan deret kalender penuh (bulan nol ikut, dibatasi cutoff bulan selesai terakhir) dan
+     * klasifikasi status produk via ForecastSeriesService.
+     *
+     * Hanya produk berstatus smooth, new, dan intermittent yang dikirim ke Gemini.
+     * Produk dormant & insufficient TIDAK pernah dikirim ke Gemini.
      *
      * @param  array<int, array{id:int, code:string, name:string, unit:string, history:array<string,float>}>  $productHistories
      * @param  array<int, string>  $targetMonths  Daftar 'YYYY-MM' yang ingin diproyeksikan
-     * @return array{forecasts: array<int, array{months: array<string,float>, reason: string}>, model: string, used_gemini: bool, quota_limited: bool, error: ?string}
+     * @param  array<string, array<string, mixed>>  $overridesByCode
+     * @return array{forecasts: array<int, array{months: array<string,float>, reason: string}>, model: string, used_gemini: bool, quota_limited: bool, error: ?string, cutoff: string, skipped_by_status: array<string,int>, eligible_count: int}
      */
     public static function forecastSalesBatch(
         array $productHistories,
         array $targetMonths,
         ?string $apiKey = null,
-        ?string $model = null
+        ?string $model = null,
+        ?string $cutoff = null,
+        array $overridesByCode = []
     ): array {
         $apiKey = $apiKey ?? AppConfig::getGeminiApiKey();
         $model = trim((string) ($model ?? AppConfig::getGeminiModel())) ?: 'gemini-2.5-flash';
-        if ($productHistories === [] || $targetMonths === []) {
+        $cutoff = $cutoff ?? ForecastSeriesService::lastCompleteMonth();
+
+        $targetMonths = array_values(array_unique(array_filter(
+            $targetMonths,
+            static fn ($m): bool => is_string($m) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) === 1
+        )));
+        $targetCount = count($targetMonths);
+        $firstTargetMonth = $targetMonths[0] ?? null;
+
+        if ($productHistories === [] || $targetCount === 0) {
             return [
                 'forecasts' => [],
                 'model' => $model,
                 'used_gemini' => false,
                 'quota_limited' => false,
                 'error' => null,
+                'cutoff' => $cutoff,
+                'skipped_by_status' => [],
+                'eligible_count' => 0,
+            ];
+        }
+
+        // Fase 1 & 2: Bangun deret kalender penuh & saring hanya produk eligible (smooth, new, intermittent)
+        $eligibleProducts = [];
+        $skippedByStatus = [];
+        foreach ($productHistories as $item) {
+            $rawHistory = is_array($item['history'] ?? null) ? $item['history'] : [];
+            $series = ForecastSeriesService::buildSeries($rawHistory, $cutoff);
+            $normCode = ForecastSeriesService::normalizeProductCode((string) ($item['code'] ?? ''));
+            $override = $normCode !== '' ? ($overridesByCode[$normCode] ?? null) : null;
+            $classification = ForecastSeriesService::classify($series, $override, $firstTargetMonth);
+            $status = (string) $classification['status'];
+
+            if (! $classification['send_to_gemini']) {
+                $skippedByStatus[$status] = ($skippedByStatus[$status] ?? 0) + 1;
+                continue;
+            }
+
+            $item['_series'] = $series;
+            $item['_stats'] = ForecastSeriesService::recentStats($series);
+            $item['_classification'] = $classification;
+            $item['_anchors'] = ForecastSeriesService::computeAnchors($series, $targetMonths, $classification);
+            $eligibleProducts[] = $item;
+        }
+
+        if ($eligibleProducts === []) {
+            return [
+                'forecasts' => [],
+                'model' => $model,
+                'used_gemini' => false,
+                'quota_limited' => false,
+                'error' => null,
+                'cutoff' => $cutoff,
+                'skipped_by_status' => $skippedByStatus,
+                'eligible_count' => 0,
             ];
         }
 
@@ -191,17 +246,15 @@ PROMPT;
                 'used_gemini' => false,
                 'quota_limited' => false,
                 'error' => 'GEMINI_API_KEY belum dikonfigurasi di Pengaturan AI & Data.',
+                'cutoff' => $cutoff,
+                'skipped_by_status' => $skippedByStatus,
+                'eligible_count' => count($eligibleProducts),
             ];
         }
 
-        $targetMonths = array_values(array_unique(array_filter(
-            $targetMonths,
-            static fn ($m): bool => is_string($m) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) === 1
-        )));
-        $targetCount = count($targetMonths);
-        // Batch lebih kecil jika horizon panjang (12 bln) agar output JSON tidak terpotong
-        $chunkSize = $targetCount > 6 ? 20 : 35;
-        $chunks = array_chunk(array_values($productHistories), $chunkSize);
+        // Batch 15-20 produk agar payload histori kalender penuh tetap cepat & JSON tidak terpotong
+        $chunkSize = $targetCount > 6 ? 15 : 20;
+        $chunks = array_chunk($eligibleProducts, $chunkSize);
 
         $forecasts = [];
         $activeModel = $model;
@@ -211,71 +264,94 @@ PROMPT;
 
         foreach ($chunks as $chunkIndex => $chunk) {
             if ($chunkIndex > 0) {
-                // Jeda ringan antar batch untuk menghormati rate limit free-tier Gemini
-                usleep(250000);
+                usleep(450000);
             }
 
             $compactInput = [];
             foreach ($chunk as $item) {
-                $historyMap = is_array($item['history'] ?? null) ? $item['history'] : [];
-                ksort($historyMap);
+                /** @var array<string, float> $series */
+                $series = $item['_series'];
+                $seriesStats = $item['_stats'];
+                $classification = $item['_classification'];
+                $anchors = $item['_anchors'];
+                $status = (string) $classification['status'];
 
-                // Ringkasan pintar: 24 bulan terakhir detail bulanan (`h`), histori lebih lama diringkas rata-rata bulanan per tahun (`y`)
-                $totalHistoryMonths = count($historyMap);
-                $recentSlice = $totalHistoryMonths > 24
-                    ? array_slice($historyMap, -24, null, true)
-                    : $historyMap;
-                $olderSlice = $totalHistoryMonths > 24
-                    ? array_slice($historyMap, 0, $totalHistoryMonths - 24, true)
-                    : [];
-
-                $roundedRecent = [];
-                foreach ($recentSlice as $monthKey => $qty) {
-                    $roundedRecent[$monthKey] = round((float) $qty, 0);
+                $fullHistory = [];
+                foreach ($series as $monthKey => $qty) {
+                    $fullHistory[$monthKey] = round((float) $qty, 0);
                 }
 
-                $entry = [
+                $statRefRounded = [];
+                foreach ($anchors['stat_ref'] as $tm => $val) {
+                    $statRefRounded[$tm] = round((float) $val, 0);
+                }
+
+                $stats = [
+                    'status' => $status,
+                    'pathway' => $anchors['pathway'],
+                    'confidence' => $anchors['confidence'],
+                    'gap' => (int) $classification['gap'],
+                    'n_cal' => (int) $seriesStats['total_months'],
+                    'n_active' => (int) $seriesStats['active_months'],
+                    'avg_all' => round((float) $seriesStats['avg_all'], 0),
+                    'avg_12m' => round((float) $seriesStats['avg_12m'], 0),
+                    'avg_6m' => round((float) $seriesStats['avg_6m'], 0),
+                    'avg_3m' => round((float) $seriesStats['avg_3m'], 0),
+                    'med_12m' => round((float) $seriesStats['med_12m'], 0),
+                    'active_avg_12m' => round((float) $seriesStats['active_avg_12m'], 0),
+                    'order_prob_12m' => (float) $seriesStats['order_prob_12m'],
+                    'last' => round((float) $seriesStats['last'], 0),
+                    'trend_base' => round((float) $anchors['trend_base'], 0),
+                    'slope' => (float) $anchors['slope'],
+                    'season_idx' => $anchors['season_idx'],
+                    'stat_ref' => $statRefRounded,
+                ];
+                $salesPattern = is_array($classification['sales_pattern'] ?? null) ? $classification['sales_pattern'] : null;
+                if ($salesPattern !== null) {
+                    $stats['pola'] = $salesPattern['pattern'];
+                    $stats['bulan_laku'] = $salesPattern['peak_months'];
+                    $probByMonth = [];
+                    foreach ($salesPattern['months'] as $mm => $info) {
+                        $probByMonth[$mm] = (float) $info['prob'];
+                    }
+                    $stats['p_bulan'] = $probByMonth;
+                }
+                if (! empty($anchors['used_override_baseline'])) {
+                    $stats['override_baseline_kg'] = round((float) $anchors['trend_base'], 0);
+                }
+
+                $compactInput[] = [
                     'id' => (int) $item['id'],
                     'name' => mb_substr((string) $item['name'], 0, 48),
-                    'h' => $roundedRecent,
+                    's' => $stats,
+                    'h' => $fullHistory,
                 ];
+            }
 
-                if ($olderSlice !== []) {
-                    $yearlySum = [];
-                    $yearlyCount = [];
-                    foreach ($olderSlice as $monthKey => $qty) {
-                        $yr = substr((string) $monthKey, 0, 4);
-                        if ($yr === '') {
-                            continue;
-                        }
-                        $yearlySum[$yr] = ($yearlySum[$yr] ?? 0.0) + (float) $qty;
-                        $yearlyCount[$yr] = ($yearlyCount[$yr] ?? 0) + 1;
-                    }
-                    $yearlyAvg = [];
-                    foreach ($yearlySum as $yr => $sumQty) {
-                        $cnt = max(1, (int) ($yearlyCount[$yr] ?? 1));
-                        $yearlyAvg[$yr] = round($sumQty / $cnt, 0);
-                    }
-                    if ($yearlyAvg !== []) {
-                        $entry['y'] = $yearlyAvg;
-                    }
-                }
-
-                $compactInput[] = $entry;
+            if ($compactInput === []) {
+                continue;
             }
 
             $inputJson = json_encode([
+                'cutoff' => $cutoff,
                 'target_months' => $targetMonths,
                 'products' => $compactInput,
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            $prompt = "Anda adalah engine forecast permintaan PPIC industri kimia PT Dunia Kimia Jaya.\n"
-                ."Tugas: Berdasarkan riwayat penjualan bulanan aktual (Kg) pada key `h` (hingga 24 bulan terakhir) "
-                ."dan ringkasan rata-rata bulanan per tahun histori lebih lama pada key `y` (jika ada), "
-                ."proyeksikan kuantitas penjualan (Kg, angka bulat non-negatif) untuk setiap bulan di `target_months`.\n"
-                ."Prioritaskan tren & pola musiman 12–24 bulan terakhir (`h`), gunakan `y` sebagai konteks baseline jangka panjang, dan redam outlier ekstrem.\n"
+            $prompt = "Anda adalah engine forecast permintaan PPIC industri kimia PT Dunia Kimia Jaya yang sangat presisi.\n"
+                ."Tugas: Proyeksikan kuantitas penjualan bulanan (Kg, angka bulat non-negatif) untuk setiap bulan pada `target_months`.\n"
+                ."Data per produk berisi:\n"
+                ."- `h`: deret kalender penuh bulanan aktual (Kg) sampai bulan selesai terakhir (`cutoff`); bulan tanpa pengiriman bernilai 0.\n"
+                ."- `s`: statistik kalender penuh (`status`=smooth/new/intermittent, `gap`=bulan nol terakhir, `avg_3m`/`avg_6m`/`avg_12m`/`med_12m` menyertakan bulan 0, `active_avg_12m`=ukuran order tipikal saat aktif, `order_prob_12m`=peluang bulan aktif 12 bln terakhir, `trend_base`, `season_idx`, `stat_ref`, `pola`=rutin/musiman/sporadis/belum_cukup, `bulan_laku`=bulan kalender (\"01\"–\"12\") yang biasanya ada penjualan, `p_bulan`=peluang laku per bulan kalender dari 3 tahun terakhir).\n"
+                ."Aturan akurasi wajib:\n"
+                ."1. Untuk status `intermittent`, gunakan `stat_ref` (= `active_avg_12m` × `order_prob_12m`) sebagai jangkar utama; JANGAN memakai `active_avg_12m` penuh seolah produk terjual setiap bulan.\n"
+                ."2. Untuk status `smooth` / `new`, ikuti level permintaan terbaru (`avg_6m`, `avg_3m`, `trend_base`, `stat_ref`) dan terapkan `season_idx` secara relatif — JANGAN menarik turun ke angka lama 2014–2021 bila tren sudah bergeser.\n"
+                ."3. Redam lonjakan 1 bulan yang tidak berulang memakai `med_12m`; ikuti kenaikan/penurunan yang konsisten.\n"
+                ."4. Forecast TIDAK harus sama setiap bulan. Bila `pola`=`musiman`, bulan target yang ada di `bulan_laku` diberi angka sesuai `stat_ref` bulan itu, sedangkan bulan target di luar `bulan_laku` (terutama `p_bulan` < 0.3) dibuat KECIL mendekati `stat_ref` bulan tersebut — jangan diratakan ke semua bulan.\n"
+                ."5. Bila `pola`=`rutin` dan `stat_ref` berbeda antar bulan, ikuti perbedaan tersebut: bulan dengan `p_bulan` rendah lebih kecil, bulan dengan `p_bulan` tinggi lebih besar — jangan diratakan.\n"
+                ."6. Untuk pola lain, tetap gunakan `p_bulan` sebagai petunjuk: bulan dengan peluang laku rendah sebaiknya lebih kecil daripada bulan dengan peluang tinggi.\n"
                 ."WAJIB kembalikan JSON valid saja sesuai skema ini:\n"
-                .'{"items":[{"id":1,"f":{"YYYY-MM":12345},"r":"alasan singkat maks 7 kata"}]}'."\n"
+                .'{"items":[{"id":1,"f":{"YYYY-MM":12345},"r":"alasan singkat maks 8 kata"}]}'."\n"
                 ."Pastikan setiap produk dalam input memiliki entri di `items` dengan semua bulan pada `target_months`.\n"
                 ."Data:\n{$inputJson}";
 
@@ -333,6 +409,9 @@ PROMPT;
             'used_gemini' => $usedGemini,
             'quota_limited' => $quotaLimited,
             'error' => $lastError,
+            'cutoff' => $cutoff,
+            'skipped_by_status' => $skippedByStatus,
+            'eligible_count' => count($eligibleProducts),
         ];
     }
 
@@ -365,7 +444,7 @@ PROMPT;
             $usedModel = $candidateModel;
             $url = "https://generativelanguage.googleapis.com/v1beta/models/{$candidateModel}:generateContent?key=".urlencode($apiKey);
             $generationConfig = [
-                'temperature' => 0.2,
+                'temperature' => 0.1,
                 'maxOutputTokens' => 8192,
                 'responseMimeType' => 'application/json',
             ];
@@ -391,7 +470,7 @@ PROMPT;
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 CURLOPT_CONNECTTIMEOUT => 15,
-                CURLOPT_TIMEOUT => 45,
+                CURLOPT_TIMEOUT => 75,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
             ];
