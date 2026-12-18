@@ -105,7 +105,7 @@ $distAriaLabel = implode(', ', array_map(
                 <article class="ff-cat <?= $item['theme_class'] ?>">
                     <div class="ff-ch">
                         <h2>
-                            <?= htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') ?><?php if ($item['is_largest']): ?><span class="ff-tag">Terbanyak</span><?php endif; ?>
+                            <?= htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') ?><?= $item['is_largest'] ? '<span class="ff-tag">Terbanyak</span>' : '' ?>
                         </h2>
                         <div class="ff-pc"><?= $item['display_share'] ?>%</div>
                     </div>

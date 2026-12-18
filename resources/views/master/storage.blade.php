@@ -92,9 +92,9 @@ $pageTitle = $storageConfig['title'];
                                     <td>
                                         <strong><?= htmlspecialchars($storageDisplayName) ?></strong>
                                     </td>
-                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
-                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>Vendor tidak terdaftar<?php endif; ?></td>
-                                    <td class="text-end font-monospace"><?php foreach ($vendorRows as $vendor): ?><div><?= is_numeric($vendor['lead_time_days'] ?? null) ? (int) $vendor['lead_time_days'] : '-' ?></div><?php endforeach; ?><?php if (empty($vendorRows)): ?>-<?php endif; ?></td>
+                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['material_specification'] ?: '-') ?></div><?php endforeach; ?><?= empty($vendorRows) ? '-' : '' ?></td>
+                                    <td><?php foreach ($vendorRows as $vendor): ?><div><?= htmlspecialchars($vendor['supplier_name'] ?? 'Vendor tidak terdaftar') ?></div><?php endforeach; ?><?= empty($vendorRows) ? 'Vendor tidak terdaftar' : '' ?></td>
+                                    <td class="text-end font-monospace"><?php foreach ($vendorRows as $vendor): ?><div><?= is_numeric($vendor['lead_time_days'] ?? null) ? (int) $vendor['lead_time_days'] : '-' ?></div><?php endforeach; ?><?= empty($vendorRows) ? '-' : '' ?></td>
                                     <td class="ps-4"><?= htmlspecialchars($material['category_name'] ?? '-') ?></td>
                                     <td class="text-end font-monospace">
                                         <?php if (!empty($material['stock_available'])): ?>
